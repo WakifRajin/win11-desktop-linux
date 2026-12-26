@@ -1,0 +1,21 @@
+#!/bin/bash
+# Runs check files in an X11 session, off screen: a bare private shell shows one
+# X server window, and the shell under test runs on that server.
+#   x11.sh NAME...        (files in tests/checks, or "lifecycle" or "aftercrash")
+# SIZE=3072x1728 SCALE=2: a HiDPI screen.
+here=$(cd "$(dirname "$0")" && pwd)
+base=${WIN11_TEST_BASE:-${TMPDIR:-/tmp}/win11-x11}
+display=:${TEST_DISPLAY:-77}
+mkdir -p "$base/shots"
+outer() { WIN11_TEST_DIR=$base/outer "$here/shell.sh" "$@"; }
+export WIN11_TEST_SHOTS=$base/shots WIN11_TEST_HERE=$here
+TEST_BARE=1 outer start 3200x1900 1
+outer run Xwayland "$display" -geometry ${SIZE:-1536x864} -ac -noreset
+for _ in $(seq 40); do [ -S "/tmp/.X11-unix/X${display#:}" ] && break; sleep 0.25; done
+export WIN11_TEST_DIR=$base/inner TEST_X11=$display TEST_ON=${TEST_ON-1}
+case "$*" in lifecycle|aftercrash) unset TEST_ON; "$here/$1.sh"; outer stop; exit ;; esac
+"$here/shell.sh" start && "$here/shell.sh" eval 'await T.until(() => T.bar?._bars?.length, 20000)' > /dev/null; sleep 3
+[ -n "${SCALE:-}" ] && "$here/shell.sh" in python3 "$here/setscale.py" "$SCALE" && sleep 2
+for name in "$@"; do echo "== $name (X11)"; "$here/shell.sh" eval "$here/checks/$name.js"; done
+echo "-- errors from the taskbar:"; "$here/shell.sh" log | grep -A4 "win11-taskbar@\|win11-" | head -30
+"$here/shell.sh" stop; outer stop

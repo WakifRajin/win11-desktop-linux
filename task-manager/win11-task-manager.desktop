@@ -1,0 +1,24 @@
+[Desktop Entry]
+Type=Application
+Name=Task Manager
+Comment=See what is running and what it uses
+Exec=win11-task-manager
+Icon=win11-task-manager
+Terminal=false
+Categories=System;Monitor;
+Keywords=task;process;kill;cpu;memory;performance;startup;services;taskmgr;
+StartupWMClass=Task Manager
+StartupNotify=false
+Actions=performance;startup;services;
+
+[Desktop Action performance]
+Name=Performance
+Exec=win11-task-manager performance
+
+[Desktop Action startup]
+Name=Startup apps
+Exec=win11-task-manager startup
+
+[Desktop Action services]
+Name=Services
+Exec=win11-task-manager services

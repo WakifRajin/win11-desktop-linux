@@ -1,0 +1,1 @@
+{"uuid": "test-driver@local", "name": "Test driver", "description": "Lets tests drive an isolated GNOME Shell. Never install this in a real session.", "shell-version": ["45", "46"]}

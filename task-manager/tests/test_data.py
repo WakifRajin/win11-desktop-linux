@@ -1,0 +1,471 @@
+"""Readings, grouping, startup entries and actions. Acts only on processes and services it starts itself."""
+import atexit
+import os
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+
+HOME = tempfile.mkdtemp(prefix="taskman-data-")
+atexit.register(shutil.rmtree, HOME, True)
+os.environ.update(XDG_CONFIG_HOME=HOME + "/config", XDG_STATE_HOME=HOME + "/state", XDG_CONFIG_DIRS=HOME + "/system", XDG_CURRENT_DESKTOP="ubuntu:GNOME")
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from taskman import actions, apps, fmt, gpu, history, procfs, services, sockets, startup  # noqa: E402
+
+started = []
+
+
+def spawn(*cmd, **kw):
+    p = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **kw)
+    started.append(p)
+    return p
+
+
+def tearDownModule():
+    for p in started:
+        if p.poll() is None:
+            p.kill()
+        p.wait()
+
+
+def key(pid):
+    return (pid, procfs.start_of(pid))
+
+
+class Readings(unittest.TestCase):
+    def test_stat_with_odd_names(self):
+        comm, f = procfs.parse_stat("12 (a) b (c)) S 3 " + " ".join(map(str, range(5, 53))))
+        self.assertEqual((comm, f[0], f[1]), ("a) b (c)", "S", "3"))
+
+    def test_every_process_is_listed(self):
+        mine = set(procfs.Processes().update())
+        ps = {int(x) for x in subprocess.run(["ps", "-e", "-o", "pid="], capture_output=True, text=True).stdout.split()}
+        self.assertLess(len(mine ^ ps), 12)         # a few come and go in between
+        self.assertIn(os.getpid(), mine)
+
+    def test_cpu_disk_and_memory_of_a_known_load(self):
+        code = "import time,os\nb=bytearray(80<<20)\nf=open(%r,'wb')\ne=time.time()+3\nwhile time.time()<e:\n f.seek(0); f.write(os.urandom(4<<20)); f.flush(); os.fdatasync(f.fileno())"
+        p = spawn(sys.executable, "-c", code % (HOME + "/load"))
+        procs, cpu = procfs.Processes(), procfs.Cpu()
+        time.sleep(.6)
+        procs.update()
+        cpu.update()
+        a = time.monotonic()
+        before = sum(int(x) for x in procfs.parse_stat(procfs.read(f"/proc/{p.pid}/stat"))[1][11:13])
+        time.sleep(1.2)
+        x = procs.update()[p.pid]
+        cpu.update()
+        after = sum(int(v) for v in procfs.parse_stat(procfs.read(f"/proc/{p.pid}/stat"))[1][11:13])
+        expect = (after - before) / procfs.TICK / (time.monotonic() - a) / procfs.CPUS * 100
+        self.assertAlmostEqual(x.cpu, expect, delta=1.0)
+        self.assertGreater(x.cpu, 100 / procfs.CPUS * .2)
+        self.assertLess(x.cpu, 100 / procfs.CPUS * 1.15)
+        self.assertGreater(x.mem, 80 << 20)
+        self.assertLess(x.mem, 110 << 20)
+        self.assertGreater(x.disk_write, 1 << 20)
+        self.assertEqual(x.user, procfs.user_name(os.getuid()))
+        self.assertTrue(x.name.startswith("python3"))
+        self.assertIn("urandom", x.cmdline)
+        self.assertGreater(cpu.total, 0)
+
+    def test_other_users_values_are_unknown_not_zero(self):
+        if os.getuid() == 0:
+            self.skipTest("root sees everything")
+        p = procfs.Processes()
+        p.update()
+        one = p.update()[1]
+        self.assertEqual((one.uid, one.disk), (0, None))
+        self.assertEqual(fmt.mbs(one.disk), "—")
+
+    def test_memory_like_free(self):
+        m = procfs.memory()
+        f = subprocess.run(["free", "-b"], capture_output=True, text=True).stdout.splitlines()[1].split()
+        self.assertEqual(m["MemTotal"], int(f[1]))
+        self.assertAlmostEqual(m["Used"], int(f[2]), delta=150 << 20)
+
+    def test_disks_and_adapters(self):
+        d = procfs.Disks()
+        d.update()
+        blocks = subprocess.run(["lsblk", "-dbno", "NAME,SIZE,TYPE"], capture_output=True, text=True).stdout.split("\n")
+        real = {x.split()[0]: int(x.split()[1]) for x in blocks if x.endswith("disk") and os.path.exists(f"/sys/block/{x.split()[0]}/device")}
+        self.assertEqual({k: v.size for k, v in d.all.items()}, real)
+        n = procfs.Network()
+        n.update()
+        self.assertNotIn("lo", n.all)
+
+    def test_priority_of_the_process(self):
+        p = spawn("sleep", "30", preexec_fn=lambda: os.nice(7))
+        x = procfs.Processes().update()[p.pid]
+        self.assertEqual((x.nice, x.threads, actions.priority_name(x.nice)), (7, 1, "Below normal"))
+
+
+class Network(unittest.TestCase):
+    def test_tcp_traffic_is_given_to_its_process(self):
+        address = next((a for a in self.addresses() if not a.startswith("127.")), None)
+        if not address:
+            self.skipTest("no network address")
+        server = socket.create_server((address, 0))
+        code = "import socket,sys,time\ns=socket.create_connection((sys.argv[1],int(sys.argv[2])))\ntime.sleep(1)\ns.sendall(b'x'*3000000)\ntime.sleep(5)"
+        p = spawn(sys.executable, "-c", code, address, str(server.getsockname()[1]))
+        conn, _ = server.accept()
+        got = []
+
+        def drain():
+            n = 0
+            while n < 3000000:
+                n += len(conn.recv(1 << 20))
+            got.append(n)
+        t = threading.Thread(target=drain)
+        t.start()
+        files = sockets.Files()
+        use, procs = sockets.NetworkUse(files, os.getuid()), procfs.Processes()
+        use.update(procs.update(), time.monotonic(), True)
+        t.join(8)
+        time.sleep(.2)
+        sums = use.update(procs.update(), time.monotonic(), True)
+        self.assertAlmostEqual(sums[p.pid][0], 3000000, delta=2000)
+        self.assertAlmostEqual(sums[os.getpid()][1], 3000000, delta=2000)
+        self.assertGreater(procs.all[p.pid].net_out, 0)
+        if os.getuid():
+            self.assertIsNone(procs.all[1].net)
+        conn.close()
+        server.close()
+
+    @staticmethod
+    def addresses():
+        return subprocess.run(["hostname", "-I"], capture_output=True, text=True).stdout.split()
+
+
+class Graphics(unittest.TestCase):
+    INTEL = "pos:\t0\ndrm-driver:\ti915\ndrm-client-id:\t7\ndrm-pdev:\t0000:00:02.0\ndrm-resident-system0:\t2048 KiB\ndrm-engine-render:\t%d ns\ndrm-engine-video:\t0 ns\ndrm-engine-capacity-video:\t2\n"
+
+    def test_fdinfo(self):
+        driver, address, client, engines, mem = gpu.parse_fdinfo(self.INTEL % 5000)
+        self.assertEqual((driver, address, client, mem), ("i915", "0000:00:02.0", "7", 2 << 20))
+        self.assertEqual(engines, {"render": (5000, 1, None), "video": (0, 2, None)})
+
+    def test_fdinfo_with_cycles(self):
+        e = gpu.parse_fdinfo("drm-driver:\txe\ndrm-client-id:\t1\ndrm-pdev:\t0000:03:00.0\ndrm-cycles-rcs:\t50\ndrm-total-cycles-rcs:\t200\n")[3]
+        self.assertEqual(e, {"rcs": (50, 1, 200)})
+
+    def test_use_per_process(self):
+        files = sockets.Files()
+        files.readable, files.graphics = {5}, {5: ["1", "2"]}
+        g = gpu.Graphics(files)
+        g.cards = [gpu.Card("0000:00:02.0", "i915", "card9")]
+        g.by_address = {"0000:00:02.0": g.cards[0]}
+        p, other, busy = procfs.Proc(5, 1), procfs.Proc(6, 1), [0]
+        real, gpu.read = gpu.read, lambda path, size=0: self.INTEL % busy[0]
+        try:
+            g.update({5: p, 6: other}, 10.0)
+            busy[0] = 250_000_000
+            g.update({5: p, 6: other}, 11.0)
+        finally:
+            gpu.read = real
+        self.assertAlmostEqual(p.gpu, 25.0)         # and not 50 for the second, identical file
+        self.assertEqual((p.gpu_engine, other.gpu), ("GPU 0 - 3D", None))
+        self.assertAlmostEqual(g.cards[0].use, 25.0)
+
+
+def fake(pid, ppid, name, exe="", cgroup="", uid=None, argv=None):
+    p = procfs.Proc(pid, pid * 10)
+    p.ppid, p.comm, p.name, p.exe, p.cgroup, p.uid, p.argv = ppid, name, name, exe or "/usr/bin/" + name, cgroup, os.getuid() if uid is None else uid, argv or [name]
+    p.kernel = pid == 2 or ppid == 2
+    return p
+
+
+class FakeWindows:
+    ok = True
+
+    def __init__(self, titles, partial=False):
+        self.list, self.classes, self.partial = titles, {}, partial
+
+
+class Grouping(unittest.TestCase):
+    def group(self, procs, titles, partial=False, known=()):
+        index = apps.Index()
+        index.checked, index.stamp = time.monotonic(), ()
+        for name in known:
+            index.by_id[name] = index.by_program[name] = apps.Entry(name, "", {"Name": name.title(), "Exec": name})
+        return {g.main.pid: g for g in apps.group({p.pid: p for p in procs}, FakeWindows(titles, partial), index)}
+
+    def test_helpers_of_an_app_that_opened_another(self):
+        scope = "/user.slice/app.slice/app-gnome-browser-20.scope"
+        procs = [fake(10, 1, "systemd"), fake(20, 10, "browser", cgroup=scope), fake(15, 10, "viewer", cgroup=scope), fake(23, 10, "crash-helper", cgroup=scope)]
+        g = self.group(procs, {15: ["A file"], 20: ["A page"]}, known=["browser", "viewer"])
+        self.assertEqual({p.pid for p in g[20].procs}, {20, 23})
+        self.assertEqual({p.pid for p in g[15].procs}, {15})
+        g = self.group(procs, {15: ["A file"], 20: ["A page"]})        # nobody knows whose it is
+        self.assertEqual(g[23].kind, "background")
+
+    def test_wayland_apps_are_apps(self):
+        scope = "/user.slice/app.slice/app-gnome-calculator-20.scope"
+        procs = [fake(10, 1, "systemd"), fake(20, 10, "calculator", cgroup=scope), fake(30, 10, "viewer")]
+        g = self.group(procs, {30: ["A file"]}, partial=True, known=["calculator"])
+        self.assertEqual((g[20].kind, g[20].name, g[30].kind), ("app", "Calculator", "app"))
+        self.assertEqual(self.group(procs, {30: ["A file"]}, known=["calculator"])[20].kind, "background")
+
+    def test_apps_background_and_system(self):
+        scope = "/user.slice/app.slice/app-gnome-browser-20.scope"
+        procs = [fake(1, 0, "systemd", uid=0), fake(2, 0, "kthreadd", uid=0), fake(3, 2, "kworker", uid=0), fake(10, 1, "systemd"), fake(11, 10, "gnome-shell"),
+                 fake(20, 11, "browser", cgroup=scope), fake(21, 20, "browser", cgroup=scope), fake(22, 21, "renderer"), fake(23, 10, "crash-helper", cgroup=scope),
+                 fake(30, 20, "editor"), fake(40, 10, "tool"), fake(41, 40, "tool"), fake(42, 40, "other")]
+        g = self.group(procs, {20: ["A page"], 30: ["A file"]})
+        self.assertEqual({p.pid for p in g[20].procs}, {20, 21, 22, 23})
+        self.assertEqual((g[20].kind, g[20].titles), ("app", ["A page"]))
+        self.assertEqual({p.pid for p in g[30].procs}, {30})        # started from the browser, but an app itself
+        self.assertEqual(({p.pid for p in g[40].procs}, g[40].kind), ({40, 41}, "background"))
+        self.assertEqual({p.pid for p in g[42].procs}, {42})
+        self.assertEqual((g[2].name, len(g[2].procs), g[2].kind), ("Kernel threads", 2, "system"))
+        self.assertEqual((g[11].kind, g[1].kind), ("system", "system"))
+        self.assertEqual(sum(len(x.procs) for x in g.values()), len(procs))
+
+    def test_unknown_values_in_sums(self):
+        self.assertIsNone(apps.total([None, None]))
+        self.assertEqual(apps.total([None, 2, 3]), 5)
+
+    def test_real_processes_are_each_counted_once(self):
+        procs = procfs.Processes().update()
+        groups = apps.group(procs, FakeWindows({}), apps.Index())
+        self.assertEqual(sorted(p.pid for g in groups for p in g.procs), sorted(procs))
+
+    def test_scope_names(self):
+        for text, want in ((r"/a/app-gnome-google\x2dchrome-595252.scope", "google-chrome"), ("/a/app-com.google.Chrome-5.scope", "com.google.Chrome"),
+                           ("/a/app-remmina@autostart.service", "remmina"), ("/a/snap.firefox.firefox-1a2b.scope", "firefox_firefox"), ("/system.slice/cron.service", "")):
+            self.assertEqual(apps.scope_app(text), want)
+
+    def test_commands(self):
+        self.assertEqual(apps.split_command('"/opt/My App/run" --x %U'), ["/opt/My App/run", "--x"])
+        self.assertEqual(apps.program_of(["env", "A=b", "/bin/tool", "x"]), "/bin/tool")
+
+
+class Startup(unittest.TestCase):
+    """On copies in a temporary folder; the real autostart folders are never opened."""
+    BASE = "# note\n[Desktop Entry]\nType=Application\nName=Demo\nName[xx]=Other\nExec=true --flag\n\n[Desktop Action a]\nName=Act\nHidden=keep\n"
+
+    def setUp(self):
+        self.user, self.system = HOME + "/config/autostart", HOME + "/system/autostart"
+        for d in (self.user, self.system):
+            subprocess.run(["rm", "-rf", d])
+            os.makedirs(d)
+        self.assertTrue(startup.user_dir().startswith(HOME))
+        self.assertEqual(startup.system_dirs(), [self.system])
+
+    def put(self, d, name, text):
+        with open(f"{d}/{name}", "w") as f:
+            f.write(text)
+
+    def get(self, d, name):
+        with open(f"{d}/{name}") as f:
+            return f.read()
+
+    def item(self, name):
+        return next(i for i in startup.items() if i.file == name)
+
+    def test_user_entry_off_and_on(self):
+        self.put(self.user, "a.desktop", self.BASE)
+        self.assertEqual((self.item("a.desktop").status, self.item("a.desktop").source), ("Enabled", "User"))
+        startup.set_enabled(self.item("a.desktop"), False)
+        self.assertFalse(self.item("a.desktop").enabled)
+        self.assertEqual(self.get(self.user, "a.desktop"), self.BASE.replace("--flag\n", "--flag\nHidden=true\n"))
+        startup.set_enabled(self.item("a.desktop"), True)
+        self.assertEqual(self.get(self.user, "a.desktop"), self.BASE)
+
+    def test_gnome_switch(self):
+        self.put(self.user, "g.desktop", self.BASE.replace("--flag\n", "--flag\nX-GNOME-Autostart-enabled=false\n"))
+        self.assertFalse(self.item("g.desktop").enabled)
+        startup.set_enabled(self.item("g.desktop"), True)
+        self.assertTrue(self.item("g.desktop").enabled)
+        self.assertIn("X-GNOME-Autostart-enabled=true", self.get(self.user, "g.desktop"))
+
+    def test_system_entry_is_overridden_not_changed(self):
+        self.put(self.system, "s.desktop", self.BASE)
+        startup.set_enabled(self.item("s.desktop"), False)
+        self.assertEqual(self.get(self.system, "s.desktop"), self.BASE)
+        i = self.item("s.desktop")
+        self.assertEqual((i.enabled, i.source, i.name), (False, "System", "Demo"))
+        startup.set_enabled(i, True)
+        self.assertTrue(self.item("s.desktop").enabled)
+        self.assertEqual(os.listdir(self.user), [])         # nothing is left behind
+
+    def test_entries_for_other_desktops(self):
+        self.put(self.system, "k.desktop", self.BASE.replace("--flag\n", "--flag\nOnlyShowIn=KDE;\n"))
+        self.put(self.system, "n.desktop", self.BASE.replace("--flag\n", "--flag\nNoDisplay=true\nTryExec=no-such-program-x\n"))
+        self.assertEqual(self.item("k.desktop").status, "Not used here")
+        n = self.item("n.desktop")
+        self.assertEqual((n.hidden, n.reason), (True, "The program is not installed"))
+
+
+class Actions(unittest.TestCase):
+    def test_end(self):
+        p = spawn("sleep", "60")
+        self.assertEqual(actions.end([key(p.pid)]), ([], []))
+        self.assertEqual(p.wait(2), -signal.SIGTERM)
+
+    def test_end_one_that_refuses(self):
+        p = spawn(sys.executable, "-c", "import signal,time\nsignal.signal(15,signal.SIG_IGN)\nopen(%r,'w')\ntime.sleep(60)" % (HOME + "/ready"))
+        while not os.path.exists(HOME + "/ready"):
+            time.sleep(.02)
+        self.assertEqual(actions.end([key(p.pid)], grace=.4), ([], []))
+        self.assertEqual(p.wait(2), -signal.SIGKILL)
+
+    def test_a_reused_number_is_left_alone(self):
+        p = spawn("sleep", "60")
+        pid, start = key(p.pid)
+        self.assertRaises(actions.Gone, actions.send, (pid, start - 1), signal.SIGKILL)
+        actions.end([(pid, start - 1)])
+        self.assertIsNone(p.poll())
+
+    def test_end_of_a_system_process_is_denied(self):
+        if os.getuid() == 0:
+            self.skipTest("root may")
+        # Signal 0 only asks for permission; nothing is ever sent to it.
+        self.assertRaises(actions.Denied, actions.send, key(1), 0)
+
+    def test_tree(self):
+        p = spawn("sh", "-c", "sleep 61 & sh -c 'sleep 62; true' & wait")
+        time.sleep(.3)
+        procs = procfs.Processes().update()
+        tree = actions.tree(procs, p.pid)
+        self.assertEqual((len(tree), tree[-1].pid), (4, p.pid))
+        self.assertEqual(actions.end([x.key for x in tree]), ([], []))
+        self.assertFalse(any(actions.alive(x.key) for x in tree))
+
+    def test_priority(self):
+        p = spawn("sleep", "60")
+        actions.set_priority(key(p.pid), 5)
+        self.assertEqual(os.getpriority(os.PRIO_PROCESS, p.pid), 5)
+        if os.getuid():
+            self.assertRaises(actions.Denied, actions.set_priority, key(p.pid), 0)
+            self.assertEqual(os.getpriority(os.PRIO_PROCESS, p.pid), 5)
+
+    def test_critical(self):
+        self.assertTrue(actions.is_critical(fake(1, 0, "systemd")))
+        self.assertTrue(actions.is_critical(fake(9, 1, "gnome-shell")))
+        self.assertFalse(actions.is_critical(fake(9, 1, "chrome")))
+
+    def test_run(self):
+        out = HOME + "/ran file"
+        actions.run(f"touch '{out}'")
+        end = time.time() + 5
+        while not os.path.exists(out) and time.time() < end:
+            time.sleep(.05)
+        self.assertTrue(os.path.exists(out))
+        for text in ("", "no-such-program-x", "'open"):
+            self.assertRaises(OSError, actions.run, text)
+
+    def test_root_script_checks_the_start_time(self):
+        """The part that runs as root, here without root and on our own process."""
+        p = spawn("sleep", "60")
+        pid, start = key(p.pid)
+        run = lambda s: subprocess.run(["/bin/sh", "-c", actions.ROOT_SIGNAL, "sh", "TERM", f"{pid}:{s}"])     # noqa: E731
+        run(start - 1)
+        time.sleep(.1)
+        self.assertIsNone(p.poll())
+        run(start)
+        self.assertEqual(p.wait(2), -signal.SIGTERM)
+        p = spawn("sleep", "60")
+        pid, start = key(p.pid)
+        nice = lambda s: subprocess.run(["/bin/sh", "-c", actions.ROOT_NICE, "sh", "4", str(pid), str(s)], capture_output=True).returncode      # noqa: E731
+        self.assertEqual((nice(start - 1), os.getpriority(os.PRIO_PROCESS, pid)), (3, 0))
+        self.assertEqual((nice(start), os.getpriority(os.PRIO_PROCESS, pid)), (0, 4))
+
+
+class History(unittest.TestCase):
+    def test_counts_only_what_is_new(self):
+        path = HOME + "/h.json"
+        h = history.History(path)
+        p = fake(50, 1, "tool")
+        p.app = type("G", (), {"name": "Tool", "icon": ""})()
+        p.ticks, p.read_total, p.write_total = 200, 1000, 50
+        h.add({50: p}, {})
+        p.ticks, p.read_total = 300, 1500
+        h.add({50: p}, {50: (10, 20)})
+        h.save()
+        h = history.History(path)               # Task Manager was closed and opened again
+        p.ticks = 350
+        h.add({50: p}, {})
+        a = h.apps["Tool"]
+        self.assertAlmostEqual(a["cpu"], 350 / procfs.TICK)
+        self.assertEqual((a["read"], a["write"], a["up"], a["down"]), (1500, 50, 10, 20))
+        h.clear()
+        p.ticks = 360
+        h.add({50: p}, {})
+        self.assertAlmostEqual(h.apps["Tool"]["cpu"], 10 / procfs.TICK)
+
+    def test_damaged_file(self):
+        with open(HOME + "/bad.json", "w") as f:
+            f.write('{"since": 1, "apps": []}')
+        self.assertEqual(history.History(HOME + "/bad.json").apps, {})
+
+
+class Services(unittest.TestCase):
+    """Uses only a throwaway unit of the user's own service manager."""
+    NAME = f"taskman-test-{os.getpid()}.service"
+
+    def setUp(self):
+        r = subprocess.run(["systemctl", "--user", "show", "-p", "Version"], capture_output=True)
+        if r.returncode:
+            self.skipTest("no user service manager")
+
+    def state(self):
+        out = subprocess.run(["systemctl", "--user", "show", self.NAME, "-p", "ActiveState,MainPID"], capture_output=True, text=True).stdout
+        d = dict(x.split("=") for x in out.split())
+        return d["ActiveState"], int(d["MainPID"])
+
+    def test_start_stop_restart(self):
+        folder = f"/run/user/{os.getuid()}/systemd/user"        # runtime units; gone after a restart in any case
+        os.makedirs(folder, exist_ok=True)
+        path = f"{folder}/{self.NAME}"
+        with open(path, "w") as f:
+            f.write("[Unit]\nDescription=Task Manager test\n[Service]\nExecStart=/bin/sleep 300\n")
+        subprocess.run(["systemctl", "--user", "daemon-reload"], check=True)
+        try:
+            m = services.manager("User")
+            find = lambda: next(s for s in m.list() if s.name == self.NAME)      # noqa: E731
+            self.assertEqual((find().status, find().description), ("Stopped", "Task Manager test"))
+            self.assertEqual(m.act("Start", self.NAME), "active")
+            s = find()
+            self.assertEqual((s.status, ("active", s.pid)), ("Running", self.state()))
+            m.act("Restart", self.NAME)
+            again = find().pid
+            self.assertNotEqual(again, s.pid)
+            self.assertEqual(("active", again), self.state())
+            m.act("Stop", self.NAME)
+            self.assertEqual((find().status, self.state()), ("Stopped", ("inactive", 0)))
+        finally:
+            subprocess.run(["systemctl", "--user", "stop", self.NAME], capture_output=True)
+            os.remove(path)
+            subprocess.run(["systemctl", "--user", "daemon-reload"])
+
+    def test_same_running_services_as_systemctl(self):
+        for scope, flag in (("System", "--system"), ("User", "--user")):
+            out = subprocess.run(["systemctl", flag, "list-units", "--type=service", "--state=running", "--plain", "--no-legend"], capture_output=True, text=True).stdout
+            theirs = {line.split()[0] for line in out.splitlines()}
+            ours = {s.name for s in services.manager(scope).list() if s.status == "Running"}
+            self.assertLess(len(ours ^ theirs), 3, ours ^ theirs)
+
+    def test_critical(self):
+        s = services.Service()
+        for name, want in (("gdm.service", True), ("systemd-logind.service", True), ("user@1000.service", True), ("cups.service", False)):
+            s.name = name
+            self.assertEqual(s.critical, want)
+
+    def test_missing_service(self):
+        self.assertRaises(services.ServiceError, services.manager("User").act, "Start", "taskman-not-there.service")
+
+
+class Numbers(unittest.TestCase):
+    def test_texts(self):
+        self.assertEqual([fmt.pct(0.04), fmt.mb(1048576 * 1500), fmt.mbs(0), fmt.mbs(1), fmt.mbps(125000), fmt.mbps(None)], ["0.0%", "1,500.0 MB", "0 MB/s", "0.1 MB/s", "1.0 Mbps", "—"])
+        self.assertEqual([fmt.up(90061), fmt.clock(3725), fmt.size(512), fmt.size(3 << 30), fmt.bits(1000), fmt.rate(2048)], ["1:01:01:01", "1:02:05", "512 bytes", "3.0 GB", "8.0 Kbps", "2 KB/s"])
+
+
+if __name__ == "__main__":
+    unittest.main()

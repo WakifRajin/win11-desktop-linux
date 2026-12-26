@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.win11-taskbar" path="/org/gnome/shell/extensions/win11-taskbar/">
+    <key name="alignment" type="s">
+      <choices><choice value="center"/><choice value="left"/></choices>
+      <default>'center'</default>
+      <summary>Where Start and the app icons sit</summary>
+    </key>
+    <key name="show-search" type="b"><default>true</default><summary>Show the search button</summary></key>
+    <key name="show-task-view" type="b"><default>true</default><summary>Show the task view button</summary></key>
+    <key name="super-opens-start" type="b"><default>true</default><summary>The Super (Windows) key opens Start</summary></key>
+    <key name="all-displays" type="b"><default>true</default><summary>Show a taskbar on every display</summary></key>
+    <key name="isolate-workspaces" type="b"><default>false</default><summary>Only show windows from the current desktop</summary></key>
+    <key name="banners-bottom-right" type="b"><default>true</default><summary>Pop notifications up above the clock</summary></key>
+    <key name="tray-left" type="as">
+      <default>['vitalsMenu']</default>
+      <summary>Status icons shown at the far left, where Windows puts widgets</summary>
+    </key>
+    <key name="tray-visible" type="as">
+      <default>[]</default>
+      <summary>Status icons shown on the bar instead of behind the arrow</summary>
+    </key>
+    <key name="tray-known" type="a{ss}">
+      <default>{}</default>
+      <summary>Status icons seen so far and their names, for the settings window</summary>
+    </key>
+    <key name="start-pinned" type="as">
+      <default>[]</default>
+      <summary>Apps pinned to Start; empty means a list is made from the taskbar and the most used apps</summary>
+    </key>
+    <key name="quick-order" type="as">
+      <default>[]</default>
+      <summary>Quick settings tiles in the chosen order; empty means the usual one</summary>
+    </key>
+    <key name="quick-unpinned" type="as">
+      <default>['accessibility']</default>
+      <summary>Quick settings tiles taken out of the panel</summary>
+    </key>
+    <key name="conflicts" type="as">
+      <default>['dash-to-dock@micxgx.gmail.com', 'ubuntu-dock@ubuntu.com', 'hidetopbar@mathieu.bidon.ca', 'openbar@neuromorph', 'kiwi@kemma', 'dash-to-panel@jderose9.github.com', 'window-list@gnome-shell-extensions.gcampax.github.com']</default>
+      <summary>Extensions that draw or restyle the dock or top bar; switched off while the taskbar is on</summary>
+    </key>
+    <key name="parked" type="as">
+      <default>[]</default>
+      <summary>Extensions the taskbar switched off and will switch back on</summary>
+    </key>
+  </schema>
+</schemalist>

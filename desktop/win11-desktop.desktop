@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Windows 11 Desktop
+Comment=Switch the taskbar, File Explorer and Task Manager on or off
+Exec=win11-desktop
+Icon=win11-desktop
+Terminal=false
+Categories=Settings;DesktopSettings;
+Keywords=windows;taskbar;explorer;dock;
+StartupWMClass=Windows 11 Desktop

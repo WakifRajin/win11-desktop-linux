@@ -1,0 +1,181 @@
+#!/usr/bin/python3
+"""Switches the Windows 11 Taskbar on and off.
+
+  win11-taskbar off        back to your own dock and top bar, exactly as they were
+  win11-taskbar on         the taskbar instead of the dock and top bar
+  win11-taskbar status     what is on now
+  win11-taskbar settings   open its settings
+  win11-taskbar uninstall  switch it off, forget its settings and remove your copy
+"""
+# SPDX-License-Identifier: GPL-3.0-or-later
+import json
+import shutil
+import sys
+import time
+from pathlib import Path
+
+from gi.repository import Gio, GLib
+
+UUID = "win11-taskbar@azwad.local"
+DATA = Path(GLib.get_user_data_dir())
+MINE = DATA / "gnome-shell/extensions" / UUID
+# GNOME prefers a copy in the home folder over the one of the package.
+FOLDER = MINE if MINE.exists() else Path("/usr/share/gnome-shell/extensions") / UUID
+BEFORE = DATA / "win11-taskbar/before.json"
+ACTIVE = 1
+# Used only when the taskbar's own list is gone.
+DOCKS = ("dash-to-dock@micxgx.gmail.com", "ubuntu-dock@ubuntu.com", "hidetopbar@mathieu.bidon.ca", "openbar@neuromorph", "kiwi@kemma")
+
+shell = Gio.Settings.new("org.gnome.shell")
+
+
+def own_settings():
+    schemas = FOLDER / "schemas"
+    if not (schemas / "gschemas.compiled").exists():
+        return None
+    source = Gio.SettingsSchemaSource.new_from_directory(str(schemas), Gio.SettingsSchemaSource.get_default(), False)
+    return Gio.Settings.new_full(source.lookup("org.gnome.shell.extensions.win11-taskbar", False), None, None)
+
+
+def before_install():
+    return json.loads(BEFORE.read_text()) if BEFORE.exists() else {}
+
+
+def extensions_were_on():
+    return before_install().get("disable-user-extensions") is False
+
+
+def remember():
+    """Notes what is on without the taskbar, for going back if its own notes get lost."""
+    if BEFORE.exists() and UUID in shell.get_strv("enabled-extensions"):
+        return
+    now = {k: shell.get_strv(k) for k in ("enabled-extensions", "disabled-extensions", "favorite-apps")}
+    # A crash sets this too, so what was noted first stays.
+    now["disable-user-extensions"] = before_install().get("disable-user-extensions", shell.get_boolean("disable-user-extensions"))
+    BEFORE.parent.mkdir(parents=True, exist_ok=True)
+    BEFORE.write_text(json.dumps(now, indent=2))
+
+
+def set_list(key, values):
+    if shell.get_strv(key) != values:
+        shell.set_strv(key, values)
+    Gio.Settings.sync()
+
+
+def state(uuid=UUID):
+    """The state in the running GNOME Shell, or None when it does not know the extension."""
+    try:
+        info = Gio.bus_get_sync(Gio.BusType.SESSION).call_sync(
+            "org.gnome.Shell", "/org/gnome/Shell", "org.gnome.Shell.Extensions", "GetExtensionInfo",
+            GLib.Variant("(s)", (uuid,)), None, Gio.DBusCallFlags.NO_AUTO_START, 3000).unpack()[0]
+        return int(info["state"]) if "state" in info else None
+    except GLib.Error:
+        return None
+
+
+def wait(test, seconds):
+    context = GLib.MainContext.default()
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        while context.iteration(False):
+            pass
+        if test():
+            return True
+        time.sleep(0.1)
+    return False
+
+
+def on():
+    if not FOLDER.exists():
+        sys.exit("The taskbar is not installed. Run install.sh first.")
+    remember()
+    set_list("disabled-extensions", [u for u in shell.get_strv("disabled-extensions") if u != UUID])
+    # First, so that it loads before the others at login.
+    set_list("enabled-extensions", [UUID] + [u for u in shell.get_strv("enabled-extensions") if u != UUID])
+    # GNOME sets this by itself after a crash, and then no extension loads.
+    if extensions_were_on() and shell.get_boolean("disable-user-extensions"):
+        shell.set_boolean("disable-user-extensions", False)
+        Gio.Settings.sync()
+    if shell.get_boolean("disable-user-extensions"):
+        print("Extensions are switched off altogether. Switch them on in the Extensions app too.")
+    elif state() is None:
+        print("The taskbar is ready. Log out and in again to start it.")
+    elif wait(lambda: state() == ACTIVE and not any(state(u) == ACTIVE for u in own_settings().get_strv("conflicts")), 15):
+        time.sleep(0.5)     # it draws itself once the others are gone
+        print("The taskbar is on.")
+    else:
+        print("The taskbar did not start. Log out and in again, or run: win11-taskbar off")
+
+
+def off():
+    settings = own_settings()
+    parked = settings.get_strv("parked") if settings else []
+    before = before_install()
+    set_list("enabled-extensions", [u for u in shell.get_strv("enabled-extensions") if u != UUID])
+    # A running taskbar brings the others back by itself. When none is running,
+    # or it could not, that is done here.
+    if settings and parked and state() is not None:
+        wait(lambda: not settings.get_strv("parked"), 6)
+    if settings and settings.get_strv("parked"):
+        settings.set_strv("parked", [])
+    back = set(parked)
+    if not settings:
+        back = {u for u in shell.get_strv("disabled-extensions") if u in DOCKS} - set(before.get("disabled-extensions", DOCKS))
+    set_list("disabled-extensions", [u for u in shell.get_strv("disabled-extensions") if u not in back])
+    if extensions_were_on() and shell.get_boolean("disable-user-extensions"):
+        shell.set_boolean("disable-user-extensions", False)
+        Gio.Settings.sync()
+    names = ", ".join(sorted(u.split("@")[0] for u in back)) or "nothing was paused"
+    print(f"The taskbar is off. Back on: {names}.")
+    if any(state(u) not in (ACTIVE, None) for u in back if u in shell.get_strv("enabled-extensions")):
+        wait(lambda: all(state(u) in (ACTIVE, None) for u in back if u in shell.get_strv("enabled-extensions")), 6)
+    late = [u.split("@")[0] for u in back if u in shell.get_strv("enabled-extensions") and state(u) not in (ACTIVE, None)]
+    if late:
+        print(f"Not running yet: {', '.join(late)}. Log out and in again to finish.")
+
+
+def status():
+    wanted = UUID in shell.get_strv("enabled-extensions") and UUID not in shell.get_strv("disabled-extensions")
+    now = state()
+    print("Installed:", "yes" if FOLDER.exists() else "no")
+    print("Switched on:", "yes" if wanted else "no")
+    print("Running now:", "yes" if now == ACTIVE else "no, after the next login" if wanted and now is None else "no")
+    if shell.get_boolean("disable-user-extensions"):
+        print("GNOME has switched all extensions off, as it does after a crash. To switch them on again: win11-taskbar on")
+    settings = own_settings()
+    if settings and settings.get_strv("parked"):
+        print("Paused meanwhile:", ", ".join(u.split("@")[0] for u in settings.get_strv("parked")))
+
+
+def settings_window():
+    Gio.Subprocess.new(["gnome-extensions", "prefs", UUID], Gio.SubprocessFlags.NONE).wait()
+
+
+def uninstall():
+    off()
+    wait(lambda: state() != ACTIVE, 5)
+    settings = own_settings()
+    if settings:
+        for key in settings.props.settings_schema.list_keys():
+            settings.reset(key)
+        Gio.Settings.sync()
+    if MINE.is_symlink():
+        MINE.unlink()
+    elif MINE.exists():
+        shutil.rmtree(MINE)
+    if BEFORE.exists():
+        BEFORE.unlink()
+        BEFORE.parent.rmdir()
+    command = Path.home() / ".local/bin/win11-taskbar"
+    if command.exists() or command.is_symlink():
+        command.unlink()
+    if FOLDER != MINE:
+        print("The taskbar belongs to a package. To remove that too: sudo apt remove win11-desktop")
+    else:
+        print("The taskbar is removed.")
+
+
+commands = {"on": on, "off": off, "status": status, "settings": settings_window, "uninstall": uninstall}
+if len(sys.argv) != 2 or sys.argv[1] not in commands:
+    sys.exit(__doc__)
+commands[sys.argv[1]]()

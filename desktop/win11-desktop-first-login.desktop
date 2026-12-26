@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Windows 11 Desktop
+Comment=Asks once whether to switch the Windows 11 Desktop on
+Exec=win11-desktop --first-login
+TryExec=win11-desktop
+NoDisplay=true

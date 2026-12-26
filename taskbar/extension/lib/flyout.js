@@ -1,0 +1,164 @@
+// Windows 11 style flyouts and menus, built on the shell's own popup menus so
+// that focus, grabs, Escape and clicking elsewhere behave as usual.
+import Clutter from 'gi://Clutter';
+import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
+import Pango from 'gi://Pango';
+import St from 'gi://St';
+
+import * as BoxPointer from 'resource:///org/gnome/shell/ui/boxpointer.js';
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
+
+export const scaleFactor = () => St.ThemeContext.get_for_stage(global.stage).scale_factor;
+
+// For switching off: whatever goes wrong in one step, the next ones still run,
+// so that the desktop always comes back whole.
+export function attempt(step) {
+    try {
+        step();
+    } catch (e) {
+        logError(e, 'win11-taskbar');
+    }
+}
+
+export function slideIn(actor, distance = 40) {
+    actor.remove_all_transitions();
+    actor.translation_y = distance * scaleFactor();
+    actor.ease({
+        translation_y: 0,
+        duration: 220,
+        mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
+    });
+}
+
+// Unlike the top bar's menus, these do not jump from one to the next when the
+// pointer passes over another button, and one click is enough to switch.
+export class FlyoutManager extends PopupMenu.PopupMenuManager {
+    constructor(host) {
+        super(Main.layoutManager.dummyCursor);
+        this._host = host;
+    }
+
+    _onCapturedEvent(actor, event) {
+        const type = event.type();
+        if (type === Clutter.EventType.ENTER)
+            return Clutter.EVENT_PROPAGATE;
+        const menu = actor._delegate;
+        if (type === Clutter.EventType.KEY_PRESS &&
+            event.get_key_symbol() === Clutter.KEY_Escape && menu.onEscape?.())
+            return Clutter.EVENT_STOP;
+        const outside = isPressOutside(actor, event);
+        const result = super._onCapturedEvent(actor, event);
+        if (outside)
+            this._host.forwardPress(menu, event);
+        return result;
+    }
+}
+
+export function isPressOutside(actor, event) {
+    const type = event.type();
+    return (type === Clutter.EventType.BUTTON_PRESS || type === Clutter.EventType.TOUCH_BEGIN) &&
+        !actor.contains(global.stage.get_event_actor(event));
+}
+
+export class Flyout extends PopupMenu.PopupMenu {
+    constructor(host, sourceActor, params = {}) {
+        super(null, params.alignment ?? 0.5, params.side ?? St.Side.BOTTOM);
+        this.host = host;
+        this.sourceActor = sourceActor;
+        this._slide = params.slide ?? 40;
+        this.actor.style_class = 'win11-boxpointer';
+        this.box.style_class = `win11-flyout ${params.styleClass ?? ''}`;
+        host.theme.track(this.box);
+        Main.uiGroup.add_child(this.actor);
+        this.actor.hide();
+        (params.manager ?? host.flyouts).addMenu(this);
+    }
+
+    open() {
+        if (this.isOpen)
+            return;
+        super.open(BoxPointer.PopupAnimation.FADE);
+        if (this.isOpen && this._slide)
+            slideIn(this.box, this._slide);
+    }
+
+    close(animate = BoxPointer.PopupAnimation.FADE) {
+        super.close(animate);
+    }
+}
+
+export class ContextMenu extends Flyout {
+    constructor(host, sourceActor, params = {}) {
+        super(host, sourceActor, {styleClass: 'win11-menu', slide: 12, ...params});
+        this.connect('menu-closed', () => {
+            // Not from inside its own signal.
+            GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+                this.destroy();
+                return GLib.SOURCE_REMOVE;
+            });
+        });
+    }
+
+    // icon: an icon name, a Gio.Icon, or a function returning an actor
+    add(label, icon, callback) {
+        const item = new PopupMenu.PopupBaseMenuItem();
+        item.add_child(menuIcon(icon));
+        item.label = new St.Label({text: label, y_align: Clutter.ActorAlign.CENTER});
+        item.label.clutter_text.ellipsize = Pango.EllipsizeMode.END;
+        item.add_child(item.label);
+        item.label_actor = item.label;
+        item.connect('activate', (_i, event) => callback(event));
+        this.addMenuItem(item);
+        return item;
+    }
+
+    addHeader(text) {
+        const item = new PopupMenu.PopupBaseMenuItem({reactive: false, can_focus: false, style_class: 'win11-menu-header'});
+        item.add_child(new St.Label({text}));
+        this.addMenuItem(item);
+    }
+
+    addSeparator() {
+        this.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+    }
+
+    addSubMenu(label, icon) {
+        const item = new PopupMenu.PopupSubMenuMenuItem(label, true);
+        if (typeof icon === 'string')
+            item.icon.icon_name = icon;
+        this.addMenuItem(item);
+        item.menu.add = (text, _icon, callback) => item.menu.addAction(text, callback);
+        return item.menu;
+    }
+
+    popup() {
+        if (this.isEmpty()) {
+            this.destroy();
+            return;
+        }
+        this.open();
+        this.actor.navigate_focus(null, St.DirectionType.TAB_FORWARD, false);
+        // Highlight nothing until a key is pressed, as with a mouse-opened menu.
+        this.actor.grab_key_focus();
+    }
+}
+
+function menuIcon(icon) {
+    if (typeof icon === 'function')
+        return icon();
+    const params = {style_class: 'popup-menu-icon'};
+    if (icon instanceof Gio.Icon)
+        params.gicon = icon;
+    else
+        params.icon_name = icon ?? '';
+    return new St.Icon(params);
+}
+
+// Where the pointer is, as something a menu can point at.
+export function pointerAnchor() {
+    const [x, y] = global.get_pointer();
+    Main.layoutManager.setDummyCursorGeometry(x, y, 0, 0);
+    return Main.layoutManager.dummyCursor;
+}

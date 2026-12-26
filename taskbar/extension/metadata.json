@@ -1,0 +1,9 @@
+{
+  "uuid": "win11-taskbar@azwad.local",
+  "name": "Windows 11 Taskbar",
+  "description": "One Windows 11 style taskbar at the bottom of the screen that replaces both the Ubuntu dock and the top bar.",
+  "version-name": "1.0",
+  "shell-version": ["46"],
+  "settings-schema": "org.gnome.shell.extensions.win11-taskbar",
+  "session-modes": ["user"]
+}

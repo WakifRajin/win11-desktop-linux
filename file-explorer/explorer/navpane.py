@@ -2,14 +2,15 @@
 import os
 
 from PyQt5.QtCore import QPoint, QRect, Qt, QTimer, pyqtSignal
-from PyQt5.QtGui import QPainter
-from PyQt5.QtWidgets import QAbstractScrollArea, QApplication, QToolTip
+from PyQt5.QtGui import QCursor, QPainter
+from PyQt5.QtWidgets import QAbstractScrollArea, QApplication
 
 from . import fs
 from .icons import art, glyph
 from .itemview import DropTip, drop_action
 from .settings import S
 from .theme import T
+from .tip import Tip
 from .widgets import SmoothScroller, elide, rounded
 
 
@@ -41,6 +42,7 @@ class NavPane(QAbstractScrollArea, SmoothScroller):
         self.pressed = self.dragging = None
         self.tip = None
         self.spring = QTimer(self, singleShot=True, interval=900, timeout=self._spring_open)
+        self.verticalScrollBar().valueChanged.connect(self._moved_under)
         T.changed.connect(self.viewport().update)
         S.changed.connect(self._setting)
         fs.Drives.changed.connect(self.rebuild)
@@ -57,7 +59,9 @@ class NavPane(QAbstractScrollArea, SmoothScroller):
         for p in S["pins"] or []:
             if os.path.isdir(p):
                 rows.append(Row(p, fs.loc_title(p), fs.loc_icon(p), pinned=True))
-        rows += [None, Row("thispc:", "This PC", "thispc", expand=True)]
+        if rows[-1] is not None:        # no second line when nothing is pinned
+            rows.append(None)
+        rows.append(Row("thispc:", "This PC", "thispc", expand=True))
         if "thispc:" in opened:
             for d in fs.Drives.entries():
                 if d.extra.get("remote"):
@@ -69,6 +73,7 @@ class NavPane(QAbstractScrollArea, SmoothScroller):
         rows += [Row("network:", "Network", "network"), Row("trash:", "Recycle Bin", fs.loc_icon("trash:"))]
         self.rows = rows
         self._layout()
+        self._moved_under()
 
     def _children(self, path, level, opened, rows):
         try:
@@ -175,6 +180,20 @@ class NavPane(QAbstractScrollArea, SmoothScroller):
         opened.remove(r.loc) if r.loc in opened else opened.append(r.loc)
         S["nav_open"] = opened
 
+    def _hover(self, pos):
+        """True when that is another row than before."""
+        r = self.row_at(pos)
+        if r is self.hover:
+            return False
+        self.hover = r
+        self.viewport().update()
+        return True
+
+    def _moved_under(self):
+        """Scrolling and new rows move things under a pointer that rests: the highlight stays with it."""
+        if self.viewport().underMouse() and not self.dragging:
+            self._hover(self.viewport().mapFromGlobal(QCursor.pos()))
+
     def mouseMoveEvent(self, e):
         if e.buttons() & Qt.LeftButton and self.pressed:
             r, at = self.pressed
@@ -188,11 +207,9 @@ class NavPane(QAbstractScrollArea, SmoothScroller):
                     pins.insert(i, r.loc)
                     S["pins"] = pins
             return
-        r = self.row_at(e.pos())
-        if r is not self.hover:
-            self.hover = r
-            self.viewport().update()
-            QToolTip.showText(e.globalPos(), "" if not r or not fs.is_path(r.loc) else r.loc, self.viewport()) if r and r.pinned else QToolTip.hideText()
+        if self._hover(e.pos()):
+            r = self.hover
+            Tip.show_text(e.globalPos(), "" if not r or not fs.is_path(r.loc) else r.loc, self.viewport()) if r and r.pinned else Tip.hide_text()
 
     def mouseReleaseEvent(self, e):
         r = self.row_at(e.pos())

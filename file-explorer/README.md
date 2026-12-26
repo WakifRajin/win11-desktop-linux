@@ -90,6 +90,21 @@ The preview pane shows a file without opening it. Search looks through subfolder
 
 Type an address such as `smb://server/share` or `sftp://host/path` in the address bar to connect.
 
+### Desktop icons
+
+`win11-file-explorer --desktop-on` puts File Explorer in charge of the icons on your desktop, now and at every login.
+`--desktop-off` brings your desktop's own icons back.
+
+- Icons fill the desktop in columns, can be dragged anywhere, and keep their places for each display arrangement
+- The Windows 11 right-click menu: View, Sort by, Refresh, New, Display settings, Personalize, Open in Terminal
+- Drag to and from folders, the Recycle Bin, apps and File Explorer windows
+- Rename in place, type to find, <kbd>Ctrl</kbd>+wheel to resize, undo, and the other shortcuts below
+- Works on several displays, and leaves room for panels and the taskbar
+- *Desktop icon settings*, in the Recycle Bin's menu, adds This PC, your own folder and Network
+
+App launchers show their name and icon once you allow them: open one and choose *Always allow*.
+On GNOME this switches off the "Desktop Icons NG" extension, and switches it on again only if it was on before.
+
 ## Keyboard shortcuts
 
 | Keys | Action |
@@ -118,6 +133,7 @@ win11-file-explorer thispc:                     # also home:, gallery: and trash
 win11-file-explorer --select ~/notes.txt        # shows the file selected in its folder
 win11-file-explorer --properties ~/notes.txt    # the same, and opens its Properties
 win11-file-explorer --make-default              # opens folders with it; --undo-default goes back
+win11-file-explorer --desktop-on                # shows the desktop icons; also --desktop-off, --desktop-status
 ```
 
 ## How it differs from Windows
@@ -143,6 +159,7 @@ comes in, it answers. Once File Explorer has answered, it keeps the job until yo
 
 **Where are my settings?**
 In `~/.config/win11-file-explorer/settings.json`. Delete the file to start over.
+The places of the desktop icons are in `desktop.json` next to it.
 
 **Is this made by Microsoft?**
 No. This is an independent project, not affiliated with or endorsed by Microsoft. Windows is a trademark of
@@ -159,6 +176,7 @@ There is nothing to build. Edit the code and run `./file-explorer`.
 | `explorer/navpane.py`, `addressbar.py`, `sidepane.py`, `dialogs.py` | The parts around it |
 | `explorer/ops.py`, `jobs.py` | File operations and undo; progress, conflicts and clipboard |
 | `explorer/fs.py`, `thumbs.py`, `launch.py`, `settings.py` | Listing, drives, recycle bin, search; thumbnails; opening files; settings |
+| `explorer/desktop.py`, `desktopgrid.py`, `workarea.py`, `desktopmode.py` | Desktop icons; which cell each is in; space left by panels; switching them on and off |
 | `explorer/service.py`, `defaults.py` | "Show in folder" for other programs, over D-Bus; becoming the default app |
 | `explorer/theme.py`, `icons.py`, `widgets.py`, `x11.py` | Colours, artwork, controls, window shadow |
 
@@ -167,6 +185,7 @@ Run the tests with:
 ```bash
 python3 tests/test_ops.py
 python3 tests/test_ui.py
+python3 tests/test_desktop.py
 ```
 
 They use temporary folders and their own recycle bin, so your files are never touched.

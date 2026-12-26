@@ -100,11 +100,25 @@ def main():
     how.add_argument("--properties", action="store_true", help="the same, and open their Properties")
     how.add_argument("--make-default", action="store_true", help='open folders with File Explorer, and "Show in folder" in other apps')
     how.add_argument("--undo-default", action="store_true", help="go back to your desktop's own file manager")
+    how.add_argument("--desktop", action="store_true", help="show the icons on the desktop")
+    how.add_argument("--desktop-on", action="store_true", help="use File Explorer for the desktop icons, now and at every login")
+    how.add_argument("--desktop-off", action="store_true", help="go back to your desktop's own icons")
+    how.add_argument("--desktop-status", action="store_true", help="tell whether File Explorer shows the desktop icons")
+    how.add_argument("--desktop-restart", action="store_true", help=argparse.SUPPRESS)      # after an update
     parser.add_argument("--version", action="version", version=f"File Explorer {__version__}")
     opts = parser.parse_args()
     if opts.make_default or opts.undo_default:
         from . import defaults
         return defaults.make_default() if opts.make_default else defaults.undo_default()
+    if opts.desktop_on or opts.desktop_off or opts.desktop_status:
+        from . import desktopmode
+        return desktopmode.turn_on() if opts.desktop_on else desktopmode.turn_off() if opts.desktop_off else desktopmode.status()
+    if opts.desktop_restart:
+        from . import desktopmode
+        return desktopmode.restart()
+    if opts.desktop:
+        from .desktop import main as desktop
+        return desktop()
     app = create_app(sys.argv)
     from .window import open_window
     if opts.select or opts.properties:

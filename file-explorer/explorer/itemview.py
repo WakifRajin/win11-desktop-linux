@@ -3,13 +3,14 @@ import os
 from functools import lru_cache
 
 from PyQt5.QtCore import QEvent, QMimeData, QPoint, QRect, QRectF, QSize, Qt, QTimer, QUrl, pyqtSignal
-from PyQt5.QtGui import QColor, QDrag, QFont, QFontMetrics, QPainter, QPixmap
-from PyQt5.QtWidgets import QAbstractScrollArea, QApplication, QLineEdit, QToolTip, QWidget
+from PyQt5.QtGui import QColor, QCursor, QDrag, QFont, QFontMetrics, QPainter, QPixmap
+from PyQt5.QtWidgets import QAbstractScrollArea, QApplication, QLineEdit, QWidget
 
 from . import fs
 from .icons import glyph
 from .settings import S
 from .theme import T
+from .tip import Tip
 from .thumbs import Thumbs, draw_entry, thumbable
 from .widgets import FluentMenu, SmoothScroller, elide, rounded
 
@@ -18,6 +19,7 @@ COLUMNS = {
     "ctime": ("Date created", 160), "atime": ("Date accessed", 160), "folder": ("Folder path", 300),
     "origin": ("Original Location", 280), "deleted": ("Date Deleted", 160),
 }
+ROWS = ("details", "recent", "content", "small", "list")
 ICON_MODES = {"xl": 256, "large": 96, "medium": 48}
 MODE_ORDER = ["xl", "large", "medium", "small", "list", "details", "tiles", "content"]
 LEFT = 10
@@ -116,6 +118,7 @@ class Header(QWidget):
         if self.press and self._column(e.x()) == self.press:
             self.v.sort_clicked.emit(self.press)
         self.drag = self.press = None
+        self.setCursor(Qt.SplitHCursor if self._edge(e.x()) else Qt.ArrowCursor)    # a clamped drag ends away from the edge
         self.update()
 
     def mouseDoubleClickEvent(self, e):
@@ -194,7 +197,7 @@ class RenameEdit(QLineEdit):
         elif e.key() == Qt.Key_Escape:
             self._end(ok=False)
         elif e.text() == "/":
-            QToolTip.showText(self.mapToGlobal(QPoint(0, self.height())), "A file name can't contain a slash ( / ).", self)
+            Tip.show_text(self.mapToGlobal(QPoint(0, self.height())), "A file name can't contain a slash ( / ).", self)
         else:
             super().keyPressEvent(e)
 
@@ -252,6 +255,8 @@ class ItemView(QAbstractScrollArea, SmoothScroller):
         Thumbs.ready.connect(self.viewport().update)
         T.changed.connect(self._restyle)
         self.horizontalScrollBar().valueChanged.connect(self.header.update)
+        for bar in (self.verticalScrollBar(), self.horizontalScrollBar()):
+            bar.valueChanged.connect(self._scrolled)
 
     def _restyle(self):
         wrap_name.cache_clear()
@@ -345,7 +350,7 @@ class ItemView(QAbstractScrollArea, SmoothScroller):
                 one = m in ("details", "content", "recent")
                 s.cols = 1 if one else max(1, room // s.cw)
                 s.rows = -(-n // s.cols)
-                widest = max(widest, LEFT + s.cw if one else 0)
+                widest = max(widest, LEFT + s.cw if one and (n or m == "details") else 0)     # an empty list needs no sideways scroll
                 y += s.rows * s.ch
             if s.empty and not s.entries and not s.collapsed:
                 y += 40
@@ -384,7 +389,7 @@ class ItemView(QAbstractScrollArea, SmoothScroller):
     @staticmethod
     def plate(cell, mode):
         """The part of a cell that is highlighted and clickable."""
-        return cell.adjusted(1, 1, -1, -1) if mode in ("details", "recent", "content", "small", "list") else cell.adjusted(2, 2, -2, -2)
+        return cell.adjusted(1, 1, -1, -1) if mode in ROWS else cell.adjusted(2, 2, -2, -2)
 
     def index_at(self, pos):
         pt = pos + self.offset()
@@ -395,7 +400,9 @@ class ItemView(QAbstractScrollArea, SmoothScroller):
             if col >= s.cols or row >= s.rows:
                 return -1
             k = col * s.rows + row if s.vertical else row * s.cols + col
-            if k < s.count and self.plate(self.cell(s.start + k, s), s.mode).contains(pt):
+            whole = self.cell(s.start + k, s) if k < s.count else QRect()
+            # In lists the gap between two rows belongs to a row, as in Windows.
+            if (whole if s.mode in ROWS else self.plate(whole, s.mode)).contains(pt):
                 return s.start + k
             return -1
         return -1
@@ -461,7 +468,7 @@ class ItemView(QAbstractScrollArea, SmoothScroller):
                 self._paint_head(p, s, dpr)
             if s.empty and not s.entries and not s.collapsed:
                 p.setPen(T.text2)
-                p.drawText(QRect(LEFT + 26, s.top, self.viewport().width() - 60, 34), Qt.AlignVCenter | Qt.AlignLeft, s.empty)
+                p.drawText(QRect(LEFT + 26, s.top, self.viewport().width() - 60, 36), Qt.AlignVCenter | Qt.AlignLeft | Qt.TextWordWrap, s.empty)
         kbd = QApplication.instance().property("kbd")
         active = self.hasFocus() or self.editor is not None
         for s, i in self.visible_cells(area):
@@ -487,7 +494,7 @@ class ItemView(QAbstractScrollArea, SmoothScroller):
         if self.message and not self.flat:
             p.resetTransform()
             p.setPen(T.text2)
-            p.drawText(QRect(0, 26, self.viewport().width(), 30), Qt.AlignCenter, self.message)
+            p.drawText(QRect(12, 32, self.viewport().width() - 24, 80), Qt.AlignHCenter | Qt.AlignTop | Qt.TextWordWrap, self.message)
 
     def _paint_head(self, p, s, dpr):
         r = QRect(LEFT, s.y + 3, self.viewport().width() - 2 * LEFT, s.head - 6)
@@ -746,13 +753,22 @@ class ItemView(QAbstractScrollArea, SmoothScroller):
             self.band_base = set()
         self.viewport().update()
 
+    def _hover(self, pos):
+        i = self.index_at(pos)
+        s = self.section_at(pos) if i < 0 else None
+        if i != self.hover or s is not self.hover_section:
+            self.hover, self.hover_section = i, s
+            self.viewport().update()
+
+    def _scrolled(self):
+        """The highlight stays with a pointer that rests, not with the file that moves away."""
+        if self.viewport().underMouse() and self.press_pos is None:
+            self._hover(self.viewport().mapFromGlobal(QCursor.pos()))
+
     def mouseMoveEvent(self, e):
         if not e.buttons() & Qt.LeftButton:
-            i = self.index_at(e.pos())
-            s = self.section_at(e.pos()) if i < 0 else None
-            if i != self.hover or s is not self.hover_section:
-                self.hover, self.hover_section = i, s
-                self.viewport().update()
+            self._hover(e.pos())
+            i = self.hover
             single = S["single_click"] and i >= 0
             self.viewport().setCursor(Qt.PointingHandCursor if single else Qt.ArrowCursor)
             return
@@ -836,11 +852,16 @@ class ItemView(QAbstractScrollArea, SmoothScroller):
         if e.type() == QEvent.Leave:
             self.leaveEvent(e)
         if e.type() == QEvent.ToolTip:
-            i = self.index_at(e.pos())
+            i, area = self.index_at(e.pos()), None
             if i >= 0:
-                QToolTip.showText(e.globalPos(), self._tip(self.flat[i]), self.viewport())
+                s = self.section_of(i)
+                area = self.cell(i, s).translated(-self.offset())
+                if s.mode == "details":     # the other columns say it all already
+                    area.setWidth(self.name_rect(i).right() + 1 - self.offset().x() - area.x())
+            if area and area.contains(e.pos()):
+                Tip.show_text(e.globalPos(), self._tip(self.flat[i]), self.viewport(), area)
             else:
-                QToolTip.hideText()
+                Tip.hide_text()
             return True
         return super().viewportEvent(e)
 
@@ -1004,24 +1025,8 @@ class ItemView(QAbstractScrollArea, SmoothScroller):
             return
         data = QMimeData()
         data.setUrls([QUrl.fromLocalFile(e.path) for e in items])
-        drag, dpr = QDrag(self), self.devicePixelRatioF()
-        pm = QPixmap(round(110 * dpr), round(110 * dpr))
-        pm.setDevicePixelRatio(dpr)
-        pm.fill(Qt.transparent)
-        p = QPainter(pm)
-        p.setOpacity(.82)
-        draw_entry(p, items[0], QRect(7, 7, 96, 96), dpr)
-        p.setOpacity(1)
-        if len(items) > 1:
-            text = str(len(items))
-            p.setFont(T.font(13, QFont.DemiBold))
-            w = max(26, QFontMetrics(p.font()).horizontalAdvance(text) + 16)
-            badge = QRectF(55 - w / 2, 48, w, 26)
-            rounded(p, badge, 4, QColor("#0078D4"), QColor("#FFFFFF"))
-            p.setPen(Qt.white)
-            p.drawText(badge, Qt.AlignCenter, text)
-        p.end()
-        drag.setPixmap(pm)
+        drag = QDrag(self)
+        drag.setPixmap(drag_pixmap(items, self.devicePixelRatioF()))
         drag.setHotSpot(QPoint(55, 90))
         drag.setMimeData(data)
         drag.exec_(Qt.CopyAction | Qt.MoveAction | Qt.LinkAction, Qt.MoveAction)
@@ -1078,6 +1083,27 @@ class ItemView(QAbstractScrollArea, SmoothScroller):
             e.accept()
             QTimer.singleShot(0, lambda: self.dropped.emit(urls, target, action))
         self._drag_done()
+
+
+def drag_pixmap(items, dpr):
+    """What follows the pointer while dragging: the first item, and how many there are."""
+    pm = QPixmap(round(110 * dpr), round(110 * dpr))
+    pm.setDevicePixelRatio(dpr)
+    pm.fill(Qt.transparent)
+    p = QPainter(pm)
+    p.setOpacity(.82)
+    draw_entry(p, items[0], QRect(7, 7, 96, 96), dpr)
+    p.setOpacity(1)
+    if len(items) > 1:
+        text = str(len(items))
+        p.setFont(T.font(13, QFont.DemiBold))
+        w = max(26, QFontMetrics(p.font()).horizontalAdvance(text) + 16)
+        badge = QRectF(55 - w / 2, 48, w, 26)
+        rounded(p, badge, 4, QColor("#0078D4"), QColor("#FFFFFF"))
+        p.setPen(Qt.white)
+        p.drawText(badge, Qt.AlignCenter, text)
+    p.end()
+    return pm
 
 
 def drop_action(paths, target, mods):

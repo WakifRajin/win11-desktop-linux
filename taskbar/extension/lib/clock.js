@@ -38,7 +38,11 @@ export class Clock {
             'notify::count', () => this._setUnread(this._unread && tray.getSources().some(s => s.count > 0)), this);
         tray.getSources().forEach(watch);
         tray.connectObject('source-added', (_t, source) => watch(source), this);
-        dateMenu.menu.connectObject('open-state-changed', () => this._setUnread(false), this);
+        dateMenu.menu.connectObject('open-state-changed', () => {
+            this._setUnread(false);
+            // GNOME can leave "No Notifications" above the notifications that came in at login.
+            dateMenu._messageList?._sync?.();
+        }, this);
         host.tooltips.attach(dateMenu, () => {
             if (dateMenu.menu.isOpen)
                 return '';

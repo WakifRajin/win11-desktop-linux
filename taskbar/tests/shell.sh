@@ -15,6 +15,8 @@
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 project=$(dirname "$here")
+# For the checks that start the other parts.
+export WIN11_EXPLORER="$project/../file-explorer/file-explorer" WIN11_SETTINGS="$project/../settings/settings"
 RUN=${WIN11_TEST_DIR:-${TMPDIR:-/tmp}/win11-taskbar-test}
 UUID=win11-taskbar@azwad.local
 
@@ -116,6 +118,16 @@ for key in ("enabled-extensions", "disabled-extensions"):
 s.set_boolean("disable-user-extensions", False)
 Gio.Settings.sync()
 P
+        # And with the settings that the taskbar borrows as GNOME has them, and a tiling
+        # extension on if there is one, whatever the real desktop has by now.
+        for key in dynamic-workspaces workspaces-only-on-primary edge-tiling; do gsettings reset org.gnome.mutter $key; done
+        gsettings reset org.gnome.desktop.wm.preferences num-workspaces
+        tiling=tilingshell@ferrarodomenico.com
+        if [ -d "$REAL_HOME/.local/share/gnome-shell/extensions/$tiling" ]; then
+            gsettings set org.gnome.shell disabled-extensions "$(gsettings get org.gnome.shell disabled-extensions | sed "s/'$tiling', //; s/, '$tiling'//; s/\['$tiling'\]/[]/")"
+            gsettings get org.gnome.shell enabled-extensions | grep -q "$tiling" ||
+                gsettings set org.gnome.shell enabled-extensions "$(gsettings get org.gnome.shell enabled-extensions | sed "s/\]$/, '$tiling']/")"
+        fi
     fi
     [ -n "$keep" ] || gsettings set org.gnome.shell enabled-extensions "$(gsettings get org.gnome.shell enabled-extensions | sed "s/^@as //; s/\]$/, 'test-driver@local']/; s/^\[, /[/")"
     gsettings set org.gnome.desktop.interface scaling-factor "$scale" 2>/dev/null

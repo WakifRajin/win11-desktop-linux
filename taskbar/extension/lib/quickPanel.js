@@ -12,6 +12,7 @@ import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import {attempt, scaleFactor} from './flyout.js';
 import {BatteryIcon} from './battery.js';
 import {createExtraTiles} from './extraTiles.js';
+import {settingsApp} from './menus.js';
 import {QuickEdit} from './quickEdit.js';
 import {Redraw} from './redraw.js';
 
@@ -391,8 +392,12 @@ export class QuickPanel {
         if (item._desktopSpacer?.get_parent() === row)
             row.set_child_at_index(item._desktopSpacer, 0);
         const settings = row.get_children().find(c => c._settingsApp);
-        if (settings)
+        if (settings) {
             this._set(settings.child, {gicon: this._host.icon('settings-symbolic')}, undo);
+            const theirs = settings._settingsApp;
+            settings._settingsApp = settingsApp() ?? theirs;
+            undo.push(() => (settings._settingsApp = theirs));
+        }
         const pencil = new St.Button({
             style_class: 'icon-button win11-quick-pencil', can_focus: true, accessible_name: 'Edit quick settings',
             child: new St.Icon({gicon: this._host.icon('edit-symbolic')}),

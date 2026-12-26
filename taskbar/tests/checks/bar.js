@@ -1,3 +1,4 @@
+await T.until(() => T.bar._bars[0]?.width > 0);
 const calc = 'org.gnome.Calculator.desktop', files = 'org.gnome.Nautilus.desktop';
 const bar = T.bar._bars[0], {preview} = bar, monitor = Main.layoutManager.primaryMonitor;
 const focused = () => Shell.WindowTracker.get_default().focus_app?.get_id();
@@ -113,10 +114,18 @@ return T.checks({
         await T.key('Super_L', 'd');
         return hidden && await T.until(() => all().every(w => !w.minimized)) || [hidden, all().map(w => w.minimized)];
     },
-    'task view opens the overview': async () => {
+    'task view opens and closes': async () => {
+        await T.clickActor(bar.taskViewButton);
+        const open = await T.until(() => T.bar.switching.taskView.isOpen);
+        await T.clickActor(bar.taskViewButton);
+        return open && await T.until(() => !T.bar.switching.taskView.isOpen) || open;
+    },
+    'without it, the overview': async () => {
+        T.bar.settings.set_boolean('task-view', false);
         await T.clickActor(bar._center.get_child_at_index(2));
         const open = await T.until(() => Main.overview.visible && !Main.overview.animationInProgress);
         await T.clickActor(bar._center.get_child_at_index(2));
+        T.bar.settings.reset('task-view');
         return open && await T.until(() => !Main.overview.visible) || open;
     },
 });

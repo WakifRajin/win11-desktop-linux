@@ -337,7 +337,7 @@ class UI(unittest.TestCase):
     def test_services_page(self):
         self.w.go("services")
         page = self.w.page
-        self.assertTrue(until(lambda: page.items))
+        self.assertTrue(until(lambda: page.items, 20000))        # systemd is slow when others ask too
         page.table.select(None)
         self.assertFalse(page.c_start.isEnabled() or page.c_stop.isEnabled())
         s = next((s for s in page.items if s.critical and s.running), None)

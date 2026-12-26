@@ -52,6 +52,7 @@ return T.checks({
     },
     'app badge and progress': async () => {
         await T.key('Escape');
+        await T.openApp(files);
         const entry = {'count': new GLib.Variant('x', 7), 'count-visible': new GLib.Variant('b', true),
             'progress': new GLib.Variant('d', 0.6), 'progress-visible': new GLib.Variant('b', true)};
         Gio.DBus.session.emit_signal(null, '/test', 'com.canonical.Unity.LauncherEntry', 'Update',

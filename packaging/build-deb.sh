@@ -24,16 +24,24 @@ app() {
     install -Dm 755 "$here/$2/$3" "$to/$3"
     # The system's own Python has the required modules; another one earlier in PATH may not.
     sed -i '1s|.*|#!/usr/bin/python3|' "$to/$3"
-    mkdir -p "$to/$4"
-    install -m 644 "$here/$2/$4"/*.py "$to/$4/"
+    (cd "$here/$2" && find "$4" -name '*.py' -exec install -Dm 644 '{}' "$to/{}" \;)
     ln -s "../share/$1/$3" "$root/usr/bin/$1"
     install -Dm 644 "$here/$2/$1.desktop" "$share/applications/$1.desktop"
     install -Dm 644 "$here/$2/icon.svg" "$share/icons/hicolor/scalable/apps/$1.svg"
 }
 app win11-file-explorer file-explorer file-explorer explorer
 app win11-task-manager task-manager task-manager taskman
+app win11-settings settings settings winsettings
 app win11-desktop desktop win11-desktop win11desktop
 install -m 644 "$here/VERSION" "$share/$name/VERSION"
+# Updates: a timer for everyone who logs in, and the one step that needs root.
+install -m 755 "$here/desktop/install-update" "$share/$name/install-update"
+install -Dm 644 "$here/desktop/io.github.wakifrajin.win11-desktop.policy" "$share/polkit-1/actions/io.github.wakifrajin.win11-desktop.policy"
+units="$root/usr/lib/systemd/user"
+install -Dm 644 "$here/desktop/$name-update.service" "$units/$name-update.service"
+install -Dm 644 "$here/desktop/$name-update.timer" "$units/$name-update.timer"
+install -d "$units/graphical-session.target.wants"
+ln -s "../$name-update.timer" "$units/graphical-session.target.wants/$name-update.timer"
 # Only a source for --make-default to link to: the system-wide place for it belongs to other file managers.
 install -d "$share/win11-file-explorer/dbus"
 printf '[D-BUS Service]\nName=org.freedesktop.FileManager1\nExec=/usr/bin/win11-file-explorer --service\n' \
@@ -84,21 +92,25 @@ Version: $version
 Architecture: all
 Maintainer: $maintainer
 Installed-Size: $(du -sk --apparent-size "$root/usr" | cut -f1)
-Depends: python3 (>= 3.9), python3-gi, python3-pyqt5, python3-pyqt5.qtsvg, python3-xlib, libx11-6, libxext6, xdg-utils
-Recommends: gnome-shell (>= 46~), gvfs, gvfs-backends, ffmpegthumbnailer, poppler-utils, fonts-open-sans
+Depends: python3 (>= 3.9), python3-gi, python3-pyqt5, python3-pyqt5.qtsvg, python3-xlib, libx11-6, libxext6, xdg-utils, dconf-cli
+Recommends: gnome-shell (>= 46~), gvfs, gvfs-backends, ffmpegthumbnailer, poppler-utils, fonts-open-sans, wireplumber, pipewire-bin, network-manager, bluez, power-profiles-daemon, pkexec, packagekit-tools, update-manager, gnome-control-center, pciutils, gir1.2-gnomedesktop-4.0
 Provides: win11-file-explorer (= $explorer_version)
 Conflicts: win11-file-explorer
 Replaces: win11-file-explorer
 Section: gnome
 Priority: optional
 Homepage: $url
-Description: Windows 11 style taskbar, File Explorer and Task Manager
+Description: Windows 11 style taskbar, File Explorer, Settings and Task Manager
  Makes the desktop look and work like Windows 11:
  .
   * a taskbar with Start, search, window previews, tray, quick settings and
     calendar, instead of the dock and the top bar (needs GNOME 46)
+  * snap layouts, Alt+Tab and Task View
   * File Explorer, a file manager with tabs, Home, Gallery and This PC
+  * desktop icons and the desktop right-click menu
+  * Settings, for display, sound, network, personalization and more
   * Task Manager, with processes, live graphs, startup apps and services
+  * tells you about new versions and installs them with one click
  .
  After installing, log out and in: a window offers to switch it all on. The
  same window, "Windows 11 Desktop" in the apps, switches each part off again.
@@ -109,7 +121,7 @@ cat > "$root/DEBIAN/postinst" <<EOF
 set -e
 if [ "\$1" = configure ]; then
     if command -v py3compile >/dev/null 2>&1; then
-        for app in win11-file-explorer win11-task-manager win11-desktop; do
+        for app in win11-file-explorer win11-task-manager win11-settings win11-desktop; do
             py3compile -p $name /usr/share/\$app
         done
     fi
@@ -124,7 +136,8 @@ set -e
 if command -v py3clean >/dev/null 2>&1; then
     py3clean -p $name
 else
-    find /usr/share/win11-file-explorer /usr/share/win11-task-manager /usr/share/win11-desktop \\
+    find /usr/share/win11-file-explorer /usr/share/win11-task-manager /usr/share/win11-settings \\
+        /usr/share/win11-desktop \\
         -name '*.pyc' -delete
 fi
 if [ "\$1" = remove ]; then

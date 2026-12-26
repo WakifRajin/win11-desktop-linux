@@ -44,5 +44,34 @@
       <default>[]</default>
       <summary>Extensions the taskbar switched off and will switch back on</summary>
     </key>
+    <key name="snap-windows" type="b"><default>true</default><summary>Snap windows</summary></key>
+    <key name="snap-hover-maximize" type="b"><default>true</default><summary>Show snap layouts when the pointer rests on a window's maximize button</summary></key>
+    <key name="snap-drag-top" type="b"><default>true</default><summary>Show snap layouts when a window is dragged to the top of the screen</summary></key>
+    <key name="snap-suggest" type="b"><default>true</default><summary>After snapping a window, suggest what to snap next to it</summary></key>
+    <key name="alt-tab" type="b"><default>true</default><summary>Windows 11 style Alt+Tab</summary></key>
+    <key name="alt-tab-all-desktops" type="b"><default>false</default><summary>Alt+Tab shows the windows of all desktops</summary></key>
+    <key name="task-view" type="b"><default>true</default><summary>Windows 11 style Task View, and desktops that stay until closed</summary></key>
+    <key name="borrowed" type="a{ss}">
+      <default>{}</default>
+      <summary>GNOME settings changed while the taskbar is on, and what they were</summary>
+    </key>
+    <key name="snap-left" type="as"><default>['&lt;Super&gt;Left']</default><summary>Snap to the left</summary></key>
+    <key name="snap-right" type="as"><default>['&lt;Super&gt;Right']</default><summary>Snap to the right</summary></key>
+    <key name="snap-up" type="as"><default>['&lt;Super&gt;Up']</default><summary>Snap to the top, or maximize</summary></key>
+    <key name="snap-down" type="as"><default>['&lt;Super&gt;Down']</default><summary>Snap to the bottom, or minimize</summary></key>
+    <key name="snap-top-half" type="as"><default>['&lt;Super&gt;&lt;Alt&gt;Up']</default><summary>Snap to the top half</summary></key>
+    <key name="snap-bottom-half" type="as"><default>['&lt;Super&gt;&lt;Alt&gt;Down']</default><summary>Snap to the bottom half</summary></key>
+    <key name="snap-layouts" type="as"><default>['&lt;Super&gt;z']</default><summary>Open the snap layouts</summary></key>
+    <key name="desktop-new" type="as"><default>['&lt;Super&gt;&lt;Control&gt;d']</default><summary>Make a new desktop</summary></key>
+    <key name="desktop-close" type="as"><default>['&lt;Super&gt;&lt;Control&gt;F4']</default><summary>Close this desktop</summary></key>
+    <key name="desktop-left" type="as"><default>['&lt;Super&gt;&lt;Control&gt;Left']</default><summary>To the desktop on the left</summary></key>
+    <key name="desktop-right" type="as"><default>['&lt;Super&gt;&lt;Control&gt;Right']</default><summary>To the desktop on the right</summary></key>
+    <key name="hide-replaced-apps" type="b"><default>true</default><summary>Hide GNOME's Settings and Files in Start while ours take their place</summary></key>
+    <key name="open-settings" type="as"><default>['&lt;Super&gt;i']</default><summary>Open Settings</summary></key>
+    <key name="open-file-explorer" type="as"><default>['&lt;Super&gt;e']</default><summary>Open File Explorer</summary></key>
+    <key name="start-view" type="s">
+      <choices><choice value="category"/><choice value="grid"/><choice value="list"/></choices>
+      <default>'category'</default><summary>How Start shows all apps</summary>
+    </key>
   </schema>
 </schemalist>

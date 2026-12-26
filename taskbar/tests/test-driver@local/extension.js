@@ -2,6 +2,7 @@
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
+import St from 'gi://St';
 import Shell from 'gi://Shell';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
@@ -150,12 +151,59 @@ export default class TestDriver {
                 return Main.extensionManager.lookup(uuid);
             },
         };
+        // TEST_REPAINT=1, on X11: after every step, compares what is on the screen with a full redraw.
+        if (GLib.getenv('TEST_REPAINT') && GLib.getenv('TEST_X11')) {
+            const helper = Gio.Subprocess.new(['python3', `${GLib.getenv('WIN11_TEST_HERE')}/repaint.py`, GLib.getenv('TEST_X11')],
+                Gio.SubprocessFlags.STDIN_PIPE | Gio.SubprocessFlags.STDOUT_PIPE);
+            const output = new Gio.DataInputStream({base_stream: helper.get_stdout_pipe()});
+            const look = async line => {
+                helper.get_stdin_pipe().write_all(`${line}\n`, null);
+                return JSON.parse(await new Promise(r => output.read_line_async(0, null, (o, res) => r(o.read_line_finish_utf8(res)[0]))));
+            };
+            T.stale = [];
+            let busy = false;
+            const compare = async name => {
+                if (busy)
+                    return;
+                busy = true;
+                await wait(350);
+                await look('0');
+                await wait(250);
+                await look('1');
+                for (const step of ['2', `3 ${name}`]) {
+                    global.stage.queue_redraw();
+                    await wait(90);
+                    const got = await look(step);
+                    if (got.pixels) {
+                        T.stale.push(got);
+                        log(`STALE ${JSON.stringify(got)}`);
+                    }
+                }
+                busy = false;
+            };
+            let step = '';
+            for (const action of ['click', 'drag', 'scroll', 'key', 'type']) {
+                const plain = T[action];
+                T[action] = async (...a) => {
+                    await plain(...a);
+                    await compare(`${step}: ${action} ${a.map(v => typeof v === 'number' ? Math.round(v) : v).join(' ')}`);
+                };
+            }
+            const checks = T.checks;
+            T.checks = list => checks(Object.fromEntries(Object.entries(list).map(([name, fn]) => [name, async () => {
+                step = name;
+                const got = await fn();
+                await compare(`${name}: end`);
+                return got;
+            }])));
+        }
         globalThis.T = T;
         globalThis.Main = Main;
         globalThis.Gio = Gio;
         globalThis.GLib = GLib;
         globalThis.Clutter = Clutter;
         globalThis.Shell = Shell;
+        globalThis.St = St;
     }
 
     disable() {}

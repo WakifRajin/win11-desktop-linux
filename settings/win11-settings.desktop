@@ -1,0 +1,33 @@
+[Desktop Entry]
+Type=Application
+Name=Settings
+Comment=Change how this computer looks and works
+Exec=win11-settings %u
+Icon=win11-settings
+Terminal=false
+Categories=Settings;DesktopSettings;
+Keywords=settings;preferences;control panel;display;sound;bluetooth;wifi;network;background;apps;update;
+MimeType=x-scheme-handler/ms-settings;
+StartupWMClass=win11-settings
+StartupNotify=false
+Actions=display;sound;network;personalization;apps;
+
+[Desktop Action display]
+Name=Display
+Exec=win11-settings display
+
+[Desktop Action sound]
+Name=Sound
+Exec=win11-settings sound
+
+[Desktop Action network]
+Name=Network & internet
+Exec=win11-settings network
+
+[Desktop Action personalization]
+Name=Personalization
+Exec=win11-settings personalization
+
+[Desktop Action apps]
+Name=Installed apps
+Exec=win11-settings installed-apps

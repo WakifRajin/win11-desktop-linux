@@ -5,13 +5,14 @@ import struct
 from fcntl import ioctl
 
 from PyQt5.QtCore import QPoint, QPointF, QRect, QRectF, Qt, pyqtSignal
-from PyQt5.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen, QPolygonF
-from PyQt5.QtWidgets import QAbstractScrollArea, QApplication, QScrollArea, QToolTip, QWidget
+from PyQt5.QtGui import QColor, QCursor, QFont, QFontMetrics, QPainter, QPen, QPolygonF
+from PyQt5.QtWidgets import QAbstractScrollArea, QApplication, QScrollArea, QWidget
 
 from . import fmt, procfs
 from .sampler import POINTS, in_background
 from .settings import S
 from .theme import T
+from .tip import Tip
 from .widgets import FluentScrollBar, SmoothScroller, elide, focus_ring, rounded
 
 NO = "Not available"
@@ -313,8 +314,13 @@ class PartList(SmoothScroller, QAbstractScrollArea):
         self.viewport().setAutoFillBackground(False)
         self.viewport().setMouseTracking(True)
         self.setFocusPolicy(Qt.StrongFocus)
-        self.verticalScrollBar().valueChanged.connect(self.viewport().update)
-        self.small = False
+        self.verticalScrollBar().valueChanged.connect(self._scrolled)
+
+    def _scrolled(self):
+        if self.viewport().underMouse():     # the highlight stays with the pointer, not with the entry
+            i = self._at(self.viewport().mapFromGlobal(QCursor.pos()))
+            self.hover = self.parts[i].key if i is not None else None
+        self.viewport().update()
 
     def set_parts(self, parts):
         self.parts = parts
@@ -568,9 +574,9 @@ class PartView(QWidget):
     def mouseMoveEvent(self, e):
         tip = next((t for r, t in self.tips if r.contains(QPointF(e.pos()))), "")
         if tip:
-            QToolTip.showText(e.globalPos(), tip, self)
+            Tip.show_text(e.globalPos(), tip, self)
         else:
-            QToolTip.hideText()
+            Tip.hide_text()
 
     def contextMenuEvent(self, e):
         self.page.menu(e.globalPos())

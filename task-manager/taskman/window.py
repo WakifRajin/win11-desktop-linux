@@ -4,14 +4,15 @@ from urllib.parse import quote_plus
 
 from PyQt5.QtCore import QEvent, QRect, QRectF, Qt, QTimer, pyqtSignal
 from PyQt5.QtGui import QFont, QGuiApplication, QKeySequence, QPainter, QPen
-from PyQt5.QtWidgets import QApplication, QFileDialog, QHBoxLayout, QLineEdit, QShortcut, QStackedWidget, QToolTip, QVBoxLayout, QWidget
+from PyQt5.QtWidgets import QApplication, QFileDialog, QHBoxLayout, QLineEdit, QShortcut, QStackedWidget, QVBoxLayout, QWidget
 
 from . import actions, pages
 from .icons import art, glyph
 from .sampler import Sampler, in_background
 from .settings import S, SPEEDS
 from .theme import T
-from .widgets import CaptionButton, Check, FlatButton, FluentDialog, FluentWindow, TextField, focus_ring, message, rounded
+from .tip import Tip
+from .widgets import CaptionButton, Check, FlatButton, FluentDialog, FluentWindow, HoldToMove, TextField, focus_ring, message, rounded
 
 
 class SearchBox(QLineEdit):
@@ -56,7 +57,7 @@ class TitleBar(QWidget):
 
     def __init__(self, win):
         super().__init__(win)
-        self.win = win
+        self.win, self.hold = win, HoldToMove()
         self.setFixedHeight(self.H)
         self.menu_b = FlatButton("menu", "", "Open or close navigation", parent=self, height=36, mono=True, pad=10)
         self.menu_b.clicked.connect(win.toggle_nav)
@@ -85,7 +86,13 @@ class TitleBar(QWidget):
 
     def mousePressEvent(self, e):
         if e.button() == Qt.LeftButton and self.win.windowHandle():
-            self.win.windowHandle().startSystemMove()
+            self.hold.press(e, lambda: self.win.windowHandle().startSystemMove())
+
+    def mouseMoveEvent(self, e):
+        self.hold.move(e)
+
+    def mouseReleaseEvent(self, _):
+        self.hold.release()
 
     def mouseDoubleClickEvent(self, e):
         if e.button() == Qt.LeftButton:
@@ -138,9 +145,9 @@ class NavPane(QWidget):
         if e.type() == QEvent.ToolTip:
             i = self._at(e.pos())
             if i is not None and not self.open:
-                QToolTip.showText(e.globalPos(), self.items[i][2], self)
+                Tip.show_text(e.globalPos(), self.items[i][2], self)
             else:
-                QToolTip.hideText()
+                Tip.hide_text()
             return True
         return super().event(e)
 

@@ -56,6 +56,22 @@ def drop_association(path):
     return changed
 
 
+def autostart():
+    return os.path.join(GLib.get_user_config_dir(), "autostart/win11-file-explorer-service.desktop")
+
+
+def service_running():
+    """Whether the one that answers "Show in folder" now is ours."""
+    try:
+        bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+        pid = bus.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "GetConnectionUnixProcessID",
+                            GLib.Variant("(s)", (SERVICE,)), None, 0, 5000, None).unpack()[0]
+        with open(f"/proc/{pid}/cmdline", "rb") as f:
+            return pid != os.getpid() and b"file-explorer\0--service" in f.read()
+    except (GLib.Error, OSError):
+        return False
+
+
 def refresh_bus():
     """Make the session bus read its service files again, and stop a running copy of our service."""
     def call(method, args=None):
@@ -90,7 +106,14 @@ def make_default():
         else:
             with open(path, "w", encoding="utf-8") as f:
                 f.write(f"[D-BUS Service]\nName={SERVICE}\nExec={command} --service\n")
+        os.makedirs(os.path.dirname(autostart()), exist_ok=True)
+        with open(autostart(), "w", encoding="utf-8") as f:
+            f.write(f"[Desktop Entry]\nType=Application\nName=File Explorer service\nComment=Answers “Show in folder” from other apps\n"
+                    f"TryExec={command}\nExec=\"{command}\" --service\nIcon=win11-file-explorer\nNoDisplay=true\n")
         refresh_bus()
+        if os.environ.get("DBUS_SESSION_BUS_ADDRESS"):
+            subprocess.Popen([command, "--service"], cwd=os.path.expanduser("~"), start_new_session=True,
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     print("Folders now open with File Explorer.")
     return 0
 
@@ -98,6 +121,8 @@ def make_default():
 def undo_default():
     if drop_association(os.path.join(GLib.get_user_config_dir(), "mimeapps.list")):
         print("Folders open with your desktop's own file manager again.")
+    if os.path.exists(autostart()):
+        os.remove(autostart())
     if is_ours(service_path()):
         os.remove(service_path())
         refresh_bus()

@@ -267,6 +267,8 @@ class SidePane(QWidget):
         lay.setContentsMargins(6, 0, 0, 0)
         lay.addWidget(self.details)
         lay.addWidget(self.preview)
+        for pane in (self.details, self.preview):
+            pane.setCursor(Qt.ArrowCursor)      # or they take over that of the grip
         self.setMouseTracking(True)
         self.grab = None
         self.sync()
@@ -297,5 +299,6 @@ class SidePane(QWidget):
         if e.x() < 6:
             self.grab = (e.globalX(), self.width())
 
-    def mouseReleaseEvent(self, _):
+    def mouseReleaseEvent(self, e):
         self.grab = None
+        self.setCursor(Qt.SplitHCursor if e.x() < 6 else Qt.ArrowCursor)    # a clamped drag ends away from the grip

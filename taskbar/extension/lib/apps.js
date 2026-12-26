@@ -449,9 +449,9 @@ class Win11AppRow extends St.BoxLayout {
 
 // -- window previews ---------------------------------------------------------------
 
-const THUMB_HEIGHT = 124;
-const THUMB_MAX_WIDTH = 232;
-const THUMB_MIN_WIDTH = 132;
+const THUMB_HEIGHT = 120;
+const THUMB_MAX_WIDTH = 214;
+const THUMB_MIN_WIDTH = 148;
 
 export class Preview {
     constructor(bar) {
@@ -461,15 +461,19 @@ export class Preview {
         this.cards = [];
         this._pinned = false;
         this._hideId = 0;
-        this.actor = new St.BoxLayout({style_class: 'win11-flyout win11-preview', reactive: true,
-            track_hover: true, visible: false});
+        // What the pointer meets is a still area down to the taskbar. The picture in it moves while
+        // it opens, and GNOME would take note of where that was then: its upper edge let clicks through.
+        this.area = new St.Widget({reactive: true, track_hover: true, visible: false});
+        this.actor = new St.BoxLayout({style_class: 'win11-flyout win11-preview'});
+        this.area.add_child(this.actor);
         this._host.theme.track(this.actor);
-        Main.layoutManager.addTopChrome(this.actor, {affectsInputRegion: true});
-        this.actor.connect('notify::hover', () => this.actor.hover ? this.keep() : this.queueHide());
+        Main.layoutManager.addTopChrome(this.area, {affectsInputRegion: true});
+        this.area.connect('notify::hover', () => this.area.hover ? this.keep() : this.queueHide());
+        this.area.connect('button-press-event', () => Clutter.EVENT_STOP);
     }
 
     get visible() {
-        return this.actor.visible;
+        return this.area.visible;
     }
 
     isPinnedTo(button) {
@@ -486,8 +490,9 @@ export class Preview {
         if (!this.owner)
             return;
         button.app.connectObject('windows-changed', () => this._fill(), this);
-        this.actor.show();
-        Main.uiGroup.set_child_above_sibling(this.actor, null);
+        this.area.show();
+        this._place();      // now with its styles
+        Main.uiGroup.set_child_above_sibling(this.area, null);
         if (fresh) {
             const s = scaleFactor();
             this.actor.opacity = 0;
@@ -532,7 +537,8 @@ export class Preview {
         const [x] = this.owner.get_transformed_position();
         const left = Math.clamp(x + (this.owner.width - width) / 2,
             monitor.x + 12 * s, monitor.x + monitor.width - width - 12 * s);
-        this.actor.set_position(Math.round(left), Math.round(this._bar.y - height - 12 * s));
+        this.area.set_position(Math.round(left), Math.round(this._bar.y - height - 12 * s));
+        this.area.set_size(width, height + 12 * s);
     }
 
     keep() {
@@ -544,7 +550,7 @@ export class Preview {
             return;
         this._hideId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, delay, () => {
             this._hideId = 0;
-            if (!this.actor.hover && !this.owner?.hover)
+            if (!this.area.hover && !this.owner?.hover)
                 this.hide();
             return GLib.SOURCE_REMOVE;
         });
@@ -556,7 +562,8 @@ export class Preview {
         this.owner = null;
         this._pinned = false;
         this.actor.remove_all_transitions();
-        this.actor.hide();
+        this.actor.set({opacity: 255, translation_y: 0});
+        this.area.hide();
         this.cards = [];
         this.actor.destroy_all_children();
     }
@@ -573,7 +580,7 @@ export class Preview {
 
     destroy() {
         this.hide();
-        this.actor.destroy();
+        this.area.destroy();
     }
 }
 
@@ -601,10 +608,18 @@ class Win11WindowCard extends St.Button {
         close.visible = window.can_close();
         close.connect('clicked', () => window.delete(global.get_current_time()));
         header.add_child(close);
+        // Only while the pointer or the keyboard is there, as in Windows.
+        const shown = () => (close.opacity = this.hover || this.has_key_focus() ? 255 : 0);
+        this.connect('notify::hover', shown);
+        this.connect('key-focus-in', shown);
+        this.connect('key-focus-out', shown);
+        shown();
         box.add_child(header);
 
         if (maxWidth) {
-            box.add_child(thumbnail(window, maxWidth));
+            const picture = thumbnail(window, maxWidth);
+            box.add_child(picture);
+            box.width = picture.width;      // a long title is cut, instead of making the card wider
         } else {
             this.add_style_class_name('list');
             title.width = 300 * scaleFactor();

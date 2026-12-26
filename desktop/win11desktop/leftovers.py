@@ -7,6 +7,7 @@ this they would be left without a dock. So this file must work alone, without th
 # SPDX-License-Identifier: GPL-3.0-or-later
 import json
 import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -20,8 +21,10 @@ AUTOSTART = Path(GLib.get_user_config_dir()) / "autostart/win11-desktop-leftover
 
 TASKBAR = "win11-taskbar@azwad.local"
 TASKBAR_BEFORE = DATA / "win11-taskbar/before.json"
+BORROWED = "/org/gnome/shell/extensions/win11-taskbar/borrowed"
 DOCKS = ("dash-to-dock@micxgx.gmail.com", "ubuntu-dock@ubuntu.com", "hidetopbar@mathieu.bidon.ca", "openbar@neuromorph",
-         "kiwi@kemma", "dash-to-panel@jderose9.github.com", "window-list@gnome-shell-extensions.gcampax.github.com")
+         "kiwi@kemma", "dash-to-panel@jderose9.github.com", "window-list@gnome-shell-extensions.gcampax.github.com",
+         "tilingshell@ferrarodomenico.com", "tiling-assistant@ubuntu.com")
 
 EXPLORER = "win11-file-explorer.desktop"
 EXPLORER_SERVICE = DATA / "dbus-1/services/org.freedesktop.FileManager1.service"
@@ -65,6 +68,31 @@ def unpin_explorer():
     save(pin_replaced=None)
 
 
+# -- desktop icons by File Explorer ---------------------------------------------------------------------
+ICONS_AUTOSTART = Path(GLib.get_user_config_dir()) / "autostart/win11-desktop-icons.desktop"
+ICONS_NOTE = DATA / "win11-file-explorer/desktop-icons.json"   # the icon extensions File Explorer paused
+
+
+def drop_desktop_icons():
+    (ICONS_AUTOSTART.parent / "win11-file-explorer-service.desktop").unlink(missing_ok=True)
+    ICONS_AUTOSTART.unlink(missing_ok=True)
+    try:
+        paused = list(json.loads(ICONS_NOTE.read_text())["paused"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return
+    shell = settings("org.gnome.shell")
+    if not shell:
+        return
+    disabled = shell.get_strv("disabled-extensions")
+    shell.set_strv("disabled-extensions", [u for u in disabled if u not in paused])
+    Gio.Settings.sync()
+    ICONS_NOTE.unlink()
+    try:
+        ICONS_NOTE.parent.rmdir()
+    except OSError:
+        pass        # File Explorer keeps more there
+
+
 # -- Ctrl+Shift+Esc -------------------------------------------------------------------------------------
 def shortcut_is_on():
     keys = settings(KEYS)
@@ -83,7 +111,40 @@ def drop_shortcut():
 
 
 # -- after the package was removed ------------------------------------------------------------------------
+def give_back_borrowed():
+    """GNOME settings the taskbar changed. Its schema is gone, so its note of them is read with dconf."""
+    try:
+        read = subprocess.run(["dconf", "read", BORROWED], capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return
+    if read.returncode or not read.stdout.strip():
+        return
+    try:
+        notes = GLib.Variant.parse(GLib.VariantType("a{ss}"), read.stdout.strip(), None, None).unpack()
+    except GLib.Error:
+        notes = {}
+    source = Gio.SettingsSchemaSource.get_default()
+    for name, was in notes.items():
+        schema_id, _, key = name.partition(" ")
+        schema = source.lookup(schema_id, True) if source else None
+        # Gio.Settings ends the program on a schema that is not there.
+        if not schema or not schema.get_path() or not schema.has_key(key):
+            continue
+        theirs = Gio.Settings.new(schema_id)
+        if not was:     # it had never been changed
+            theirs.reset(key)
+            continue
+        try:
+            kind = GLib.VariantType(theirs.get_value(key).get_type_string())
+            theirs.set_value(key, GLib.Variant.parse(kind, was, None, None))
+        except GLib.Error:
+            pass
+    Gio.Settings.sync()
+    subprocess.run(["dconf", "reset", BORROWED], timeout=10, check=False)
+
+
 def drop_taskbar():
+    give_back_borrowed()
     shell = settings("org.gnome.shell")
     if not shell:
         return
@@ -109,6 +170,7 @@ def main():
         return 0
     drop_taskbar()
     drop_shortcut()
+    drop_desktop_icons()
     unpin_explorer()
     if EXPLORER_SERVICE.is_symlink() and not EXPLORER_SERVICE.exists():
         EXPLORER_SERVICE.unlink()

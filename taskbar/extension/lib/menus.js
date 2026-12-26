@@ -19,7 +19,52 @@ const TASK_MANAGERS = ['win11-task-manager.desktop', 'org.gnome.SystemMonitor.de
 export const lookup = id => Shell.AppSystem.get_default().lookup_app(id);
 export const taskManager = () => TASK_MANAGERS.find(id => lookup(id));
 
+export const SETTINGS = 'org.gnome.Settings.desktop', SETTINGS_APP = 'win11-settings.desktop';
+// GNOME's settings, and the page of our own Settings app that does the same.
+const PAGES = {
+    [SETTINGS]: 'home',
+    'gnome-applications-panel.desktop': 'installed-apps',
+    'gnome-power-panel.desktop': 'power',
+    'gnome-about-panel.desktop': 'about',
+    'gnome-network-panel.desktop': 'network',
+    'gnome-wifi-panel.desktop': 'wifi',
+    'gnome-bluetooth-panel.desktop': 'bluetooth',
+    'gnome-sound-panel.desktop': 'sound',
+    'gnome-display-panel.desktop': 'display',
+    'gnome-ubuntu-panel.desktop': 'colors',
+    'gnome-universal-access-panel.desktop': 'accessibility',
+    'gnome-users-panel.desktop': 'accounts',
+    'gnome-background-panel.desktop': 'background',
+    'gnome-datetime-panel.desktop': 'time',
+    'gnome-keyboard-panel.desktop': 'typing',
+    'gnome-mouse-panel.desktop': 'mouse',
+    'gnome-multitasking-panel.desktop': 'multitasking',
+    'gnome-notifications-panel.desktop': 'notifications',
+    'gnome-privacy-panel.desktop': 'privacy',
+    'gnome-region-panel.desktop': 'language',
+    'gnome-system-panel.desktop': 'system',
+};
+export const pageOf = id => PAGES[id];
+
+// The Settings app to show: ours when it is installed.
+export const settingsApp = () => lookup(SETTINGS_APP) ?? lookup(SETTINGS);
+
+export const settingsCommand = () => lookup(SETTINGS_APP)?.get_app_info().get_commandline()?.replace(/ ?%[a-zA-Z]/g, '');
+
+export function openSettings(page) {
+    const command = settingsCommand();
+    if (!command)
+        return false;
+    // Running already, it switches to the page and comes to the front.
+    Gio.AppInfo.create_from_commandline(`${command} ${page}`, 'Settings',
+        Gio.AppInfoCreateFlags.SUPPORTS_STARTUP_NOTIFICATION).launch([], global.create_app_launch_context(0, -1));
+    Main.overview.hide();
+    return true;
+}
+
 export function openApp(id) {
+    if (PAGES[id] && openSettings(PAGES[id]))
+        return;
     lookup(id)?.activate();
     Main.overview.hide();
 }
@@ -131,7 +176,7 @@ export function addPowerItems(menu, before = () => {}) {
 export function showStartContextMenu(host, source, start) {
     const menu = new ContextMenu(host, source, {alignment: 0.5});
     const entry = (label, icon, id) => {
-        if (lookup(id))
+        if (lookup(id) || (PAGES[id] && lookup(SETTINGS_APP)))
             menu.add(label, icon, () => openApp(id));
     };
     entry('Installed apps', 'view-grid-symbolic', 'gnome-applications-panel.desktop');
@@ -161,6 +206,6 @@ export function showTaskbarMenu(host) {
     if (manager)
         menu.add('Task Manager', 'utilities-system-monitor-symbolic', () => openApp(manager));
     menu.addSeparator();
-    menu.add('Taskbar settings', 'emblem-system-symbolic', () => host.openPreferences());
+    menu.add('Taskbar settings', 'emblem-system-symbolic', () => openSettings('taskbar') || host.openPreferences());
     menu.popup();
 }

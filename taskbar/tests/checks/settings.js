@@ -20,7 +20,9 @@ return T.checks({
         return hidden && await T.until(() => one().searchButton.visible) || [hidden, settings.get_boolean('show-search')];
     },
     'the rest of the window': async () => {
-        await T.scroll(...at(310, 400), 40);
+        await T.scroll(...at(310, 400), 90);
+        await T.wait(500);
+        await T.shot('prefs-end');
         await T.shot('settings-end');
         return true;
     },
@@ -85,8 +87,9 @@ return T.checks({
         return !before && shown && !onBar(clip) && one().tray.left.contains(vitals.container) || [before, shown, onBar(clip)];
     },
     'only windows of the current desktop': async () => {
+        global.workspace_manager.append_new_workspace(false, global.get_current_time());
         await T.openApp(files);
-        const running = () => T.button(files).has_style_class_name('running');
+        const running = () => !!T.button(files)?.has_style_class_name('running');
         const all = await T.until(running), manager = global.workspace_manager;
         manager.get_workspace_by_index(1).activate(global.get_current_time());
         await T.wait(500);
@@ -121,7 +124,9 @@ return T.checks({
     'Turn off in the settings window brings the old desktop back': async () => {
         find().activate(global.get_current_time());
         await T.wait(500);
-        await T.scroll(...at(310, 400), 40);
+        await T.scroll(...at(310, 400), 90);
+        await T.wait(500);
+        await T.shot('prefs-end');
         await T.click(...at(-101, 669));
         const off = await T.until(() => T.ext('win11-taskbar@azwad.local').state !== 1);
         const back = await T.until(() => T.ext('dash-to-dock@micxgx.gmail.com').state === 1, 8000);

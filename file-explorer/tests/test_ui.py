@@ -5,6 +5,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 HOME = tempfile.mkdtemp(prefix="explorer-ui-", dir=os.environ.get("EXPLORER_TEST_DIR"))
 os.environ.update(HOME=HOME, XDG_DATA_HOME=HOME + "/.data", XDG_CONFIG_HOME=HOME + "/.config", XDG_CACHE_HOME=HOME + "/.cache", QT_QPA_PLATFORM="offscreen")
@@ -17,7 +18,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from PyQt5.QtCore import QEventLoop, QMimeData, QPoint, Qt, QTimer, QUrl  # noqa: E402
 from PyQt5.QtGui import QDragEnterEvent, QDragMoveEvent, QDropEvent, QMouseEvent  # noqa: E402
 from PyQt5.QtTest import QTest  # noqa: E402
-from PyQt5.QtWidgets import QApplication, QLineEdit  # noqa: E402
+from PyQt5.QtWidgets import QApplication, QLineEdit, QWidget  # noqa: E402
 
 from explorer import defaults, fs, ops, service  # noqa: E402
 from explorer.app import create_app, to_items, to_location  # noqa: E402
@@ -128,6 +129,32 @@ class UI(unittest.TestCase):
         self.key(Qt.Key_B)
         self.assertEqual(self.picked(), ["b.py"])
         self.assertIn("1 item selected", self.w.status.text[1])
+
+    def test_one_line_without_pinned_folders(self):
+        nav, pins = self.w.nav, S["pins"]
+        try:
+            S["pins"] = []
+            nav.rebuild()
+            self.assertEqual(len(nav.gaps), 1)
+            S["pins"] = [HOME]
+            nav.rebuild()
+            self.assertEqual(len(nav.gaps), 2)
+        finally:
+            S["pins"] = pins
+            nav.rebuild()
+
+    def test_highlight_stays_with_the_pointer(self):
+        for i in range(80):
+            open(os.path.join(self.dir, f"many{i:02}.txt"), "w").close()
+        self.assertTrue(until(lambda: len(self.names()) > 80))
+        v, vp = self.v, self.v.viewport()
+        spot = QPoint(80, 150)
+        with mock.patch.object(type(vp), "underMouse", lambda _: True), mock.patch("explorer.itemview.QCursor.pos", lambda: vp.mapToGlobal(spot)):
+            QTest.mouseMove(vp, spot)
+            before = v.index_at(spot)
+            v.verticalScrollBar().setValue(320)
+            self.assertNotEqual(v.index_at(spot), before)
+            self.assertEqual(v.hover, v.index_at(spot))
 
     def test_rubber_band(self):
         vp = self.v.viewport()
@@ -574,6 +601,48 @@ class UI(unittest.TestCase):
         self.assertIsInstance(self.w.search, QLineEdit)
         self.assertEqual(fs.loc_title(HOME + "/Documents"), "Documents")
         self.assertIsNotNone(QApplication.instance())
+
+
+    def test_resize_cursors_do_not_stick(self):
+        """The arrows of an edge or a splitter must not follow the pointer into the window."""
+        self.w.setCursor(Qt.SizeHorCursor)
+        inherited = [c for c in self.w.findChildren(QWidget) if not c.isWindow() and QWidget.cursor(c).shape() == Qt.SizeHorCursor]
+        self.assertEqual(inherited, [])
+        self.w.unsetCursor()
+        h = self.w.view.header
+        edge = QPoint(self.w.view.row_left() + self.w.view.width_of("name"), 10)
+        QTest.mousePress(h, Qt.LeftButton, Qt.NoModifier, edge)
+        h.drag = ("name", edge.x(), self.w.view.width_of("name"))
+        QTest.mouseRelease(h, Qt.LeftButton, Qt.NoModifier, edge + QPoint(60, 0))
+        self.assertEqual(h.cursor().shape(), Qt.ArrowCursor)
+        self.w.toggle_pane("details")
+        pause(80)
+        side = self.w.side
+        QTest.mousePress(side, Qt.LeftButton, Qt.NoModifier, QPoint(2, 40))
+        side.setCursor(Qt.SplitHCursor)
+        QTest.mouseRelease(side, Qt.LeftButton, Qt.NoModifier, QPoint(120, 40))
+        self.assertEqual(side.cursor().shape(), Qt.ArrowCursor)
+        self.w.toggle_pane("details")
+
+
+    def test_escape_from_the_boxes_returns_to_the_files(self):
+        for box in (self.w.search, self.w.address.edit):
+            self.w.address.start_edit() if box is self.w.address.edit else box.setFocus()
+            QTest.keyClick(box, Qt.Key_Escape)
+            pause()
+            self.assertIs(app.focusWidget(), self.w.view)
+
+    def test_broken_shortcut_is_not_an_application(self):
+        os.symlink("gone", self.dir + "/broken")
+        self.assertEqual(fs.make_entry(self.dir + "/broken").type, "Shortcut")
+
+
+    def test_empty_recent_does_not_scroll_sideways(self):
+        S.put_quiet("recent", [])
+        self.w.resize(564, 444)
+        self.w.go("home:")
+        pause(300)
+        self.assertEqual(self.w.view.horizontalScrollBar().maximum(), 0)
 
 
 if __name__ == "__main__":

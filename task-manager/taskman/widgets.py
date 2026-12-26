@@ -1,18 +1,18 @@
 """Reusable Windows 11 style building blocks."""
 from PyQt5.QtCore import (QEasingCurve, QEvent, QEventLoop, QPoint, QPointF, QPropertyAnimation, QRect, QRectF, QSize, Qt,
                           QTimer, pyqtSignal)
-from PyQt5.QtGui import QColor, QFont, QFontMetrics, QGuiApplication, QLinearGradient, QPainter, QPainterPath, QPen, QPolygonF
+from PyQt5.QtGui import QBrush, QColor, QFont, QFontMetrics, QGuiApplication, QImage, QLinearGradient, QMouseEvent, QPainter, QPainterPath, QPen, QPolygonF, QTransform
 from PyQt5.QtWidgets import (QAbstractButton, QAbstractScrollArea, QAction, QApplication, QCheckBox, QHBoxLayout, QLabel,
                              QLineEdit, QMenu, QScrollBar, QSizePolicy, QStyle, QStyleOptionSlider, QVBoxLayout, QWidget)
 
 from . import x11
 from .icons import app_icon, art, glyph
 from .theme import T
+from .tip import Tip
 
 
 def app_stylesheet():
     return f"""
-    QToolTip {{ background: {T.css('tooltip')}; color: {T.css('text')}; border: 1px solid {T.css('flyout_border')}; padding: 5px 8px; }}
     QAbstractScrollArea::corner {{ background: transparent; border: 0; }}
     QLabel {{ color: {T.css('text')}; background: transparent; }}
     QLineEdit, QPlainTextEdit {{ background: {T.css('field')}; color: {T.css('text')}; border: 1px solid {T.css('field_border')};
@@ -56,6 +56,40 @@ def paint_shadow(p, inner, margin, radius, strength):
 
 
 # ------------------------------------------------------------------- window frame
+def let_go(e):
+    """The window manager keeps the release of the button for itself, so Qt has to be told that it is up."""
+    at = QPointF(e.globalPos())
+    for w in QGuiApplication.topLevelWindows():
+        if w.isVisible() and w.geometry().contains(e.globalPos()):
+            QApplication.postEvent(w, QMouseEvent(QEvent.MouseButtonRelease, QPointF(w.mapFromGlobal(e.globalPos())), at, Qt.LeftButton, Qt.NoButton, Qt.NoModifier))
+
+
+class HoldToMove:
+    """Moves or resizes a window once the pointer moves with the button down. When that starts with the press,
+    a plain click leaves Qt waiting for a release that only the window manager saw: the resize cursor stays
+    and nothing lights up under the pointer any more."""
+
+    def __init__(self):
+        self.at = self.start = None
+
+    def press(self, e, start):
+        self.at, self.start = e.globalPos(), start
+
+    def move(self, e):
+        """True while the button is held down on it."""
+        if self.start is None or not e.buttons() & Qt.LeftButton:
+            self.start = None
+            return False
+        if (e.globalPos() - self.at).manhattanLength() > 3:
+            start, self.start = self.start, None
+            start()
+            let_go(e)
+        return True
+
+    def release(self):
+        self.start = None
+
+
 class FluentWindow(QWidget):
     """Frameless window with Windows 11 corners, border, shadow and resize edges."""
     SHADOW, RADIUS, GRIP = 22, 8, 7
@@ -65,6 +99,7 @@ class FluentWindow(QWidget):
         super().__init__(parent, flags | Qt.FramelessWindowHint)
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setMouseTracking(True)
+        self.hold = HoldToMove()
         self.setWindowIcon(app_icon())
         self._apply_margins()
         T.changed.connect(self._theme_changed)
@@ -127,21 +162,38 @@ class FluentWindow(QWidget):
         p.fillPath(self.body_path(QRectF(inner), True, True), T.dialog)
 
     def mica_brush(self, rect):
-        """Horizontal slice of the blurred wallpaper behind rect, as a gradient."""
+        """Horizontal slice of the blurred wallpaper behind rect."""
         base = T.strip_fallback
         img = T.mica_image() if self.isActiveWindow() else None
         screen = self.screen().geometry() if hasattr(self, "screen") else QGuiApplication.primaryScreen().geometry()
         if img is None:
             return base
-        g = QLinearGradient(rect.left(), 0, rect.right(), 0)
         origin, k = self.mapToGlobal(rect.center()), .17 if T.dark else .15
         left = self.mapToGlobal(rect.topLeft()).x()
+        stops = []
         for i in range(9):
             gx = left + rect.width() * i / 8 - screen.x()
             c = img.pixelColor(max(0, min(img.width() - 1, int(gx * img.width() / screen.width()))),
                                max(0, min(img.height() - 1, int((origin.y() - screen.y()) * img.height() / screen.height()))))
-            g.setColorAt(i / 8, QColor(*(round(b + (w - b) * k) for b, w in ((base.red(), c.red()), (base.green(), c.green()), (base.blue(), c.blue())))))
-        return g
+            stops.append(tuple(b + (w - b) * k for b, w in ((base.redF(), c.redF()), (base.greenF(), c.greenF()), (base.blueF(), c.blueF()))))
+        # The colours are so close that a plain gradient shows as stripes. So each of eight rows
+        # steps to the next shade at a place of its own, which the eye blends.
+        ratio = self.devicePixelRatioF()
+        width = max(1, round(rect.width() * ratio))
+        key = (width, tuple(stops))
+        if getattr(self, "_mica", (None,))[0] != key:
+            strip = QImage(width, 8, QImage.Format_RGB32)
+            p = QPainter(strip)
+            for y, step in enumerate((0, 4, 2, 6, 1, 5, 3, 7)):
+                g = QLinearGradient(0, 0, width, 0)
+                for i, c in enumerate(stops):
+                    g.setColorAt(i / 8, QColor.fromRgbF(*(max(0, min(1, v + ((step + .5) / 8 - .5) / 255)) for v in c)))
+                p.fillRect(0, y, width, 1, g)
+            p.end()
+            self._mica = (key, strip)
+        brush = QBrush(self._mica[1])
+        brush.setTransform(QTransform().translate(rect.left(), 0).scale(1 / ratio, 1 / ratio))
+        return brush
 
     def paintEvent(self, e):
         p = QPainter(self)
@@ -172,11 +224,20 @@ class FluentWindow(QWidget):
         return edges
 
     def mouseMoveEvent(self, e):
+        if self.hold.move(e):
+            return
         edges = self._edges(e.pos())
         shapes = {int(Qt.LeftEdge): Qt.SizeHorCursor, int(Qt.RightEdge): Qt.SizeHorCursor, int(Qt.TopEdge): Qt.SizeVerCursor, int(Qt.BottomEdge): Qt.SizeVerCursor,
                   int(Qt.LeftEdge | Qt.TopEdge): Qt.SizeFDiagCursor, int(Qt.RightEdge | Qt.BottomEdge): Qt.SizeFDiagCursor,
                   int(Qt.RightEdge | Qt.TopEdge): Qt.SizeBDiagCursor, int(Qt.LeftEdge | Qt.BottomEdge): Qt.SizeBDiagCursor}
         self.setCursor(shapes.get(int(edges), Qt.ArrowCursor))
+
+    def childEvent(self, e):
+        # What is inside would take over the resize cursor of the edge the pointer came across.
+        w = e.child()
+        if e.type() == QEvent.ChildPolished and isinstance(w, QWidget) and not w.isWindow() and not w.testAttribute(Qt.WA_SetCursor):
+            w.setCursor(Qt.ArrowCursor)
+        super().childEvent(e)
 
     def leaveEvent(self, e):
         self.unsetCursor()
@@ -185,7 +246,10 @@ class FluentWindow(QWidget):
         if e.button() == Qt.LeftButton:
             edges = self._edges(e.pos())
             if int(edges):
-                self.windowHandle().startSystemResize(edges)
+                self.hold.press(e, lambda: self.windowHandle().startSystemResize(edges))
+
+    def mouseReleaseEvent(self, e):
+        self.hold.release()
 
 
 # ------------------------------------------------------------------------ buttons
@@ -200,6 +264,7 @@ class FlatButton(QAbstractButton):
         self.menu_open = False
         self.setText(text)
         self.setToolTip(tip)
+        Tip.watch(self)
         self.setAccessibleName(tip or text)
         self.setFocusPolicy(Qt.TabFocus)
         self.setAttribute(Qt.WA_Hover)
@@ -722,13 +787,20 @@ class DialogTitle(QWidget):
         self.label.setFont(T.font())
         self.close_button = CaptionButton("close", "Close", True, self)
         self.close_button.clicked.connect(dialog.reject)
+        self.hold = HoldToMove()
         lay.addWidget(self.icon)
         lay.addWidget(self.label, 1)
         lay.addWidget(self.close_button)
 
     def mousePressEvent(self, e):
         if e.button() == Qt.LeftButton:
-            self.window().windowHandle().startSystemMove()
+            self.hold.press(e, lambda: self.window().windowHandle().startSystemMove())
+
+    def mouseMoveEvent(self, e):
+        self.hold.move(e)
+
+    def mouseReleaseEvent(self, _):
+        self.hold.release()
 
 
 class FluentDialog(FluentWindow):

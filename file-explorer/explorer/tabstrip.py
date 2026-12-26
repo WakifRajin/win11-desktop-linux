@@ -5,7 +5,8 @@ from PyQt5.QtWidgets import QWidget
 
 from .icons import art, glyph
 from .theme import T
-from .widgets import CaptionButton, FluentMenu, elide, rounded
+from .tip import Tip
+from .widgets import CaptionButton, FluentMenu, elide, let_go, rounded
 
 
 class TabStrip(QWidget):
@@ -22,6 +23,7 @@ class TabStrip(QWidget):
         self.setFixedHeight(self.H)
         self.setMouseTracking(True)
         self.setAcceptDrops(True)
+        Tip.watch(self)
         self.tabs, self.current = [], 0         # tabs: [(title, icon)]
         self.hover, self.hot_close, self.press, self.dragging = -1, False, None, False
         self.min_b, self.max_b, self.close_b = CaptionButton("win_min", "Minimize", parent=self), CaptionButton("win_max", "Maximize", parent=self), CaptionButton("close", "Close", True, self)
@@ -109,9 +111,14 @@ class TabStrip(QWidget):
             kind, i, at = self.press
             if (e.pos() - at).manhattanLength() < 6 and not self.dragging:
                 return
-            if kind == "bar" or (kind == "tab" and len(self.tabs) == 1):
+            if kind == "top":
+                self.press = None
+                self.window().windowHandle().startSystemResize(Qt.TopEdge)
+                let_go(e)
+            elif kind == "bar" or (kind == "tab" and len(self.tabs) == 1):
                 self.press = None
                 self.window().windowHandle().startSystemMove()
+                let_go(e)
             elif kind == "tab":
                 self.dragging = True
                 j = max(0, min(len(self.tabs) - 1, (e.x() - 8) // self.tab_width()))
@@ -129,7 +136,7 @@ class TabStrip(QWidget):
         i = self.tab_at(e.pos())
         if e.button() == Qt.LeftButton:
             if e.y() < 4 and self.win.shadow:
-                self.window().windowHandle().startSystemResize(Qt.TopEdge)
+                self.press = ("top", -1, e.pos())
             elif self.plus_rect().contains(e.pos()):
                 self.added.emit()
             elif i >= 0 and self.close_rect(i).contains(e.pos()) and self.hover == i:

@@ -1,0 +1,71 @@
+#!/usr/bin/python3 -I
+"""Installs a downloaded package of the Windows 11 Desktop. Run as root, through pkexec.
+
+  install-update FILE SHA256
+
+The file belongs to the user, who could swap it at any time. So a copy that only root can touch is
+checked and installed. Anything that is not a newer version of this very package is refused.
+"""
+# SPDX-License-Identifier: GPL-3.0-or-later
+import hashlib
+import os
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+
+NAME, MOST = "win11-desktop", 200 * 1024 * 1024
+ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C.UTF-8", "DEBIAN_FRONTEND": "noninteractive"}
+
+
+def stop(why):
+    print("install-update:", why, file=sys.stderr)
+    sys.exit(3)
+
+
+def ask(*args):
+    done = subprocess.run(args, capture_output=True, text=True, env=ENV, stdin=subprocess.DEVNULL)
+    return done.stdout.strip() if done.returncode == 0 else ""
+
+
+def main(args):
+    if len(args) != 2 or not re.fullmatch(r"[0-9a-f]{64}", args[1]):
+        stop("Usage: install-update FILE SHA256")
+    if os.geteuid() != 0:
+        stop("It must run as root.")
+    os.umask(0o022)
+    folder = tempfile.mkdtemp(prefix="win11-desktop-", dir="/var/tmp")      # for root only
+    try:
+        copy, seen, total = folder + "/update.deb", hashlib.sha256(), 0
+        try:
+            fd = os.open(args[0], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+        except OSError as e:
+            stop(e.strerror)
+        with os.fdopen(fd, "rb") as source, open(copy, "wb") as target:
+            if not stat.S_ISREG(os.fstat(source.fileno()).st_mode):
+                stop("That is not a file.")
+            while block := source.read(65536):
+                total += len(block)
+                if total > MOST:
+                    stop("The file is too large.")
+                seen.update(block)
+                target.write(block)
+        if seen.hexdigest() != args[1]:
+            stop("The file is not the one that was announced.")
+        if ask("dpkg-deb", "-f", copy, "Package") != NAME:
+            stop("The file is not a package of the Windows 11 Desktop.")
+        new, old = ask("dpkg-deb", "-f", copy, "Version"), ask("dpkg-query", "-W", "-f=${Version}", NAME)
+        if not old or subprocess.run(["dpkg", "--compare-versions", new, "gt", old], env=ENV).returncode:
+            stop(f"Version {new} is not newer than {old or 'nothing'}.")
+        # Nothing may be removed for it, and settings files that were edited stay as they are.
+        done = subprocess.run(["apt-get", "install", "-y", "--no-remove", "-o", "DPkg::Lock::Timeout=120",
+                               "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold",
+                               "-o", "APT::Sandbox::User=root", copy], env=ENV, stdin=subprocess.DEVNULL)
+        return 0 if done.returncode == 0 else 4
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+sys.exit(main(sys.argv[1:]))

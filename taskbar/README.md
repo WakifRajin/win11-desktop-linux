@@ -6,6 +6,36 @@ of both the Ubuntu dock and the GNOME top bar. A GNOME Shell 46 extension
 
 ![The taskbar with Start open](../docs/screenshots/taskbar/start-dark.png)
 
+## Snapping, Alt+Tab and Task View
+
+**Snap layouts** open when the pointer rests on a window's maximize button, when a window is dragged to the top of
+the screen, and with Super+Z (then the number of a layout and of a place in it). Super+arrows snap the focused window;
+Super+Alt+Up and Down snap it to the top or bottom half. After a snap the other windows are offered for the free
+space. Snapped windows share their borders and form a group in Alt+Tab.
+
+**Alt+Tab** shows a picture of every window. Arrows move, Delete closes, Escape cancels.
+
+**Task View** (Super+Tab or its button) shows the windows and the desktops. Desktops stay until closed. Super+Ctrl+D
+makes one, Super+Ctrl+F4 closes it, Super+Ctrl+Left and Right move between them.
+
+![Snap layouts at the maximize button of a window](../docs/screenshots/taskbar/snap-dark.png)
+
+## Settings
+
+In the taskbar settings, or in Settings > System > Multitasking:
+
+| Setting | Default |
+| --- | --- |
+| Snap windows | on |
+| Show snap layouts when I hover over a window's maximize button | on |
+| Show snap layouts when I drag a window to the top of my screen | on |
+| When I snap a window, suggest what I can snap next to it | on |
+| Windows 11 style Alt+Tab | on |
+| Show windows from all desktops in Alt+Tab | off |
+| Windows 11 style Task view | on |
+
+The keys are in the [schema](extension/schemas/org.gnome.shell.extensions.win11-taskbar.gschema.xml).
+
 ## Use
 
     win11-taskbar off        back to the old dock and top bar, exactly as they were
@@ -28,7 +58,7 @@ If `off` says that an extension is "not running yet", log out and in once.
 | --- | --- |
 | Dock: pinned and running apps | Middle of the taskbar. Click to open, focus or minimize; hover for previews; right-click for the jump list and pin or unpin; drag to reorder |
 | Show Applications | Start, or the Super key; type to search |
-| Activities | Task view button |
+| Activities | Task View button, or Super+Tab |
 | Clock, calendar, notifications | Clock at the right. The bell is filled when something is new |
 | Network, sound, battery, quick settings, power | The icons left of the clock. Power is in Start too |
 | Quick settings tiles | Right-click a tile for its settings or to unpin it. The pencil lets you drag, unpin and add tiles |
@@ -48,6 +78,9 @@ to Panel and Window List, if used). They are only added to GNOME's
 `disabled-extensions` list and taken off it again by `off`; their own settings
 are not touched.
 
+While **Snap windows** is on, Tiling Shell and Tiling Assistant are paused too, and GNOME's own edge tiling is off.
+They come back when it is switched off.
+
 The lists of extensions that were on before are kept in
 `~/.local/share/win11-taskbar/before.json`.
 
@@ -62,6 +95,9 @@ extensions, never in the running desktop.
     tests/run.sh calendar                           the calendar with and without notifications
     tests/run.sh quick quickmore quickedit          the quick settings panel
     tests/run.sh lock                               locking while icons come and go
+    tests/run.sh snap snapmore                      snapping, snap layouts, snap groups
+    tests/run.sh taskview                           Alt+Tab, Task View and desktops
+    tests/run.sh desktopicons settingsapp           with the desktop icons, and the Settings app
     tests/x11.sh bar start plain                    in an X11 session; plain: a program without a menu entry
     tests/aftercrash.sh                             on again after GNOME switched extensions off
     tests/lifecycle.sh                              install from source, log in, off, on, uninstall

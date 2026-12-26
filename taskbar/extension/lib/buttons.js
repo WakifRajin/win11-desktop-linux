@@ -55,3 +55,29 @@ class Win11BarButton extends St.Button {
         this.emit('clicked', button);
     }
 });
+
+// In the corner of the screen it reaches the edge, so that a click in the
+// corner itself opens Start. The highlight stays where it was.
+const CORNER = 4;
+export const StartButton = GObject.registerClass(
+class Win11StartButton extends BarButton {
+    setCorner(on) {
+        this._corner = on;
+        this.queue_relayout();
+    }
+
+    vfunc_get_preferred_width(forHeight) {
+        const extra = this._corner ? CORNER * scaleFactor() : 0;
+        return super.vfunc_get_preferred_width(forHeight).map(w => w + extra);
+    }
+
+    vfunc_allocate(box) {
+        this.set_allocation(box);
+        const extra = this._corner ? CORNER * scaleFactor() : 0;
+        const rtl = this.get_text_direction() === Clutter.TextDirection.RTL;
+        const inner = new Clutter.ActorBox();
+        inner.set_origin(rtl ? 0 : extra, 0);
+        inner.set_size(box.get_width() - extra, box.get_height());
+        this.child.allocate_align_fill(inner, 0.5, 0.5, true, false);
+    }
+});

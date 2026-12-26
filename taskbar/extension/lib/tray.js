@@ -308,9 +308,16 @@ function nameOf(role, indicator) {
 // Show desktop, for the strip and for Super+D: a second use brings the same
 // windows back.
 export class ShowDesktop {
-    constructor() {
+    constructor(host) {
         this._hidden = [];
-        Main.wm.setCustomKeybindingHandler('show-desktop', 1 /* Shell.ActionMode.NORMAL */, () => this.toggle());
+        Main.wm.setCustomKeybindingHandler('show-desktop', 1 /* Shell.ActionMode.NORMAL */, (_d, _w, binding) => {
+            // Ubuntu has Ctrl+Super+D here as well, which makes a new desktop in Windows.
+            const both = Clutter.ModifierType.CONTROL_MASK | Clutter.ModifierType.MOD4_MASK;
+            if ((binding.get_mask() & both) === both && host.settings.get_boolean('task-view'))
+                host.switching?.taskView.addDesktop(true);
+            else
+                this.toggle();
+        });
         global.display.connectObject('window-created', () => (this._hidden = []), this);
     }
 

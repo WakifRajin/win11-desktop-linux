@@ -153,6 +153,8 @@ def make_entry(path, name=None, dirent=None):
     e.icon, e.type = icon_and_type(name, path, st.st_mode, e.is_dir)
     if not (stat.S_ISREG(st.st_mode) or e.is_dir or e.is_link):
         e.type = "System file"
+    if e.extra.get("broken"):
+        e.type = "Shortcut"         # the link's own mode says executable, so it read as an application
     if e.ext == "desktop":
         _read_desktop(e)
     return e

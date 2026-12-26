@@ -3,12 +3,13 @@ import time
 from bisect import bisect_right
 
 from PyQt5.QtCore import QEvent, QPoint, QRect, QRectF, Qt, pyqtSignal
-from PyQt5.QtGui import QColor, QFont, QFontMetrics, QPainter
-from PyQt5.QtWidgets import QAbstractScrollArea, QApplication, QToolTip
+from PyQt5.QtGui import QColor, QCursor, QFont, QFontMetrics, QPainter
+from PyQt5.QtWidgets import QAbstractScrollArea, QApplication
 
 from .icons import art, glyph, theme_icon
 from .settings import S
 from .theme import T
+from .tip import Tip
 from .widgets import SmoothScroller, focus_ring, rounded
 
 
@@ -69,8 +70,8 @@ class Table(SmoothScroller, QAbstractScrollArea):
         self.viewport().setAutoFillBackground(False)
         self.setStyleSheet("QAbstractScrollArea { background: transparent; }")
         self.setFocusPolicy(Qt.StrongFocus)
-        self.verticalScrollBar().valueChanged.connect(self.viewport().update)
-        self.horizontalScrollBar().valueChanged.connect(self.viewport().update)
+        self.verticalScrollBar().valueChanged.connect(self._moved_under)
+        self.horizontalScrollBar().valueChanged.connect(self._moved_under)
         self._fonts()
         T.changed.connect(self._fonts)
 
@@ -114,7 +115,7 @@ class Table(SmoothScroller, QAbstractScrollArea):
             self.current = None
             self.selected.emit(None)
         self._measure()
-        self.viewport().update()
+        self._moved_under()
 
     def at(self, id_):
         for i, r in enumerate(self.rows):
@@ -332,9 +333,9 @@ class Table(SmoothScroller, QAbstractScrollArea):
                 elif self.fm.horizontalAdvance(said) > w - (16 if c is not self.columns[0] else self.PAD + 48 + r.level * 22):
                     text = "\n".join(said[k:k + 110] for k in range(0, min(len(said), 1650), 110))
         if text:
-            QToolTip.showText(e.globalPos(), text, self.viewport())
+            Tip.show_text(e.globalPos(), text, self.viewport())
         else:
-            QToolTip.hideText()
+            Tip.hide_text()
 
     def mouseMoveEvent(self, e):
         if self.drag:
@@ -344,15 +345,30 @@ class Table(SmoothScroller, QAbstractScrollArea):
             self._measure()
             self.viewport().update()
             return
-        on_head = e.y() < self.head
-        self.viewport().setCursor(Qt.SplitHCursor if on_head and self.edge_at(e.x()) else Qt.ArrowCursor)
-        i = None if on_head else self.row_at(e.y())
-        hover = self.rows[i].id if i is not None and not self.rows[i].header else None
-        c = self.column_at(e.x()) if on_head else None
-        c = c.key if c else None
-        if hover != self.hover or c != self.hover_col:
-            self.hover, self.hover_col = hover, c
+        self._cursor(e.pos())
+        if self._hover(e.pos()):
             self.viewport().update()
+
+    def _hover(self, pos):
+        """Notes what is under pos; True when that is something else than before."""
+        on_head = pos.y() < self.head
+        i = None if on_head else self.row_at(pos.y())
+        hover = self.rows[i].id if i is not None and not self.rows[i].header else None
+        c = self.column_at(pos.x()) if on_head else None
+        old, self.hover, self.hover_col = (self.hover, self.hover_col), hover, c.key if c else None
+        return old != (self.hover, self.hover_col)
+
+    def _moved_under(self):
+        """Scrolling and new rows move things under a pointer that rests: the highlight and cursor stay with the pointer."""
+        if self.viewport().underMouse() and not self.drag:
+            pos = self.viewport().mapFromGlobal(QCursor.pos())
+            self._hover(pos)
+            self._cursor(pos)
+        self.viewport().update()
+
+    def _cursor(self, pos):
+        """The resize arrows only while really on a column's edge."""
+        self.viewport().setCursor(Qt.SplitHCursor if 0 <= pos.y() < self.head and self.edge_at(pos.x()) else Qt.ArrowCursor)
 
     def mousePressEvent(self, e):
         self.press_col = None
@@ -380,6 +396,7 @@ class Table(SmoothScroller, QAbstractScrollArea):
     def mouseReleaseEvent(self, e):
         if self.drag:
             self.drag = None
+            self._moved_under()         # a column held at its least width has left the pointer
             S["columns"][self.name] = dict(self.widths)
             S.save_later()
         elif self.press_col and e.y() < self.head and self.column_at(e.x()) is self.press_col:

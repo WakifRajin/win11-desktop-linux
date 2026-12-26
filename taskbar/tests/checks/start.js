@@ -75,15 +75,10 @@ return T.checks({
         await T.click(20, 200);
         return T.until(() => !start.isOpen);
     },
-    'All apps lists the apps': async () => {
+    'all apps are below, in groups': async () => {
         await openStart();
-        await T.clickActor(buttonNamed(start._home, 'All apps'));
-        const list = texts(start._allList);
-        return start._page === start._all && list.includes('Calculator') && list.length > 30 || list.length;
-    },
-    'Escape goes back first': async () => {
-        await T.key('Escape');
-        return start.isOpen && start._page === start._home;
+        const list = texts(start._apps.content);
+        return list.includes('Games') || list.includes('Utilities & tools') || list;
     },
     'typing searches': async () => {
         await T.type('calcul');
@@ -128,7 +123,7 @@ return T.checks({
     },
     'right-click a tile: menu, pin to taskbar': async () => {
         await openStart();
-        await T.clickActor(buttonNamed(start._home, 'Calculator') ?? buttonNamed(start._home, 'Text Editor'), 3);
+        await T.clickActor(start._pinnedGrid.get_children().find(c => c.visible), 3);
         const items = openMenus().at(-1)?._getMenuItems().map(i => i.label?.text);
         await T.key('Escape');
         return start.isOpen && items?.some(t => /taskbar$/.test(t)) && items.includes('Unpin from Start') || [start.isOpen, items];

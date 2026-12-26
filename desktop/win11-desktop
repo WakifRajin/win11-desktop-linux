@@ -5,9 +5,11 @@
   win11-desktop on [PART...]    switch on everything, or only these parts
   win11-desktop off [PART...]   back to how your desktop was before
   win11-desktop status          what is on now
+  win11-desktop update          get the newest version (--check only looks for it)
+  win11-desktop update auto off look for new versions only when you ask (auto on: once a day)
   win11-desktop --version
 
-Parts: taskbar, file-explorer, task-manager
+Parts: taskbar, file-explorer, desktop-icons, task-manager
 """
 # SPDX-License-Identifier: GPL-3.0-or-later
 import os
@@ -16,15 +18,7 @@ import sys
 HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path.insert(0, HERE)
 
-from win11desktop import leftovers, parts  # noqa: E402
-
-
-def version():
-    for path in (HERE + "/VERSION", HERE + "/../VERSION"):
-        if os.path.exists(path):
-            with open(path, encoding="ascii") as f:
-                return f.read().strip()
-    return "unknown"
+from win11desktop import leftovers, parts, update  # noqa: E402
 
 
 def switch(on, names):
@@ -61,14 +55,21 @@ def main(args):
             return 0
         args = []
     if not args:
-        from win11desktop.window import show
-        return show(version())
+        from win11desktop.window import switches
+        return switches()
     if args[0] in ("on", "off"):
         return switch(args[0] == "on", args[1:])
     if args == ["status"]:
         return status()
+    if args[0] == "update":
+        return update.terminal(args[1:])
+    if args[0] == "--update":           # the same in a window
+        from win11desktop.window import updating
+        return updating("--now" in args[1:])
+    if args == ["--look-for-update"]:   # by the timer
+        return update.background()
     if args == ["--version"]:
-        print("Windows 11 Desktop", version())
+        print("Windows 11 Desktop", update.version())
         return 0
     print(__doc__.strip())
     return 0 if args[0] in ("-h", "--help") else 2

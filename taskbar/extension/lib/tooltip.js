@@ -19,13 +19,26 @@ export class Tooltips {
     // text: string or function; an empty result shows nothing
     attach(actor, text) {
         actor.connectObject(
-            'notify::hover', () => actor.hover ? this._queue(actor, text) : this.hide(actor),
+            'notify::hover', () => {
+                // A menu closing over a resting pointer is no reason for a tip: only a move is.
+                const rest = this._rest;
+                this._rest = this._pointer();
+                if (!actor.hover)
+                    this.hide(actor);
+                else if (rest !== this._rest)
+                    this._queue(actor, text);
+            },
             'button-press-event', () => {
+                this._rest = this._pointer();
                 this.hide(actor);
                 return Clutter.EVENT_PROPAGATE;
             },
             'destroy', () => this.hide(actor),
             this);
+    }
+
+    _pointer() {
+        return global.get_pointer().slice(0, 2).map(Math.round).join();
     }
 
     detach(actor) {

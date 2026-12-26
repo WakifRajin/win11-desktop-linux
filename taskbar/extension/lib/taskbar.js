@@ -6,7 +6,7 @@ import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {AppRow, Preview} from './apps.js';
-import {BarButton} from './buttons.js';
+import {BarButton, StartButton} from './buttons.js';
 import {scaleFactor} from './flyout.js';
 import {showStartContextMenu, showTaskbarMenu} from './menus.js';
 
@@ -61,7 +61,7 @@ class Win11Taskbar extends St.Widget {
 
     _buildCenter() {
         const {host} = this;
-        this.startButton = new BarButton('Start');
+        this.startButton = new StartButton('Start');
         this.startButton.setIcon(new St.Icon({gicon: host.icon('start', '.svg'), icon_size: 24}));
         this.startButton.connect('clicked', (_b, button) => {
             this.preview.hide();
@@ -90,7 +90,12 @@ class Win11Taskbar extends St.Widget {
             gicon: host.icon(host.theme.dark ? 'taskview-dark' : 'taskview-light', '.svg'), icon_size: 24}));
         setIcon();
         host.theme.interfaceSettings.connectObject('changed::color-scheme', setIcon, taskView);
-        taskView.connect('clicked', () => Main.overview.toggle());
+        taskView.connect('clicked', () => {
+            if (host.settings.get_boolean('task-view') && host.switching)
+                host.switching.taskView.toggle();
+            else
+                Main.overview.toggle();
+        });
         taskView.connect('scroll-event', (_a, event) => Main.wm.handleWorkspaceScroll(event));
         Main.overview.connectObject(
             'showing', () => taskView.add_style_class_name('active'),
@@ -101,6 +106,7 @@ class Win11Taskbar extends St.Widget {
         const sync = () => {
             search.visible = host.settings.get_boolean('show-search');
             taskView.visible = host.settings.get_boolean('show-task-view');
+            this.startButton.setCorner(host.settings.get_string('alignment') === 'left');
             this.queue_relayout();
         };
         host.settings.connectObject('changed::show-search', sync, 'changed::show-task-view', sync,
@@ -124,10 +130,12 @@ class Win11Taskbar extends St.Widget {
             actor.allocate(child);
         };
         const left = natural(this.tray?.left), right = natural(this.tray?.actor);
-        const from = left + 4 * s, to = width - right - 4 * s;
+        // Aligned left, Start has the very corner, and what else is at the left moves over to the tray.
+        const atLeft = this.host.settings.get_string('alignment') === 'left';
+        const from = atLeft ? 0 : left + 4 * s, to = width - right - (atLeft ? left : 0) - 4 * s;
         const center = Math.max(0, Math.min(natural(this._center), to - from));
-        const wanted = this.host.settings.get_string('alignment') === 'left' ? from : (width - center) / 2;
-        put(this.tray?.left, 0, left);
+        const wanted = atLeft ? from : (width - center) / 2;
+        put(this.tray?.left, atLeft ? width - right - left : 0, left);
         put(this._center, Math.max(from, Math.min(wanted, to - center)), center);
         put(this.tray?.actor, width - right, right);
     }

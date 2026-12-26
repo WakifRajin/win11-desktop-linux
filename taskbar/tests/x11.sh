@@ -18,4 +18,5 @@ case "$*" in lifecycle|aftercrash) unset TEST_ON; "$here/$1.sh"; outer stop; exi
 [ -n "${SCALE:-}" ] && "$here/shell.sh" in python3 "$here/setscale.py" "$SCALE" && sleep 2
 for name in "$@"; do echo "== $name (X11)"; "$here/shell.sh" eval "$here/checks/$name.js"; done
 echo "-- errors from the taskbar:"; "$here/shell.sh" log | grep -A4 "win11-taskbar@\|win11-" | head -30
+"$here/shell.sh" log | grep -o "STALE .*"
 "$here/shell.sh" stop; outer stop

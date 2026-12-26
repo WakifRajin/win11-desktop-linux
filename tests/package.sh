@@ -36,6 +36,11 @@ trap '"$sh" stop' EXIT
 echo "-- installed, first login"
 with "$sh" start > /dev/null
 expect "nothing has changed yet" "$(state)" "top bar, dock, no taskbar"
+expect "Settings is a command" "$(with "$sh" in win11-settings --version 2>&1)" "Settings "
+expect "and in the apps" "$(with "$sh" in grep '^Exec=' /usr/share/applications/win11-settings.desktop)" win11-settings
+expect "it looks for updates after each login" "$(with "$sh" in readlink -e /usr/lib/systemd/user/graphical-session.target.wants/win11-desktop-update.timer)" win11-desktop-update.timer
+expect "a release on GitHub is understood" "$(with "$sh" in win11-desktop update --check 2>&1)" ersion
+expect "the desktop icons are off" "$(with "$sh" in win11-desktop status | grep '^Desktop:')" " off"
 "$sh" eval "return T.until(() => !Main.overview.visible)" > /dev/null
 # The window needs a display it can open on; Qt in here uses Xwayland.
 with "$sh" run win11-desktop --first-login
@@ -46,7 +51,8 @@ expect "one click turns the taskbar on" "$("$sh" eval "return T.until(() => T.ba
 "$sh" eval "await T.wait(1500); await T.shot('window-on')" > /dev/null
 expect "instead of the dock and top bar" "$(state)" "no top bar, no dock, taskbar"
 status="$(with "$sh" in win11-desktop status)"
-expect "everything is on" "$(grep -c ' on$' <<< "$status")" 3
+expect "everything is on" "$(grep -c ' on$' <<< "$status")" 4
+expect "the desktop icons too" "$(grep '^Desktop:' <<< "$status")" " on"
 expect "File Explorer is pinned" "$(pins)" win11-file-explorer
 "$sh" stop
 

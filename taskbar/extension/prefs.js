@@ -32,6 +32,22 @@ export default class Win11TaskbarPreferences extends ExtensionPreferences {
         this._switch(behaviour, settings, 'super-opens-start', 'Super key opens Start', 'Otherwise it opens the GNOME overview');
         this._switch(behaviour, settings, 'banners-bottom-right', 'Notifications above the clock', 'Otherwise at the top of the screen');
 
+        this._switch(behaviour, settings, 'hide-replaced-apps', 'Hide GNOME\u2019s Settings and Files in Start', 'While the Windows 11 style ones are installed and in use');
+
+        const snap = this._group(page, 'Snap windows');
+        this._switch(snap, settings, 'snap-windows', 'Snap windows');
+        for (const [key, title] of [
+            ['snap-hover-maximize', 'Show snap layouts when I hover over a window\u2019s maximize button'],
+            ['snap-drag-top', 'Show snap layouts when I drag a window to the top of my screen'],
+            ['snap-suggest', 'When I snap a window, suggest what I can snap next to it'],
+        ])
+            settings.bind('snap-windows', this._switch(snap, settings, key, title), 'sensitive', Gio.SettingsBindFlags.GET);
+
+        const switching = this._group(page, 'Alt+Tab and desktops');
+        this._switch(switching, settings, 'alt-tab', 'Windows 11 style Alt+Tab');
+        this._switch(switching, settings, 'alt-tab-all-desktops', 'Show windows from all desktops in Alt+Tab');
+        this._switch(switching, settings, 'task-view', 'Windows 11 style Task view', 'Desktops stay until you close them');
+
         const start = this._group(page, 'Start');
         const pins = new Adw.ActionRow({title: 'Pinned apps', subtitle: 'Right-click an app in Start to pin or unpin it'});
         const reset = new Gtk.Button({label: 'Reset', valign: Gtk.Align.CENTER});
@@ -56,6 +72,7 @@ export default class Win11TaskbarPreferences extends ExtensionPreferences {
         const row = new Adw.SwitchRow({title, subtitle});
         settings.bind(key, row, 'active', Gio.SettingsBindFlags.DEFAULT);
         group.add(row);
+        return row;
     }
 
     _trayIcons(page, settings) {

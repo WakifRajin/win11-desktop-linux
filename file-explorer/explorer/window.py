@@ -4,7 +4,7 @@ from urllib.parse import unquote, urlparse
 
 from PyQt5.QtCore import QEvent, QPoint, QRectF, QSize, Qt, QTimer
 from PyQt5.QtGui import QFontMetrics, QGuiApplication, QKeySequence, QPainter
-from PyQt5.QtWidgets import QApplication, QHBoxLayout, QLineEdit, QPlainTextEdit, QShortcut, QStackedWidget, QToolTip, QVBoxLayout, QWidget
+from PyQt5.QtWidgets import QApplication, QHBoxLayout, QLineEdit, QPlainTextEdit, QShortcut, QStackedWidget, QVBoxLayout, QWidget
 from gi.repository import Gio, GLib
 
 from . import dialogs, fs, launch, ops
@@ -18,6 +18,7 @@ from .sidepane import SidePane
 from .tab import Tab
 from .tabstrip import TabStrip
 from .theme import T
+from .tip import Tip
 from .widgets import Check, FlatButton, FluentDialog, FluentMenu, FluentWindow, TextField, message
 
 MODES = [("xl", "Extra large icons", "v_xl"), ("large", "Large icons", "v_large"), ("medium", "Medium icons", "v_medium"), ("small", "Small icons", "v_small"),
@@ -143,6 +144,7 @@ class StatusBar(QWidget):
 
 class ExplorerWindow(FluentWindow):
     NAV_H, CMD_H = 48, 48
+    has_tabs = True         # the desktop shares the menus and commands, but not the tabs
 
     def __init__(self, locations=(), select=()):
         super().__init__()
@@ -641,6 +643,8 @@ class ExplorerWindow(FluentWindow):
                     launch.run_program(path)
                 return
             app = launch.default_app(path)
+            if path.lower().endswith(fs.EXTRACTABLE) and (app is None or app.get_id() == "org.gnome.Nautilus.desktop"):
+                return self.extract(path)       # else GNOME's Files would unpack it
             if app is None:
                 dialogs.open_with(self, path)
             else:
@@ -707,11 +711,14 @@ class ExplorerWindow(FluentWindow):
         def done(mount, result):
             try:
                 mount.eject_with_operation_finish(result) if ejecting else mount.unmount_with_operation_finish(result)
-                QToolTip.showText(self.mapToGlobal(QPoint(self.width() // 2 - 80, 80)), f"{entry.name} can now be safely removed.", self)
+                Tip.show_text(self.mapToGlobal(QPoint(self.width() // 2 - 80, 80)), f"{entry.name} can now be safely removed.", self)
             except GLib.Error as exc:
                 message(self, "Problem Ejecting Device", f"{entry.name} is currently in use.", "warning", detail=exc.message)
         self.mount_op = MountOp(self)
         (m.eject_with_operation if ejecting else m.unmount_with_operation)(Gio.MountUnmountFlags.NONE, self.mount_op, None, done)
+
+    def new_window(self, path):
+        open_window([path])
 
     def open_terminal(self, path=None):
         folder = path or (self.tab.loc if fs.is_path(self.tab.loc) else fs.HOME)
@@ -928,11 +935,11 @@ class ExplorerWindow(FluentWindow):
                 tab.refresh()
         Jobs.start(ops.Job("compress", [e.path for e in items], dest, options={"format": fmt}), self, done=done)
 
-    def extract(self):
+    def extract(self, path=None):
         items = self.selected()
-        if not items:
+        path = path or (items[0].path if items else None)
+        if not path:
             return
-        path = items[0].path
         answer = dialogs.ask_extract(self, path)
         if answer:
             dest, show = answer
@@ -1100,8 +1107,9 @@ class ExplorerWindow(FluentWindow):
                     ("rename", "Rename (F2)", self.rename, files), ("share", "Share", self.share, True), ("delete", "Delete (Del)", self.delete, files)])
         m.item("Open", lambda: self.activate(items), "open", "Enter")
         if one and one.is_dir:
-            m.item("Open in new tab", lambda: self.add_tab(one.path), "tab_new")
-            m.item("Open in new window", lambda: open_window([one.path]), "window_new")
+            if self.has_tabs:
+                m.item("Open in new tab", lambda: self.add_tab(one.path), "tab_new")
+            m.item("Open in new window", lambda: self.new_window(one.path), "window_new")
             m.item("Unpin from Quick access" if one.path in S["pins"] else "Pin to Quick access", lambda: self.pin(one.path), "unpin" if one.path in S["pins"] else "pin")
         elif one:
             self._open_with_menu(m, one.path)

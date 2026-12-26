@@ -1,5 +1,6 @@
 """Runs JavaScript in the isolated test shell and prints the result as JSON."""
 import json
+import os
 import sys
 from gi.repository import Gio, GLib
 
@@ -10,7 +11,7 @@ if "await " in code or "return " in code:
     code = "(async () => {%s})()" % code
 bus = Gio.bus_get_sync(Gio.BusType.SESSION)
 ok, value = bus.call_sync("org.gnome.Shell", "/org/gnome/Shell", "org.gnome.Shell", "Eval",
-                          GLib.Variant("(s)", (code,)), None, 0, 60000).unpack()
+                          GLib.Variant("(s)", (code,)), None, 0, int(os.environ.get("EVAL_TIMEOUT", 60)) * 1000).unpack()
 try:
     parsed = json.loads(value)
 except ValueError:

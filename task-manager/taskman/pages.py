@@ -1,5 +1,7 @@
 """The pages of the window."""
 import os
+import shlex
+import shutil
 import time
 
 from PyQt5.QtCore import Qt, QTimer
@@ -532,6 +534,9 @@ class Users(Page):
         self.show_data()
 
     def _accounts(self):
+        ours = shutil.which("win11-settings") or shutil.which("win11-settings", path=os.path.expanduser("~/.local/bin"))
+        if ours:
+            return actions.run(shlex.join([ours, "accounts"]))
         for page in ("users", "user-accounts", "system"):
             try:
                 return actions.run(f"gnome-control-center {page if page != 'users' else 'system users'}")

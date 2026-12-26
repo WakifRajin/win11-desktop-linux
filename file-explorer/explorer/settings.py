@@ -1,4 +1,5 @@
 """Persistent preferences: view options, pins, favourites, per-folder views, recents."""
+import copy
 import json
 import os
 import time
@@ -26,14 +27,31 @@ class Settings(QObject):
         super().__init__()
         self._d = dict(DEFAULTS)
         self._timer = None
+        self._base = None       # what the file held last, when it is shared with other processes
 
-    def load(self):
+    def share(self):
+        """For a process that stays: save only what it changed itself, see refresh() for the rest."""
+        self._base = copy.deepcopy(self._d)
+
+    def _read(self):
         try:
             with open(CONFIG, encoding="utf-8") as f:
                 data = json.load(f)
-            self._d.update({k: v for k, v in data.items() if k in DEFAULTS})
-        except (OSError, ValueError):
-            pass
+            return {k: v for k, v in data.items() if k in DEFAULTS}
+        except (OSError, ValueError, AttributeError):
+            return {}
+
+    def refresh(self):
+        """Take over what other windows have saved meanwhile."""
+        mine = {k for k, v in self._d.items() if v != self._base[k]}
+        new = {k: v for k, v in self._read().items() if k not in mine and v != self._d[k]}
+        self._d.update(new)
+        self._base.update(copy.deepcopy(new))
+        for key in new:
+            self.changed.emit(key)
+
+    def load(self):
+        self._d.update(self._read())
 
     def __getitem__(self, key):
         return self._d[key]
@@ -55,6 +73,11 @@ class Settings(QObject):
         self._timer.start(400)
 
     def save(self):
+        if self._base is not None:
+            if self._d == self._base:
+                return
+            self.refresh()
+            self._base = copy.deepcopy(self._d)
         try:
             os.makedirs(CONFIG_DIR, exist_ok=True)
             tmp = CONFIG + ".tmp"

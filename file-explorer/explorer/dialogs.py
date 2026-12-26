@@ -15,6 +15,7 @@ from . import fs, launch, ops
 from .icons import art, glyph, theme_icon
 from .settings import S
 from .theme import T
+from .tip import Tip
 from .thumbs import Thumbs, draw_entry
 from .widgets import (Check, DropButton, FlatButton, FluentDialog, FluentScrollBar, PushButton, Radio, TextField, elide,
                       message, rounded)
@@ -550,6 +551,7 @@ class PropertiesDialog(FluentDialog):
             ro.setChecked(all(not x.mode & 0o222 for x in self.entries))
             hid.setChecked(all(x.name.startswith(".") for x in self.entries))
             hid.setToolTip("On Linux an item is hidden when its name starts with a dot.")
+            Tip.watch(hid)
             hid.setEnabled(not self.multi)
             for c in (ro, hid):
                 c.toggled.connect(self._dirty)

@@ -10,15 +10,21 @@ import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import {ExtensionState} from 'resource:///org/gnome/shell/misc/extensionUtils.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
+import {Borrowed} from './lib/borrow.js';
 import {attempt, FlyoutManager} from './lib/flyout.js';
 import {LauncherEntries} from './lib/launcherEntries.js';
-import {ShowDesktop, Tray} from './lib/tray.js';
+import {OldApps} from './lib/oldApps.js';
+import {Snap} from './lib/snap.js';
 import {StartMenu} from './lib/startMenu.js';
+import {Switching} from './lib/switching.js';
 import {SuperKey, Takeover} from './lib/takeover.js';
 import {Taskbar} from './lib/taskbar.js';
 import {Theme} from './lib/theme.js';
 import {Tooltips} from './lib/tooltip.js';
+import {ShowDesktop, Tray} from './lib/tray.js';
 
+// These arrange windows themselves, so they only have to go while snapping is on.
+const TILERS = ['tilingshell@ferrarodomenico.com', 'tiling-assistant@ubuntu.com'];
 const PARK_INTERVAL = 200;
 const PARK_ATTEMPTS = 100;
 
@@ -28,6 +34,7 @@ let loadedBefore = false;
 export default class Win11TaskbarExtension extends Extension {
     enable() {
         this.settings = this.getSettings();
+        this.borrowed = new Borrowed(this.settings);
         this._skipOverviewAtLogin();
         if (this._conflicts().length === 0)
             this._setUp();
@@ -42,16 +49,21 @@ export default class Win11TaskbarExtension extends Extension {
         this.flyouts = new FlyoutManager(this);
         this.subFlyouts = new FlyoutManager(this);
         this.launchers = new LauncherEntries();
-        this.desktop = new ShowDesktop();
+        this.desktop = new ShowDesktop(this);
         this.tray = new Tray(this);
+        attempt(() => (this.oldApps = new OldApps(this)));
         this.start = new StartMenu(this);
         this._bars = [];
         this._buildBars();
         this._takeover = new Takeover(this);
+        attempt(() => (this.switching = new Switching(this)));
+        this._syncSnap();
 
         this._syncSuperKey();
         this.settings.connectObject(
             'changed::super-opens-start', () => this._syncSuperKey(),
+            'changed::hide-replaced-apps', () => this.start.refresh(),
+            'changed::snap-windows', () => this._syncSnap(),
             'changed::all-displays', () => this._buildBars(), this);
         Main.layoutManager.connectObject('monitors-changed', () => this._buildBars(), this);
     }
@@ -63,7 +75,7 @@ export default class Win11TaskbarExtension extends Extension {
         if (this._icons)
             this._tearDown();
         this._unparkConflicts();
-        this.settings = null;
+        this.settings = this.borrowed = null;
     }
 
     _tearDown() {
@@ -77,6 +89,9 @@ export default class Win11TaskbarExtension extends Extension {
 
         [
             () => this.start.close(0),
+            () => this.snap?.destroy(),
+            () => this.switching?.destroy(),
+            () => this.oldApps?.destroy(),
             () => this.tray.release(),
             () => this._takeover.destroy(),
             () => this._destroyBars(),
@@ -87,7 +102,7 @@ export default class Win11TaskbarExtension extends Extension {
             () => this.tooltips.destroy(),
             () => this.theme.destroy(),
         ].forEach(attempt);
-        this._takeover = null;
+        this._takeover = this.snap = this.switching = this.oldApps = null;
         this.start = this.tray = this.desktop = this.launchers = this.tooltips = this.theme = null;
         this.flyouts = this.subFlyouts = null;
         this._icons = null;
@@ -129,6 +144,22 @@ export default class Win11TaskbarExtension extends Extension {
         return this._icons.get(file);
     }
 
+    // Tiling extensions step aside while snapping is on, and come back when it goes off.
+    _syncSnap() {
+        const on = this.settings.get_boolean('snap-windows');
+        if (on && !this.snap) {
+            const wanted = TILERS.filter(uuid => Main.extensionManager.lookup(uuid) && this._isWanted(uuid));
+            if (wanted.length)
+                this._park(wanted);
+            attempt(() => (this.snap = new Snap(this)));
+        } else if (!on && this.snap) {
+            this.snap.destroy();
+            this.snap = null;
+            this.borrowed.giveBack(name => name === 'org.gnome.mutter edge-tiling');
+            this._unpark(this.settings.get_strv('parked').filter(uuid => TILERS.includes(uuid)));
+        }
+    }
+
     _syncSuperKey() {
         this._superKey?.destroy();
         this._superKey = null;
@@ -144,6 +175,7 @@ export default class Win11TaskbarExtension extends Extension {
         }
     }
 
+    // menu: what was open, or null.
     // Clicking a taskbar button while something is open closes that and presses
     // the button too, instead of needing a second click.
     forwardPress(menu, event) {
@@ -158,7 +190,7 @@ export default class Win11TaskbarExtension extends Extension {
                 return GLib.SOURCE_REMOVE;
             for (; actor; actor = actor.get_parent()) {
                 if (actor.pressFromFlyout) {
-                    if (menu.sourceActor !== actor && !(menu === this.start && actor === menu._bar?.startButton))
+                    if (menu?.sourceActor !== actor && !(menu && menu === this.start && actor === menu._bar?.startButton))
                         actor.pressFromFlyout(button);
                     break;
                 }
@@ -185,7 +217,8 @@ export default class Win11TaskbarExtension extends Extension {
 
     _conflicts() {
         const {ACTIVE, ACTIVATING, DEACTIVATING} = ExtensionState;
-        return this.settings.get_strv('conflicts').filter(uuid => {
+        const tilers = this.settings.get_boolean('snap-windows') ? TILERS : [];
+        return [...this.settings.get_strv('conflicts'), ...tilers].filter(uuid => {
             const extension = Main.extensionManager.lookup(uuid);
             return extension && (this._isWanted(uuid) || [ACTIVE, ACTIVATING, DEACTIVATING].includes(extension.state));
         });
@@ -212,13 +245,9 @@ export default class Win11TaskbarExtension extends Extension {
             const conflicts = this._conflicts();
             if (left > 0 && conflicts.length > 0) {
                 const wanted = conflicts.filter(uuid => this._isWanted(uuid));
-                if (wanted.length > 0) {
-                    this.settings.set_strv('parked', [...new Set([...this.settings.get_strv('parked'), ...wanted])]);
-                    Gio.Settings.sync();
-                    // May restart this very extension, which removes this timer.
-                    global.settings.set_strv('disabled-extensions',
-                        [...global.settings.get_strv('disabled-extensions'), ...wanted]);
-                }
+                // May restart this very extension, which removes this timer.
+                if (wanted.length > 0)
+                    this._park(wanted);
                 return this._parkId ? GLib.SOURCE_CONTINUE : GLib.SOURCE_REMOVE;
             }
             this._parkId = 0;
@@ -227,13 +256,30 @@ export default class Win11TaskbarExtension extends Extension {
         });
     }
 
+    _park(uuids) {
+        this.settings.set_strv('parked', [...new Set([...this.settings.get_strv('parked'), ...uuids])]);
+        Gio.Settings.sync();
+        global.settings.set_strv('disabled-extensions',
+            [...global.settings.get_strv('disabled-extensions'), ...uuids]);
+    }
+
+    _unpark(uuids) {
+        this.settings.set_strv('parked', this.settings.get_strv('parked').filter(u => !uuids.includes(u)));
+        global.settings.set_strv('disabled-extensions',
+            global.settings.get_strv('disabled-extensions').filter(u => !uuids.includes(u)));
+        Gio.Settings.sync();
+    }
+
     // disable() also runs when the screen locks or other extensions change;
     // only a real switch-off brings the old dock and top bar extensions back.
     _unparkConflicts() {
-        const {settings, uuid} = this;
+        const {borrowed, settings, uuid} = this;
         const off = () => !global.settings.get_strv('enabled-extensions').includes(uuid) ||
             global.settings.get_strv('disabled-extensions').includes(uuid);
-        if (!off() || settings.get_strv('parked').length === 0)
+        if (!off())
+            return;
+        attempt(() => borrowed.giveBack());
+        if (settings.get_strv('parked').length === 0)
             return;
         // Not while the shell is still busy switching this one off.
         GLib.timeout_add(GLib.PRIORITY_DEFAULT, PARK_INTERVAL, () => {

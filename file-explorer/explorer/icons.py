@@ -93,6 +93,8 @@ G = {
     "play": '<path d="M4.6 2.9L12.8 8L4.6 13.1Z"/>',
     "clock": '<circle cx="8" cy="8" r="6"/><path d="M8 4.4V8.2L10.6 9.8"/>',
     "wallpaper": '<rect x="1.8" y="2.6" width="12.4" height="8.6" rx="1.5"/><path d="M5.4 13.8H10.6M8 11.2V13.8"/><path stroke="{a}" d="M2.4 9.8L6 6.6L8.6 9L10.2 7.6L13.6 10.4"/>',
+    "display": '<rect x="1.8" y="2.6" width="12.4" height="8.6" rx="1.5"/><path stroke="{a}" d="M5 13.8H11M8 11.2V13.8"/>',
+    "personalize": '<path d="M13.6 2.4C10.8 3.4 7.6 6.2 6.3 8.6L7.6 9.9C10 8.6 12.7 5.3 13.6 2.4Z"/><path stroke="{a}" d="M5.6 9.3C3.7 9.2 3.4 11 3.1 12C2.9 12.7 2.4 13 2 13.2C4 14.2 7.2 13.5 6.9 10.6Z"/>',
     "mail": '<rect x="1.8" y="3.2" width="12.4" height="9.6" rx="1.6"/><path d="M2 4.8L8 8.8L14 4.8"/>',
     "bluetooth": '<path d="M4.4 5L11.4 11L8 14V2L11.4 5L4.4 11"/>',
     "theme": '<circle cx="8" cy="8" r="6"/><path fill="{c}" stroke="none" d="M8 2A6 6 0 0 1 8 14Z"/>',

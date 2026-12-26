@@ -29,7 +29,15 @@ export function slideIn(actor, distance = 40) {
         translation_y: 0,
         duration: 220,
         mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
+        // The last step can leave a line of the one before at the border.
+        onStopped: () => global.stage.queue_redraw(),
     });
+}
+
+// Large flyouts rise from behind the taskbar, not over it.
+export function riseBehind(bar, actor) {
+    if (bar?.get_parent() === Main.uiGroup && actor.get_parent() === Main.uiGroup)
+        Main.uiGroup.set_child_below_sibling(actor, bar);
 }
 
 // Unlike the top bar's menus, these do not jump from one to the next when the
@@ -148,11 +156,13 @@ export class ContextMenu extends Flyout {
 function menuIcon(icon) {
     if (typeof icon === 'function')
         return icon();
+    if (!icon)      // still keeps the texts in line
+        return new St.Widget({width: 16 * scaleFactor()});
     const params = {style_class: 'popup-menu-icon'};
     if (icon instanceof Gio.Icon)
         params.gicon = icon;
     else
-        params.icon_name = icon ?? '';
+        params.icon_name = icon;
     return new St.Icon(params);
 }
 

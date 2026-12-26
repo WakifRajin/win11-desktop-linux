@@ -1,0 +1,11 @@
+[Unit]
+Description=Look for a new version of the Windows 11 Desktop
+Documentation=https://github.com/WakifRajin/win11-desktop-linux
+ConditionPathExists=/usr/bin/win11-desktop
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/win11-desktop --look-for-update
+Nice=10

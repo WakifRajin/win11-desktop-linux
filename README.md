@@ -4,11 +4,11 @@
 
 # Windows 11 Desktop for Linux
 
-**The Windows 11 taskbar, File Explorer and Task Manager, as real Linux programs in one package.**
+**The Windows 11 taskbar, window snapping, desktop icons, File Explorer, Settings and Task Manager, as real Linux programs in one package.**
 
 Install one file, log in again, click one button. One click brings your old desktop back.
 
-[Install](#install) · [What you get](#what-you-get) · [Turn it off or remove it](#turn-it-off-or-remove-it) · [Shortcuts](#keyboard-shortcuts) · [Requirements](#requirements) · [FAQ](#faq) · [Development](#development) · [License](#license)
+[Install](#install) · [What you get](#what-you-get) · [Updates](#updates) · [Turn it off or remove it](#turn-it-off-or-remove-it) · [Shortcuts](#keyboard-shortcuts) · [Requirements](#requirements) · [FAQ](#faq) · [Development](#development) · [License](#license)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/desktop/hero-dark.png">
@@ -21,12 +21,12 @@ Install one file, log in again, click one button. One click brings your old desk
 
 For **Ubuntu 24.04** with its standard GNOME desktop.
 
-1. Download `win11-desktop_1.0.0_all.deb` from the
+1. Download `win11-desktop_1.1.0_all.deb` from the
    [latest release](https://github.com/WakifRajin/win11-desktop-linux/releases/latest).
 2. Install it from the folder it was saved in:
 
    ```bash
-   sudo apt install ./win11-desktop_1.0.0_all.deb
+   sudo apt install ./win11-desktop_1.1.0_all.deb
    ```
 
 3. Log out and in again. GNOME only finds a new taskbar when you log in.
@@ -38,6 +38,8 @@ For **Ubuntu 24.04** with its standard GNOME desktop.
     <img src="docs/screenshots/desktop/setup-light.png" width="480" alt="The Windows 11 Desktop window with a switch for each part">
   </picture>
 </p>
+
+From then on it [tells you about new versions](#updates) and installs them with one click.
 
 You can also switch on only the parts you want. The window stays in your apps as **Windows 11 Desktop**.
 Each person who uses the computer decides for themselves; nothing changes for the others.
@@ -53,11 +55,13 @@ Each person who uses the computer decides for themselves; nothing changes for th
 
 One bar at the bottom instead of both the Ubuntu dock and the top bar.
 
-- **Start** with pinned apps, all apps and search. Press the Super (Windows) key and type.
+- **Start** in the 2026 layout: pinned apps, recent files, and all apps below in groups, as a grid or as a list. Press the
+  Super (Windows) key and type to search. With the taskbar aligned left, a click in the bottom left corner opens it.
 - **Your apps** in the middle: click to open, focus or minimize, hover for previews, right-click for the jump list
   and to pin, drag to reorder.
 - **Quick settings** for network, sound, battery and more, with tiles you can rearrange.
 - **Calendar and notifications** behind the clock, and a **tray** for app icons.
+- **Snap layouts**, **Alt+Tab** and **Task View** with desktops, described below.
 
 | Start | Quick settings |
 |---|---|
@@ -66,6 +70,38 @@ One bar at the bottom instead of both the Ubuntu dock and the top bar.
 | ![Calendar opened from the clock](docs/screenshots/taskbar/calendar-dark.png) | ![Preview of a window above its taskbar button](docs/screenshots/taskbar/preview-light.png) |
 
 [More about the taskbar](taskbar/README.md)
+
+### Snap layouts
+
+Rest the pointer on a window's maximize button, drag a window to the top of the screen, or press
+<kbd>Super</kbd>+<kbd>Z</kbd> and pick a place. After snapping, the other windows are offered for the space that is
+left. Windows snapped together share their borders, and come back as a group in Alt+Tab.
+
+![Snap layouts at the maximize button of a window](docs/screenshots/taskbar/snap-dark.png)
+
+### Alt+Tab
+
+A picture of every window. Hold <kbd>Alt</kbd> and press <kbd>Tab</kbd> or the arrows to choose; <kbd>Delete</kbd>
+closes the chosen window. It shows the windows of the current desktop, or of all desktops if you set it so.
+
+![Alt+Tab with three windows](docs/screenshots/taskbar/alt-tab-dark.png)
+
+### Task View and desktops
+
+<kbd>Super</kbd>+<kbd>Tab</kbd> or the Task View button shows all windows, with your desktops underneath. Add,
+rename and close desktops there, and drag a window to another one. Desktops stay until you close them; a closed
+desktop's windows move to another one.
+
+![Task View with two desktops](docs/screenshots/taskbar/task-view-dark.png)
+
+### Desktop icons
+
+Icons on the desktop with the Windows 11 right-click menu: view, sort, new, display settings and personalize. Drag
+them anywhere, or to and from folders, apps and the Recycle Bin.
+
+![Icons on the desktop with the right-click menu open](docs/screenshots/desktop/desktop-icons.png)
+
+[More about desktop icons](file-explorer/README.md#desktop-icons)
 
 ### File Explorer
 
@@ -89,7 +125,41 @@ computer. When it is on, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd> opens i
 
 [More about Task Manager](task-manager/README.md)
 
+### Settings
+
+A Settings app laid out like the Windows 11 one, which changes the real settings of your GNOME desktop: display,
+sound, Bluetooth, printers, network, themes, fonts, Start, keyboard shortcuts, apps, accounts, updates and more. With the
+taskbar on, its menus open this app.
+
+| Home | Personalization |
+|---|---|
+| ![The Settings home page](docs/screenshots/settings/home-dark.png) | ![The Personalization page of Settings](docs/screenshots/settings/personalization-light.png) |
+
+[More about Settings](settings/README.md)
+
 Everything follows the light or dark style of your system.
+
+## Updates
+
+Once a day it looks on GitHub for a new version. If there is one, you get a notification: click it to read what is new,
+or choose **Update now**. The new version is downloaded, checked against the checksum GitHub lists for it, and
+installed after you enter your password. Then log out and in to start the new taskbar.
+
+<p align="center">
+  <img src="docs/screenshots/desktop/update-dark.png" width="480" alt="The update window with what is new and an Update now button">
+</p>
+
+To look for one yourself, or to stop the daily look, use **Settings > System Update** or a terminal:
+
+```bash
+win11-desktop update            # get the newest version
+win11-desktop update --check    # only see if there is one
+win11-desktop update auto off   # look only when you ask; "auto on" is the default
+```
+
+- Looking for a version sends nothing about you or your computer. It happens only while a part is switched on.
+- A copy [from source](#from-source) updates to the newest release with git. If you changed files in it, it is left alone.
+- **Version 1.0.0 cannot update itself.** [Install](#install) the new package once over it; your settings are kept.
 
 ## Turn it off or remove it
 
@@ -97,12 +167,26 @@ Open **Windows 11 Desktop** from your apps and use the switches, or use a termin
 
 ```bash
 win11-desktop off               # everything back to how it was
-win11-desktop off taskbar       # only one part: taskbar, file-explorer or task-manager
+win11-desktop off taskbar       # only one part: taskbar, file-explorer, desktop-icons or task-manager
 win11-desktop on                # everything on again
 win11-desktop status            # what is on now
 ```
 
 Off works at once. The dock, the top bar and GNOME Files are never removed, only set aside.
+
+Snap layouts, Alt+Tab and Task View belong to the taskbar and go off with it. To switch off only one of them, use
+**Settings > System > Multitasking** or the taskbar settings (right-click the taskbar).
+
+While a part is on, the extensions that do the same job are paused, and come back when you switch it off:
+
+| While this is on | These are paused |
+|---|---|
+| Snap windows | Tiling Shell, Tiling Assistant |
+| Desktop icons | Ubuntu's Desktop Icons NG, or another desktop icons extension |
+
+The Settings app is not a part to switch. While the taskbar is on, it opens wherever GNOME Settings would, and Start
+leaves out GNOME's Settings and Files. They stay installed; **Hide GNOME's Settings and Files in Start** in the taskbar
+settings shows them again.
 
 To uninstall:
 
@@ -124,6 +208,17 @@ If you forget the first line, your old desktop returns the next time you log in.
 | <kbd>Super</kbd> | Start; type to search |
 | <kbd>Super</kbd>+<kbd>X</kbd> | System tools menu |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd> | Task Manager |
+| <kbd>Super</kbd>+<kbd>←</kbd> / <kbd>→</kbd> | Snap the window left or right |
+| <kbd>Super</kbd>+<kbd>↑</kbd> / <kbd>↓</kbd> | Snap up or maximize; snap down or minimize |
+| <kbd>Super</kbd>+<kbd>Alt</kbd>+<kbd>↑</kbd> / <kbd>↓</kbd> | Snap to the top or bottom half |
+| <kbd>Super</kbd>+<kbd>Z</kbd>, then numbers | Snap layouts: first the number of a layout, then of a place in it |
+| <kbd>Alt</kbd>+<kbd>Tab</kbd> | Switch windows |
+| <kbd>Super</kbd>+<kbd>E</kbd> | File Explorer |
+| <kbd>Super</kbd>+<kbd>I</kbd> | Settings |
+| <kbd>Super</kbd>+<kbd>Tab</kbd> | Task View |
+| <kbd>Super</kbd>+<kbd>Ctrl</kbd>+<kbd>D</kbd> | New desktop |
+| <kbd>Super</kbd>+<kbd>Ctrl</kbd>+<kbd>F4</kbd> | Close this desktop |
+| <kbd>Super</kbd>+<kbd>Ctrl</kbd>+<kbd>←</kbd> / <kbd>→</kbd> | Desktop to the left or right |
 
 The apps have their own: [File Explorer](file-explorer/README.md#keyboard-shortcuts),
 [Task Manager](task-manager/README.md#keyboard).
@@ -133,9 +228,11 @@ The apps have their own: [File Explorer](file-explorer/README.md#keyboard-shortc
 | Part | Needs |
 |---|---|
 | Taskbar | GNOME Shell 46, which comes with Ubuntu 24.04, on Wayland or X11 |
-| File Explorer, Task Manager | Python 3.9 or newer and PyQt5; `apt` installs these. Meant for other desktops too, but untested there |
+| Desktop icons | GNOME, and what File Explorer needs |
+| File Explorer, Task Manager, Settings | Python 3.9 or newer and PyQt5; `apt` installs these. Meant for other desktops too, but untested there |
 
-On a computer without GNOME 46 you can still install the package and use the two apps.
+On a computer without GNOME 46 you can still install the package and use File Explorer and Task Manager. Settings is made
+for GNOME 46.
 
 ### From source
 
@@ -149,7 +246,7 @@ cd win11-desktop-linux
 ```
 
 Then log out and in. `./install.sh --off` installs without switching anything on, and `./install.sh --remove` undoes
-it all. The two apps run from this folder, so keep it. Use either the package or this, not both: a copy from source
+it all. The apps run from this folder, so keep it. Use either the package or this, not both: a copy from source
 takes priority over the package.
 
 ## Not tested yet
@@ -158,12 +255,17 @@ takes priority over the package.
 - Shutting down, restarting, suspending and logging out from the taskbar's menus
 - The mobile hotspot tile, and a second monitor that is really plugged in (two virtual ones work)
 - Mounting and ejecting drives, and connecting to network folders
+- Pairing a real Bluetooth device, or using a real printer, from Settings
+- Joining a Wi-Fi network, a VPN or a hotspot from Settings
+- Uninstalling apps, installing updates and changing or adding accounts from Settings
+- Plugging monitors in and out while the desktop icons are shown
+- Updating the package with the real password prompt (the installation itself is tested in a sandbox)
 - Task Manager actions that need an administrator's password
 
 ## FAQ
 
 **Is this a theme?**
-No. The taskbar is a GNOME extension, and File Explorer and Task Manager are desktop apps written in Python and Qt.
+No. The taskbar is a GNOME extension, and File Explorer, Settings and Task Manager are desktop apps written in Python and Qt.
 They work with your real windows, files and processes.
 
 **Do I lose my settings, dock or files?**
@@ -180,7 +282,8 @@ the taskbar back.
 This package includes it and takes its place. Your File Explorer settings are kept.
 
 **How do I update?**
-Install the newer `.deb` the same way, then log out and in.
+Click **Update now** in the notification about a new version; see [Updates](#updates). Installing a newer `.deb` over
+the old one works too.
 
 **Is this made by Microsoft?**
 No. This is an independent project, not affiliated with or endorsed by Microsoft. Windows is a trademark of
@@ -193,17 +296,25 @@ Microsoft. It contains no Microsoft code, fonts or icon files.
 | [`taskbar/`](taskbar) | The GNOME Shell extension, in JavaScript |
 | [`file-explorer/`](file-explorer) | File Explorer, in Python and PyQt5 |
 | [`task-manager/`](task-manager) | Task Manager, in Python and PyQt5 |
-| [`desktop/`](desktop) | The window and command that switch the parts on and off |
+| [`settings/`](settings) | Settings, in Python and PyQt5 |
+| [`desktop/`](desktop) | The window and command that switch the parts on and off, and the updater |
 | [`packaging/`](packaging) | `build-deb.sh` builds the package into `dist/`; the version is in `VERSION` |
 | [`tests/`](tests) | `package.sh` installs the package for an invented new user, switches it on, and removes it |
 
 ```bash
+python3 desktop/tests/test_update.py
 python3 file-explorer/tests/test_ops.py
 python3 file-explorer/tests/test_ui.py
+python3 file-explorer/tests/test_desktop.py
+dbus-run-session -- python3 file-explorer/tests/test_service.py
+settings/tests/run.sh
 task-manager/tests/run.sh
-taskbar/tests/run.sh bar start tray system settings
+taskbar/tests/run.sh bar start tray system settings snap snapmore taskview update
 packaging/build-deb.sh && tests/package.sh
 ```
+
+To release a version, change `VERSION`, build, and publish a GitHub release with the tag `v` + version and the `.deb`
+attached: that is what the updater looks for. The text above its first "Install" heading is shown as what is new.
 
 The tests use temporary folders and a private, off-screen desktop, never your own.
 

@@ -1,4 +1,4 @@
-// Start: pinned apps, all apps, recent files, account, power, and search.
+// Start: one page with pinned apps, recent files and all apps; account, power, and search.
 import AccountsService from 'gi://AccountsService';
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
@@ -8,15 +8,20 @@ import Shell from 'gi://Shell';
 import St from 'gi://St';
 
 import * as AppFavorites from 'resource:///org/gnome/shell/ui/appFavorites.js';
+import {ensureActorVisibleInScrollView} from 'resource:///org/gnome/shell/misc/animationUtils.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as SystemActions from 'resource:///org/gnome/shell/misc/systemActions.js';
 import * as UserWidget from 'resource:///org/gnome/shell/ui/userWidget.js';
 
-import {ContextMenu, Flyout, scaleFactor} from './flyout.js';
-import {addPowerItems, lookup, openApp, showAppMenu, taskManager} from './menus.js';
+import {ContextMenu, Flyout, riseBehind, scaleFactor} from './flyout.js';
+import {addPowerItems, lookup, openApp, openSettings, pageOf, SETTINGS, settingsApp, showAppMenu, taskManager} from './menus.js';
+import {SettingsSearch} from './settingsSearch.js';
+import {StartApps} from './startApps.js';
+import {appTile, boxed, pillButton, rowButton, sectionHeader} from './startPieces.js';
 
-const COLUMNS = 6;
-const DEFAULT_PINS = 18;
+const PINNED_ROWS = 2;         // before "Show all"
+const WIDE_FROM = 1900;        // of the display, unscaled: laptops get the small Start, as in Windows
+const DEFAULT_PINS = 16;
 const RECENT = 6;
 const RESULTS_PER_GROUP = 5;
 const SEARCH_DELAY = 120;
@@ -41,9 +46,8 @@ export class StartMenu extends Flyout {
         this._pages = new St.Widget({layout_manager: new Clutter.BinLayout(), x_expand: true, y_expand: true});
         this.box.add_child(this._pages);
         this._home = this._buildHome();
-        this._all = this._buildAll();
         this._search = new SearchPage(host, this);
-        [this._home, this._all, this._search.actor].forEach(p => this._pages.add_child(p));
+        [this._home, this._search.actor, this._apps.overlay.actor].forEach(p => this._pages.add_child(p));
         this.box.add_child(this._buildFooter());
 
         host.settings.connectObject('changed::start-pinned', () => this._fillPinned(), this);
@@ -52,9 +56,9 @@ export class StartMenu extends Flyout {
                 this._pinnedStale = true;
         }, this);
         Shell.AppSystem.get_default().connectObject('installed-changed', () => {
-            this._pinnedStale = this._allStale = true;
+            this.refresh();
         }, this);
-        this._pinnedStale = this._allStale = true;
+        this.refresh();
         this._showPage(this._home);
     }
 
@@ -85,16 +89,21 @@ export class StartMenu extends Flyout {
 
         const s = scaleFactor();
         const room = (this._bar.monitor.height - this._bar.height) / s - 24;
-        this.box.set_style(`height: ${Math.min(720, Math.floor(room))}px;`);
+        this._setWide(this._bar.monitor.width / s >= WIDE_FROM);
+        const height = Math.floor(Math.min(this.wide ? 860 : 720, room, Math.max(560, this._bar.monitor.height / s * 0.8)));
+        this.box.set_style(`height: ${height}px; width: ${this.wide ? 826 : 642}px;`);
+        this.pagesHeight = (height - 130) * s;
 
-        if (this._pinnedStale)
-            this._fillPinned();
+        this._fill(this._bar.monitor);
         this._fillRecent();
+        this._showAllPinned(false);
+        this._homeScroll.vadjustment.value = 0;
         this._entry.text = '';
         this._showPage(search ? this._search.actor : this._home);
         if (search)
             this._search.showSuggestions();
         super.open();
+        riseBehind(this._bar, this.actor);
         if (this.isOpen)
             this._entry.clutter_text.grab_key_focus();
     }
@@ -116,12 +125,7 @@ export class StartMenu extends Flyout {
             this._entry.text = '';
             return true;
         }
-        if (this._page === this._all) {
-            this._showPage(this._home);
-            this._entry.clutter_text.grab_key_focus();
-            return true;
-        }
-        return false;
+        return this._apps.overlay.close();
     }
 
     // Typing searches, whichever part of Start has the keyboard.
@@ -137,9 +141,9 @@ export class StartMenu extends Flyout {
 
     _showPage(page) {
         this._page = page;
-        this._pages.get_children().forEach(p => (p.visible = p === page));
-        if (page === this._all && this._allStale)
-            this._fillAll();
+        this._apps.overlay.close();
+        this._home.visible = page === this._home;
+        this._search.actor.visible = page === this._search.actor;
     }
 
     launch(app, newWindow = false) {
@@ -154,25 +158,52 @@ export class StartMenu extends Flyout {
     // -- home -----------------------------------------------------------------------
 
     _buildHome() {
-        const page = new St.BoxLayout({vertical: true, style_class: 'win11-start-home', x_expand: true, y_expand: true});
-        const allButton = pillButton('All apps', this.host.icon('chevron-right-symbolic'));
-        allButton.connect('clicked', () => {
-            this._showPage(this._all);
-            this._all.get_first_child().get_last_child().grab_key_focus();
-        });
-        page.add_child(sectionHeader('Pinned', allButton));
-        this._pinnedGrid = new St.Widget({style_class: 'win11-pinned', x_expand: true,
+        const page = new St.BoxLayout({vertical: true, style_class: 'win11-start-home', x_expand: true});
+        this._showAll = pillButton('Show all', this.host.icon('chevron-down-symbolic'));
+        this._showAll.connect('clicked', () => this._showAllPinned(!this._allPinned));
+        page.add_child(sectionHeader('Pinned', this._showAll));
+        const grid = style => new St.Widget({style_class: style, x_expand: true,
             layout_manager: new Clutter.GridLayout({orientation: Clutter.Orientation.VERTICAL, column_homogeneous: true})});
-        const scroll = new St.ScrollView({style_class: 'win11-pinned-scroll', x_expand: true, y_expand: true,
-            hscrollbar_policy: St.PolicyType.NEVER, overlay_scrollbars: true, child: boxed(this._pinnedGrid)});
-        page.add_child(scroll);
+        this._pinnedGrid = grid('win11-pinned');
+        page.add_child(this._pinnedGrid);
 
         this._recentHeader = sectionHeader('Recommended');
         page.add_child(this._recentHeader);
-        this._recentGrid = new St.Widget({style_class: 'win11-recent', x_expand: true,
-            layout_manager: new Clutter.GridLayout({orientation: Clutter.Orientation.VERTICAL, column_homogeneous: true})});
+        this._recentGrid = grid('win11-recent');
         page.add_child(this._recentGrid);
-        return page;
+
+        this._apps = new StartApps(this);
+        page.add_child(this._apps.actor);
+        this._homeScroll = new St.ScrollView({x_expand: true, y_expand: true, style_class: 'win11-start-scroll',
+            hscrollbar_policy: St.PolicyType.NEVER, overlay_scrollbars: true, child: boxed(page)});      // GNOME does not redraw the padding of what scrolls
+        this.keepInView(this._homeScroll);
+        return this._homeScroll;
+    }
+
+    // What the keyboard goes to is scrolled to.
+    keepInView(scroll) {
+        global.stage.connectObject('notify::key-focus', () => {
+            const focus = global.stage.key_focus;
+            if (focus && scroll.mapped && scroll.child.contains(focus))
+                ensureActorVisibleInScrollView(scroll, focus);
+        }, scroll);
+    }
+
+    _setWide(wide) {
+        if (wide === this.wide)
+            return;
+        this.wide = wide;
+        this.columns = wide ? 8 : 6;
+        this.refresh();
+    }
+
+    _showAllPinned(on) {
+        this._allPinned = on;
+        const tiles = this._pinnedGrid.get_children(), few = this.columns * PINNED_ROWS;
+        tiles.forEach((tile, i) => (tile.visible = on || i < few));
+        this._showAll.visible = tiles.length > few;
+        this._showAll.label_actor.text = this._showAll.accessible_name = on ? 'Show less' : 'Show all';
+        this._showAll.child.get_last_child().gicon = this.host.icon(on ? 'chevron-up-symbolic' : 'chevron-down-symbolic');
     }
 
     _pinnedIds() {
@@ -182,7 +213,7 @@ export class StartMenu extends Flyout {
         const ids = [
             ...AppFavorites.getAppFavorites().getFavorites(),
             ...Shell.AppUsage.get_default().get_most_used(),
-            ...['org.gnome.Settings.desktop', 'org.gnome.Calculator.desktop', taskManager() ?? '',
+            ...[settingsApp()?.get_id() ?? '', 'org.gnome.Calculator.desktop', taskManager() ?? '',
                 'org.gnome.Calendar.desktop', 'org.gnome.Totem.desktop', 'org.gnome.eog.desktop'].map(lookup),
         ].filter(app => app && !app.is_window_backed()).map(app => app.get_id());
         return [...new Set(ids)].slice(0, DEFAULT_PINS);
@@ -199,30 +230,55 @@ export class StartMenu extends Flyout {
         this.host.settings.set_strv('start-pinned', ids);
     }
 
+    // Which apps there are to show has changed.
+    refresh() {
+        this._pinnedStale = true;
+        this._apps.refresh();
+        this._prepare();
+    }
+
+    // Makes the page when nothing else is going on, so that opening it does not have to.
+    _prepare() {
+        if (this._prepareId)
+            GLib.source_remove(this._prepareId);
+        this._prepareId = GLib.timeout_add(GLib.PRIORITY_LOW, 1500, () => {
+            if (this.isOpen)
+                return GLib.SOURCE_CONTINUE;
+            this._prepareId = 0;
+            const monitor = (this._bar ?? this.host.currentBar())?.monitor;
+            if (monitor) {
+                this._fill(monitor);
+                // Working out all the styles takes longest. It is done here, and never drawn.
+                this.actor.show();
+                this.actor.get_preferred_size();
+                this._homeScroll.child.get_preferred_height(600 * scaleFactor());
+                this.actor.hide();
+            }
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    _fill(monitor) {
+        this._setWide(monitor.width / scaleFactor() >= WIDE_FROM);
+        if (this._pinnedStale)
+            this._fillPinned();
+        this._apps.fillIfNeeded();
+    }
+
     _fillPinned() {
         this._pinnedStale = false;
         this._pinnedGrid.destroy_all_children();
         const layout = this._pinnedGrid.layout_manager;
-        this._pinnedIds().map(lookup).filter(a => a).forEach((app, i) =>
-            layout.attach(this._tile(app), i % COLUMNS, Math.floor(i / COLUMNS), 1, 1));
+        const pinned = this._pinnedIds().map(id => this.host.oldApps?.replacement(id)?.get_id() ?? id);
+        [...new Set(pinned)].map(lookup).filter(a => a).forEach((app, i) => {
+            const tile = appTile(app);
+            this.wireApp(tile, app);
+            layout.attach(tile, i % this.columns, Math.floor(i / this.columns), 1, 1);
+        });
+        this._showAllPinned(this._allPinned);
     }
 
-    _tile(app) {
-        const tile = new St.Button({style_class: 'win11-tile', can_focus: true, track_hover: true, x_expand: true,
-            button_mask: St.ButtonMask.ONE | St.ButtonMask.TWO | St.ButtonMask.THREE, accessible_name: app.get_name()});
-        const box = new St.BoxLayout({vertical: true, x_expand: true, y_align: Clutter.ActorAlign.CENTER});
-        const icon = app.create_icon_texture(32);
-        icon.x_align = Clutter.ActorAlign.CENTER;
-        box.add_child(icon);
-        const label = new St.Label({text: app.get_name(), style_class: 'win11-tile-label', x_align: Clutter.ActorAlign.CENTER});
-        label.clutter_text.ellipsize = Pango.EllipsizeMode.END;
-        box.add_child(label);
-        tile.child = box;
-        this._wireApp(tile, app);
-        return tile;
-    }
-
-    _wireApp(button, app) {
+    wireApp(button, app) {
         button.connect('clicked', (_b, which) => {
             if (which === Clutter.BUTTON_SECONDARY)
                 showAppMenu(this.host, app, button, {start: this});
@@ -244,12 +300,15 @@ export class StartMenu extends Flyout {
         file.load_contents_async(null, (_f, res) => {
             if (token !== this._recentToken)
                 return;
+            let files = [];
             try {
                 const [, bytes] = file.load_contents_finish(res);
-                this._showRecent(recentFiles(bytes));
-            } catch {
-                this._showRecent([]);
+                files = recentFiles(bytes);
+            } catch (e) {
+                if (!e.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.NOT_FOUND))
+                    logError(e, 'win11-taskbar: recent files');
             }
+            this._showRecent(files);
         });
     }
 
@@ -257,54 +316,16 @@ export class StartMenu extends Flyout {
         this._recentGrid.destroy_all_children();
         this._recentHeader.visible = this._recentGrid.visible = files.length > 0;
         const layout = this._recentGrid.layout_manager;
-        files.forEach(({file, mime, when}, i) => {
+        files.slice(0, this.wide ? 6 : 4).forEach(({file, mime, when}, i) => {
             const button = rowButton(new St.Icon({gicon: Gio.content_type_get_icon(mime), icon_size: 32}),
                 file.get_basename(), agoText(when));
             button.connect('clicked', () => {
                 this.close();
                 openUri(file.get_uri());
             });
-            layout.attach(button, i % 2, Math.floor(i / 2), 1, 1);
+            const columns = this.wide ? 3 : 2;
+            layout.attach(button, i % columns, Math.floor(i / columns), 1, 1);
         });
-    }
-
-    // -- all apps ------------------------------------------------------------------------
-
-    _buildAll() {
-        const page = new St.BoxLayout({vertical: true, style_class: 'win11-start-home', x_expand: true, y_expand: true});
-        const back = pillButton('Back', this.host.icon('chevron-left-symbolic'), true);
-        back.connect('clicked', () => {
-            this._showPage(this._home);
-            this._entry.clutter_text.grab_key_focus();
-        });
-        page.add_child(sectionHeader('All apps', back));
-        this._allList = new St.BoxLayout({vertical: true, x_expand: true, style_class: 'win11-all-list'});
-        page.add_child(new St.ScrollView({x_expand: true, y_expand: true, style_class: 'win11-all-scroll',
-            hscrollbar_policy: St.PolicyType.NEVER, overlay_scrollbars: true, child: this._allList}));
-        return page;
-    }
-
-    _fillAll() {
-        this._allStale = false;
-        this._allList.destroy_all_children();
-        const apps = Shell.AppSystem.get_default().get_installed()
-            .filter(info => info.should_show())
-            .map(info => lookup(info.get_id()))
-            .filter(app => app)
-            .sort((a, b) => a.get_name().localeCompare(b.get_name()));
-        let letter = null;
-        for (const app of apps) {
-            const first = app.get_name().trim().charAt(0).toLocaleUpperCase();
-            const group = /\p{L}/u.test(first) ? first : '#';
-            if (group !== letter) {
-                letter = group;
-                this._allList.add_child(new St.Label({text: group, style_class: 'win11-letter'}));
-            }
-            const button = rowButton(app.create_icon_texture(24), app.get_name());
-            button.button_mask = St.ButtonMask.ONE | St.ButtonMask.TWO | St.ButtonMask.THREE;
-            this._wireApp(button, app);
-            this._allList.add_child(button);
-        }
     }
 
     // -- footer ------------------------------------------------------------------------------
@@ -365,7 +386,7 @@ export class StartMenu extends Flyout {
 
     _accountMenu(source) {
         const menu = new ContextMenu(this.host, source, {manager: this.host.subFlyouts, alignment: 0.5});
-        if (lookup('gnome-users-panel.desktop')) {
+        if (settingsApp()) {
             menu.add('Change account settings', 'avatar-default-symbolic', () => {
                 this.close();
                 openApp('gnome-users-panel.desktop');
@@ -431,7 +452,7 @@ export class StartMenu extends Flyout {
             return Clutter.EVENT_STOP;
         }
         if (symbol === Clutter.KEY_Down || symbol === Clutter.KEY_Tab) {
-            this._page.navigate_focus(null, St.DirectionType.TAB_FORWARD, false);
+            (this._apps.overlay.isOpen ? this._apps.overlay.actor : this._page).navigate_focus(null, St.DirectionType.TAB_FORWARD, false);
             return Clutter.EVENT_STOP;
         }
         return Clutter.EVENT_PROPAGATE;
@@ -439,6 +460,10 @@ export class StartMenu extends Flyout {
 
     destroy() {
         this._cancelSearch();
+        if (this._prepareId)
+            GLib.source_remove(this._prepareId);
+        this._prepareId = 0;
+        this._apps.destroy();
         this._recentToken++;
         this.host.settings.disconnectObject(this);
         this._user.disconnectObject(this);
@@ -458,11 +483,12 @@ class SearchPage {
         this._rows = [];
         this._selected = null;
         this.activateWhenReady = false;
+        this._settingsSearch = new SettingsSearch();
 
         this.actor = new St.BoxLayout({style_class: 'win11-search-page', x_expand: true, y_expand: true});
         this._list = new St.BoxLayout({vertical: true, x_expand: true, style_class: 'win11-results'});
         this._scroll = new St.ScrollView({x_expand: true, y_expand: true, style_class: 'win11-results-scroll',
-            hscrollbar_policy: St.PolicyType.NEVER, overlay_scrollbars: true, child: this._list});
+            hscrollbar_policy: St.PolicyType.NEVER, overlay_scrollbars: true, child: boxed(this._list)});
         this.actor.add_child(this._scroll);
         this._detail = new St.BoxLayout({vertical: true, style_class: 'win11-detail', y_expand: true});
         this.actor.add_child(this._detail);
@@ -479,7 +505,8 @@ class SearchPage {
 
     showSuggestions() {
         this._clear();
-        const apps = Shell.AppUsage.get_default().get_most_used().filter(a => !a.is_window_backed());
+        const apps = Shell.AppUsage.get_default().get_most_used()
+            .filter(a => !a.is_window_backed() && !this._host.oldApps?.replacement(a.get_id()));
         const pinned = AppFavorites.getAppFavorites().getFavorites();
         const top = [...new Set([...apps, ...pinned])].slice(0, 6);
         this._list.add_child(new St.Label({text: 'Top apps', style_class: 'win11-group'}));
@@ -488,15 +515,25 @@ class SearchPage {
 
     async run(text, cancellable) {
         const terms = text.split(/\s+/);
-        const providers = Main.overview.searchController?._searchResults?._providers ??
+        let providers = Main.overview.searchController?._searchResults?._providers ??
             Main.overview._overview.controls._searchController._searchResults._providers;
+        // Our Settings answers for the one of GNOME.
+        const ours = this._host.oldApps?.replacement(SETTINGS) ? this._settingsSearch : null;
+        if (ours) {
+            providers = providers.filter(p => p.appInfo?.get_id() !== SETTINGS);
+            providers.splice(1, 0, ours);
+        }
         const groups = new Map(providers.map(p => [p, null]));
         this._render(text, groups, true);
         await Promise.all(providers.map(async provider => {
             let results = [];
             try {
-                const ids = await provider.getInitialResultSet(terms, cancellable);
-                const best = provider.filterResults(ids, RESULTS_PER_GROUP);
+                if (provider === ours)
+                    results = await ours.find(terms, RESULTS_PER_GROUP);
+                const ids = provider === ours ? [] : await provider.getInitialResultSet(terms, cancellable);
+                // Our own Settings and File Explorer are found instead of the ones they replace.
+                const wanted = provider.isRemoteProvider ? ids : ids.filter(id => !this._host.oldApps?.replacement(id));
+                const best = wanted.length ? provider.filterResults(wanted, RESULTS_PER_GROUP) : [];
                 if (best.length) {
                     const metas = await provider.getResultMetas(best, cancellable);
                     results = metas.map(meta => this._toResult(provider, meta, terms));
@@ -517,7 +554,8 @@ class SearchPage {
         const app = meta.id?.endsWith?.('.desktop') && !provider.isRemoteProvider ? lookup(meta.id) : null;
         if (app)
             return appResult(app);
-        const kind = provider.isRemoteProvider ? provider.appInfo.get_name() : 'System';
+        const instead = this._instead(provider);
+        const kind = provider.isRemoteProvider ? (instead ?? provider.appInfo).get_name() : 'System';
         return {
             title: meta.name ?? '', subtitle: (meta.description ?? '').split('\n')[0], kind,
             icon: size => meta.createIcon?.(size) ?? (provider.appInfo
@@ -525,12 +563,27 @@ class SearchPage {
             activate: () => {
                 if (meta.clipboardText)
                     St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, meta.clipboardText);
+                if (instead && this._openInstead(meta.id))
+                    return;
                 if (provider.isRemoteProvider)
                     provider.activateResult(meta.id, terms);
                 else
                     SystemActions.getDefault().activateAction(meta.id);
             },
         };
+    }
+
+    _instead(provider) {
+        return provider.isRemoteProvider ? this._host.oldApps?.replacement(provider.appInfo.get_id()) ?? null : null;
+    }
+
+    // Files finds addresses of files, Settings finds its pages.
+    _openInstead(id) {
+        if (id.includes('://')) {
+            openUri(id);
+            return true;
+        }
+        return Boolean(pageOf(id)) && openSettings(pageOf(id));
     }
 
     _render(text, groups, starting = false) {
@@ -560,7 +613,7 @@ class SearchPage {
             if (!list.length)
                 continue;
             this._list.add_child(new St.Label({style_class: 'win11-group',
-                text: provider.isRemoteProvider ? provider.appInfo.get_name() : 'Apps'}));
+                text: provider.isRemoteProvider ? (this._instead(provider) ?? provider.appInfo).get_name() : provider.title ?? 'Apps'}));
             list.forEach(r => this._addRow(r));
         }
         this._select(this._rows[0]);
@@ -689,48 +742,6 @@ function appResult(app) {
 
 // -- small pieces ---------------------------------------------------------------------------------
 
-function boxed(child) {
-    const box = new St.BoxLayout({vertical: true, x_expand: true});
-    box.add_child(child);
-    return box;
-}
-
-function sectionHeader(text, button = null) {
-    const header = new St.BoxLayout({style_class: 'win11-section', x_expand: true});
-    header.add_child(new St.Label({text, x_expand: true, y_align: Clutter.ActorAlign.CENTER}));
-    if (button)
-        header.add_child(button);
-    return header;
-}
-
-function pillButton(text, gicon, iconFirst = false) {
-    const box = new St.BoxLayout();
-    const label = new St.Label({text, y_align: Clutter.ActorAlign.CENTER});
-    const icon = new St.Icon({gicon, style_class: 'win11-pill-icon', y_align: Clutter.ActorAlign.CENTER});
-    (iconFirst ? [icon, label] : [label, icon]).forEach(c => box.add_child(c));
-    return new St.Button({style_class: 'win11-pill-button', can_focus: true, track_hover: true,
-        accessible_name: text, y_align: Clutter.ActorAlign.CENTER, child: box});
-}
-
-function rowButton(icon, title, subtitle = '') {
-    const box = new St.BoxLayout({x_expand: true});
-    if (icon) {
-        icon.y_align = Clutter.ActorAlign.CENTER;
-        box.add_child(icon);
-    }
-    const lines = new St.BoxLayout({vertical: true, x_expand: true, y_align: Clutter.ActorAlign.CENTER});
-    for (const [text, style] of [[title, 'win11-row-title'], [subtitle, 'win11-row-subtitle']]) {
-        if (!text)
-            continue;
-        const label = new St.Label({text, style_class: style});
-        label.clutter_text.ellipsize = Pango.EllipsizeMode.END;
-        lines.add_child(label);
-    }
-    box.add_child(lines);
-    return new St.Button({style_class: 'win11-row', can_focus: true, track_hover: true, x_expand: true,
-        accessible_name: title, child: box});
-}
-
 function openUri(uri) {
     Gio.AppInfo.launch_default_for_uri_async(uri, global.create_app_launch_context(0, -1), null, (_o, res) => {
         try {
@@ -759,8 +770,11 @@ function recentFiles(bytes) {
     const found = [];
     for (const item of items) {
         const file = Gio.File.new_for_uri(item.uri);
-        if (item.mime !== 'inode/directory' && file.query_exists(null))
-            found.push({file, ...item});
+        if (file.query_file_type(Gio.FileQueryInfoFlags.NONE, null) === Gio.FileType.REGULAR) {
+            // Some programs leave the type out.
+            const mime = item.mime ?? Gio.content_type_guess(file.get_basename(), null)[0];
+            found.push({file, mime, when: item.when});
+        }
         if (found.length === RECENT)
             break;
     }

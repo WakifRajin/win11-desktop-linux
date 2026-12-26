@@ -9,7 +9,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import {InjectionManager} from 'resource:///org/gnome/shell/extensions/extension.js';
 
-import {attempt, isPressOutside, scaleFactor, slideIn} from './flyout.js';
+import {attempt, isPressOutside, riseBehind, scaleFactor, slideIn} from './flyout.js';
 import {QuickPanel} from './quickPanel.js';
 
 // These stay in the hidden top bar: Task view and the app icons replace them.
@@ -218,6 +218,7 @@ export class Takeover {
                 if (!indicator.mapped)
                     menu._boxPointer?.setPosition(this._host.tray.anchor, 0.5);
                 this._fit(menu);
+                riseBehind(this._host.currentBar(), menu.actor);
                 slideIn(menu.box);
             }
             Main.messageTray.bannerBlocked = open;
@@ -245,7 +246,9 @@ export class Takeover {
             if (menu._win11Scroll !== scroll)
                 return GLib.SOURCE_REMOVE;
             pointer.bin.child = null;
-            scroll.child = menu.box;
+            // GNOME does not redraw the padding of what scrolls, so the menu goes in a box without any.
+            scroll.child = new St.BoxLayout({vertical: true, x_expand: true});
+            scroll.child.add_child(menu.box);
             pointer.bin.child = scroll;
             return GLib.SOURCE_REMOVE;
         });
@@ -256,8 +259,8 @@ export class Takeover {
         if (!scroll)
             return;
         delete menu._win11Scroll;
-        if (menu.box.get_parent() === scroll) {
-            scroll.child = null;
+        if (scroll.child && menu.box.get_parent() === scroll.child) {
+            scroll.child.remove_child(menu.box);
             menu._boxPointer.bin.child = menu.box;
         }
         scroll.destroy();

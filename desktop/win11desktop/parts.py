@@ -1,4 +1,4 @@
-"""The three parts of the Windows 11 Desktop, and switching each on and off for the current user."""
+"""The parts of the Windows 11 Desktop, and switching each on and off for the current user."""
 import json
 import os
 import re
@@ -127,6 +127,27 @@ class Explorer(Part):
         return self._tool("--undo-default")
 
 
+class DesktopIcons(Part):
+    id, title, icon = "desktop-icons", "Desktop", "win11-file-explorer"
+    text = "Windows 11 style icons and right-click menu on the desktop"
+
+    def missing(self):
+        return "" if gnome_version() else "Needs the GNOME desktop, for example Ubuntu"
+
+    def is_on(self):
+        # What File Explorer's --desktop-status looks at, without starting it.
+        return leftovers.ICONS_AUTOSTART.exists()
+
+    def _tool(self, what):
+        return run(command("win11-file-explorer", "file-explorer/file-explorer"), what)
+
+    def on(self):
+        return self._tool("--desktop-on")
+
+    def off(self):
+        return self._tool("--desktop-off")
+
+
 class TaskManager(Part):
     id, title, icon = "task-manager", "Task Manager", "win11-task-manager"
     text = "Opens with Ctrl+Shift+Esc"
@@ -154,7 +175,7 @@ class TaskManager(Part):
         return True, "Ctrl+Shift+Esc no longer opens Task Manager."
 
 
-PARTS = (Taskbar(), Explorer(), TaskManager())
+PARTS = (Taskbar(), Explorer(), DesktopIcons(), TaskManager())
 
 
 def by_id(name):

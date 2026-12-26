@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>Windows 11 Desktop</vendor>
+  <vendor_url>https://github.com/WakifRajin/win11-desktop-linux</vendor_url>
+  <action id="io.github.wakifrajin.win11-desktop.update">
+    <description>Update the Windows 11 Desktop</description>
+    <message>Authentication is required to update the Windows 11 Desktop</message>
+    <icon_name>win11-desktop</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/share/win11-desktop/install-update</annotate>
+  </action>
+</policyconfig>

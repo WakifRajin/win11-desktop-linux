@@ -24,7 +24,8 @@ FOLDER = MINE if MINE.exists() else Path("/usr/share/gnome-shell/extensions") / 
 BEFORE = DATA / "win11-taskbar/before.json"
 ACTIVE = 1
 # Used only when the taskbar's own list is gone.
-DOCKS = ("dash-to-dock@micxgx.gmail.com", "ubuntu-dock@ubuntu.com", "hidetopbar@mathieu.bidon.ca", "openbar@neuromorph", "kiwi@kemma")
+DOCKS = ("dash-to-dock@micxgx.gmail.com", "ubuntu-dock@ubuntu.com", "hidetopbar@mathieu.bidon.ca", "openbar@neuromorph", "kiwi@kemma",
+         "tilingshell@ferrarodomenico.com", "tiling-assistant@ubuntu.com")
 
 shell = Gio.Settings.new("org.gnome.shell")
 
@@ -85,6 +86,32 @@ def wait(test, seconds):
     return False
 
 
+def borrowed(settings):
+    """GNOME settings the taskbar changed and has not given back."""
+    if not settings or not settings.props.settings_schema.has_key("borrowed"):
+        return {}
+    return settings.get_value("borrowed").unpack()
+
+
+def give_back(notes):
+    source = Gio.SettingsSchemaSource.get_default()
+    for name, was in notes.items():
+        schema_id, _, key = name.partition(" ")
+        schema = source.lookup(schema_id, True)
+        # Gio.Settings ends the program on a schema that is not there.
+        if not schema or not schema.get_path() or not schema.has_key(key):
+            continue
+        theirs = Gio.Settings.new(schema_id)
+        if not was:     # it had never been changed
+            theirs.reset(key)
+            continue
+        try:
+            kind = GLib.VariantType(theirs.get_value(key).get_type_string())
+            theirs.set_value(key, GLib.Variant.parse(kind, was, None, None))
+        except GLib.Error:
+            pass
+
+
 def on():
     if not FOLDER.exists():
         sys.exit("The taskbar is not installed. Run install.sh first.")
@@ -114,8 +141,12 @@ def off():
     set_list("enabled-extensions", [u for u in shell.get_strv("enabled-extensions") if u != UUID])
     # A running taskbar brings the others back by itself. When none is running,
     # or it could not, that is done here.
-    if settings and parked and state() is not None:
-        wait(lambda: not settings.get_strv("parked"), 6)
+    if settings and (parked or borrowed(settings)) and state() is not None:
+        wait(lambda: not settings.get_strv("parked") and not borrowed(settings), 6)
+    if borrowed(settings):
+        give_back(borrowed(settings))
+        settings.reset("borrowed")
+        Gio.Settings.sync()
     if settings and settings.get_strv("parked"):
         settings.set_strv("parked", [])
     back = set(parked)

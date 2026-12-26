@@ -1,22 +1,14 @@
 """The window with a switch for each part."""
 import os
 import subprocess
-import sys
 
 from PyQt5.QtCore import QCoreApplication, QEvent, Qt, QThread, QTimer, pyqtSignal
 from PyQt5.QtGui import QIcon, QPainter
 from PyQt5.QtWidgets import QApplication
 
-from . import leftovers, parts
-
-# The controls are those of Task Manager.
-for folder in ("win11-task-manager", "task-manager"):
-    if os.path.isdir(parts.ROOT / folder / "taskman"):
-        sys.path.append(str(parts.ROOT / folder))
-        break
-
-from taskman.theme import T  # noqa: E402
-from taskman.widgets import Card, FluentDialog, Switch, app_stylesheet, rounded  # noqa: E402
+from . import leftovers, parts, update
+from .controls import T, Card, FluentDialog, LinkButton, Switch, app_stylesheet, rounded
+from .updatewindow import UpdateWindow
 
 LOCAL_ICONS = {"win11-desktop": "desktop/icon.svg", "win11-file-explorer": "file-explorer/icon.svg",
                "win11-task-manager": "task-manager/icon.svg"}
@@ -32,6 +24,14 @@ class PartCard(Card):
         super().__init__("app", part.title, part.text, control)
         self.layout().setContentsMargins(60, 12, 16, 12)
         self.part, self.picture = part, picture(part.icon)
+
+    def fit(self):
+        """A text of two lines needs a taller card, which the layout of the window does not find out."""
+        self.setMinimumHeight(max(62, self.layout().totalHeightForWidth(self.width())))
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self.fit()
 
     def paintEvent(self, _):
         p = QPainter(self)
@@ -61,7 +61,7 @@ class Work(QThread):
 
 
 class Window(FluentDialog):
-    def __init__(self, version):
+    def __init__(self):
         super().__init__("Windows 11 Desktop", icon=picture("win11-desktop").pixmap(16, 16), width=560)
         self.setWindowIcon(picture("win11-desktop"))
         self.work = None
@@ -79,6 +79,15 @@ class Window(FluentDialog):
         self.all = self.button("Turn everything on", accent=True, fn=self.turn_all_on)
         self.logout = self.button("Log out", accent=True, fn=self.log_out)
         self.shut = self.button("Close")
+        settings = parts.command("win11-settings", "settings/settings")
+        if os.path.isfile(settings):
+            link = LinkButton("Open Settings")
+            link.clicked.connect(lambda: subprocess.Popen([settings], start_new_session=True))
+            self.buttons.insertWidget(0, link)
+        self.news = LinkButton("")
+        self.news.clicked.connect(lambda: UpdateWindow(picture("win11-desktop"), self).open())
+        self.buttons.insertWidget(1 if os.path.isfile(settings) else 0, self.news)
+        self.buttons.insertSpacing(1, 8)
         self.sync()
 
     def sync(self, trouble=""):
@@ -89,6 +98,7 @@ class Window(FluentDialog):
             c.switch.setChecked(on)
             c.switch.setEnabled(on or not why)
             c.switch.setVisible(on or not why)
+            c.fit()
             login = login or c.part.needs_login
             off = off or not (on or why)
         note = trouble or ("Log out and in again to start the taskbar. Save your work first." if login else
@@ -96,6 +106,10 @@ class Window(FluentDialog):
         self.note.setText(note)
         self.note.setVisible(bool(note))
         self.note.setStyleSheet(f"color: {T.css('danger' if trouble else 'text2')}")
+        new = update.offered()
+        self.news.setText(f"Update to {new['version']}" if new else "Check for updates")
+        self.news.setToolTip(f"You have version {update.version()}")
+        self.news.updateGeometry()
         self.all.setVisible(off)
         self.logout.setVisible(login)
         self.logout.accent = not off
@@ -136,7 +150,7 @@ class Window(FluentDialog):
             super().finish(value)
 
 
-def show(version):
+def show(make):
     QCoreApplication.setAttribute(Qt.AA_EnableHighDpiScaling)
     QCoreApplication.setAttribute(Qt.AA_UseHighDpiPixmaps)
     QApplication.setHighDpiScaleFactorRoundingPolicy(Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
@@ -150,6 +164,14 @@ def show(version):
     T.changed.connect(lambda: app.setStyleSheet(app_stylesheet()))
     T.start("system")
     app.setFont(T.font())
-    window = Window(version)
+    window = make()
     window.open()
     return app.exec_()
+
+
+def switches():
+    return show(Window)
+
+
+def updating(now):
+    return show(lambda: UpdateWindow(picture("win11-desktop"), now=now))

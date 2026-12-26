@@ -223,7 +223,7 @@ class AddressBar(QWidget):
         if w is self.edit:
             if e.type() == e.KeyPress and e.key() == Qt.Key_Escape:
                 self.stop_edit()
-                self.parent().setFocus()
+                self.window().view.setFocus()       # keys go on working on the files
                 return True
             if e.type() == e.FocusOut and e.reason() != Qt.PopupFocusReason and not self.completer.popup().isVisible():
                 QTimer.singleShot(0, self.stop_edit)
@@ -292,6 +292,6 @@ class SearchBox(TextField):
             self.set_quiet("")
             if had:
                 self.cleared.emit()
-            self.window().setFocus()
+            self.window().view.setFocus()       # keys go on working on the files
         else:
             super().keyPressEvent(e)

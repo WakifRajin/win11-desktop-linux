@@ -4,17 +4,28 @@
 #   ./install.sh            install everything and switch it on
 #   ./install.sh --off      install everything, and switch nothing on yet
 #   ./install.sh --remove   go back to the desktop from before and remove it
-# File Explorer and Task Manager run from this folder, so keep it. The taskbar is copied.
+# File Explorer, Task Manager and Settings run from this folder, so keep it. The taskbar is copied.
 set -euo pipefail
 
 here="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 data="${XDG_DATA_HOME:-${HOME:?}/.local/share}"
 bin="${HOME:?}/.local/bin"
+# A HOME made up for a test, with the real XDG_DATA_HOME left over, would overwrite your own menu entries.
+account="$(getent passwd "$(id -u)" | cut -d: -f6 || true)"
+if [[ "$HOME" != "$account" && "$(realpath -m "$data")/" != "$(realpath -m "$HOME")/"* ]]; then
+    echo "HOME is not your home folder, but XDG_DATA_HOME is outside it. Nothing was changed." >&2
+    exit 1
+fi
 uuid=win11-taskbar@azwad.local
 extension="${data:?}/gnome-shell/extensions/${uuid:?}"
 # name, and its command in this folder. They are started through links, because some desktop tools
 # cannot start a command with a space in its path.
-apps=("win11-file-explorer file-explorer/file-explorer" "win11-task-manager task-manager/task-manager" "win11-desktop desktop/win11-desktop")
+apps=("win11-file-explorer file-explorer/file-explorer" "win11-task-manager task-manager/task-manager" "win11-settings settings/settings" "win11-desktop desktop/win11-desktop")
+
+# Looks for new versions once a day. Only the real user has a systemd to tell about it, not a test's HOME.
+units="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+timer=win11-desktop-update
+user_systemd() { [[ "$HOME" == "$account" ]] && systemctl --user "$@" 2>/dev/null || true; }
 
 refresh() {
     update-desktop-database "$data/applications" 2>/dev/null || true
@@ -30,8 +41,13 @@ case "${1:-}" in
         rm -f "${data:?}/applications/${name:?}.desktop" "${data:?}/icons/hicolor/scalable/apps/${name:?}.svg"
         [[ ! -L "$bin/$name" ]] || unlink "${bin:?}/${name:?}"
     done
+    user_systemd stop "$timer.timer"
+    rm -f "${units:?}/$timer.timer" "$units/$timer.service" "$units/graphical-session.target.wants/$timer.timer"
+    user_systemd daemon-reload
+    rm -f "${XDG_CONFIG_HOME:-$HOME/.config}/win11-desktop/update.json"
+    rmdir "${XDG_CONFIG_HOME:-$HOME/.config}/win11-desktop" 2>/dev/null || true
     rm -f "${bin:?}/win11-taskbar" "${data:?}/win11-desktop/state.json"
-    rmdir "$data/win11-desktop" 2>/dev/null || true
+    rmdir "$data/win11-desktop" "$data/win11-file-explorer" 2>/dev/null || true
     refresh
     echo "Removed. Your settings remain in ~/.config/win11-file-explorer and ~/.config/win11-task-manager."
     exit ;;
@@ -63,6 +79,14 @@ for app in "${apps[@]}"; do
     sed "s|^Exec=$name|Exec=$bin/$name|" "$folder/$name.desktop" > "$data/applications/$name.desktop"
 done
 refresh
+
+mkdir -p "$units/graphical-session.target.wants"
+# %h is the home folder.
+sed "s|/usr/bin/win11-desktop|%h/.local/bin/win11-desktop|" "$here/desktop/$timer.service" > "$units/$timer.service"
+cp "$here/desktop/$timer.timer" "$units/$timer.timer"
+ln -sfn "../$timer.timer" "$units/graphical-session.target.wants/$timer.timer"
+user_systemd daemon-reload
+user_systemd restart "$timer.timer"
 
 if command -v gnome-shell >/dev/null; then
     # Not in PATH on every system.

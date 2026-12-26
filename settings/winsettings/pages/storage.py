@@ -1,0 +1,214 @@
+"""System > Storage, with its temporary files."""
+from PyQt5.QtGui import QColor, QFont
+from PyQt5.QtWidgets import QHBoxLayout, QVBoxLayout
+
+from .. import disk, system
+from ..controls import Bar, InfoBar, Label, Page, Row, Segments
+from ..machine import size_text
+from ..system import PRIVACY, G
+from ..widgets import Check, PushButton
+from .personalization import Panel
+
+COLOURS = {"apps": "#0F8BDE", "system": "#6C7A89", "documents": "#E8A33D", "pictures": "#C94F9B", "music": "#E0594B", "videos": "#8661C5",
+           "downloads": "#2FA36B", "desktop": "#3AA6B9", "temp": "#B0B7BF", "other": "#8D99A6"}
+OPENS = {"documents": "DOCUMENTS", "pictures": "PICTURES", "music": "MUSIC", "videos": "VIDEOS", "downloads": "DOWNLOAD", "desktop": "DESKTOP"}
+
+
+class Storage(Page):
+    def build(self):
+        self.sizes, self.fresh = {}, False
+        top = self.add(Panel())
+        lay = QVBoxLayout(top)
+        lay.setContentsMargins(20, 16, 20, 18)
+        lay.setSpacing(8)
+        self.name = Label("", 14, weight=QFont.DemiBold)
+        self.line = Label("", 12, "text2")
+        self.bar = Segments()
+        line = QHBoxLayout()
+        line.addWidget(self.name, 1)
+        line.addWidget(self.line)
+        lay.addLayout(line)
+        lay.addWidget(self.bar)
+        self.rows = {}
+        for key, icon, title, text, _ in disk.CATEGORIES:
+            r = Row(icon, title, text, link="page" if key in ("apps", "temp") else "out" if key in OPENS else "")
+            r.base = text
+            r.size = Label("", 12, "text2")
+            r.meter = Bar(None, 4, width=150)
+            r.put(r.size)
+            r.put(r.meter)
+            if key == "apps":
+                r.clicked.connect(lambda: self.win.go("installed-apps"))
+            elif key == "temp":
+                r.clicked.connect(lambda: self.win.go("temporary-files"))
+            elif key in OPENS:
+                r.clicked.connect(lambda k=key: system.open_path(disk.user_folder(OPENS[k]) or disk.HOME))
+            self.rows[key] = self.add(r)
+        self.other = self.row("folder", "Other", "Other files in your home folder, hidden settings of apps, and files of other users")
+        self.other.size = Label("", 12, "text2")
+        self.other.meter = Bar(None, 4, width=150)
+        self.other.put(self.other.size)
+        self.other.put(self.other.meter)
+        for r in [*self.rows.values(), self.other]:       # all the bars below each other, with an arrow or without
+            m = r.lay.contentsMargins()
+            r.lay.setContentsMargins(m.left(), m.top(), 42, m.bottom())
+        self.section("Storage management")
+        p = G(PRIVACY)
+        tidy = self.expander("sparkle", "Clean up automatically", "Deletes old trash and temporary files, as Storage Sense does on Windows")
+        self.switch("", "Delete temporary files automatically", "", p, "remove-old-temp-files", into=tidy)
+        self.switch("", "Empty the trash automatically", "", p, "remove-old-trash-files", into=tidy)
+        self.choice("", "Delete files that are older than", "", p, "old-files-age", [(1, "1 day"), (7, "7 days"), (14, "14 days"), (30, "30 days"), (60, "60 days")], into=tidy)
+        self.link("delete", "Temporary files", "Choose what to delete now", "temporary-files")
+        if system.has("gnome-disks"):
+            self.link("drive", "Disks & volumes", "Drive health, partitions and formatting, in Disks", lambda: system.start(["gnome-disks"]))
+        if system.has("baobab"):
+            self.link("search", "Find large folders", "Open Disk Usage Analyzer", lambda: system.start(["baobab"]))
+        self.more = self.expander("drive", "Storage used on other drives", "")
+        self.more.hide()        # until there is one, rather than appearing and going away
+
+    def opened(self):
+        self.drives()
+        if not self.fresh:
+            self.fresh = True
+            self.left = [c[0] for c in disk.CATEGORIES]
+            self._next()
+            self._next()        # two at a time
+
+    def drives(self):
+        def got(found, error):
+            if error or not found:
+                return
+            _, dev, kind, self.total, self.used, free = found[0]
+            self.name.setText(f"This PC (/) - {size_text(self.total)}")
+            self.line.setText(f"{size_text(self.used)} used, {size_text(free)} free")
+            others = found[1:]
+            self.more.setVisible(bool(others))
+            self.more.set_text(f"{len(others)} more drive{'s' * (len(others) != 1)}")
+            self.more.clear()
+            for where, dev, kind, total, used, free in others:
+                bar = Bar(used / total if total else 0, 4, "danger" if free < total * .05 else "accent", width=150)
+                r = Row("drive", where.rsplit("/", 1)[-1] or where, f"{size_text(used)} used of {size_text(total)}, {dev}, {kind}", bar, link="out", inside=True)
+                r.clicked.connect(lambda w=where: system.open_path(w))
+                self.more.add(r)
+            self.sync()
+        system.work(disk.drives, got)
+
+    def _next(self):
+        if not self.left:
+            return
+        key = self.left.pop(0)
+
+        def got(size, error):
+            self.sizes[key] = size or 0
+            self.sync()
+            self._next()
+        system.work(lambda: disk.measure(key), got)
+
+    def sync(self):
+        used = getattr(self, "used", 0) or sum(self.sizes.values()) or 1
+        for key, r in self.rows.items():
+            if key in self.sizes:
+                r.size.setText(size_text(self.sizes[key]))
+                r.meter.set_value(self.sizes[key] / used)
+        done = len(self.sizes) == len(disk.CATEGORIES)
+        rest = max(0, used - sum(self.sizes.values()))
+        if done:
+            self.other.size.setText(size_text(rest))
+            self.other.meter.set_value(rest / used)
+        total = getattr(self, "total", used)
+        parts = [(self.sizes[k] / total, QColor(COLOURS[k])) for k in self.rows if k in self.sizes]
+        self.bar.set_parts(parts + [(rest / total, QColor(COLOURS["other"]))])
+
+
+class Temporary(Page):
+    def build(self):
+        self.note("These files can be deleted now. Choose what you no longer need.")
+        self.info = self.add(InfoBar())
+        top = self.add(Panel())
+        lay = QHBoxLayout(top)
+        lay.setContentsMargins(20, 14, 16, 14)
+        self.sum = Label("Looking for files", 14, weight=QFont.DemiBold)
+        lay.addWidget(self.sum, 1)
+        self.go = PushButton("Remove files", True)
+        self.go.clicked.connect(self.clean)
+        self.again = PushButton("Refresh", glyph_name="refresh")
+        self.again.clicked.connect(self.scan)
+        lay.addWidget(self.again)
+        lay.addWidget(self.go)
+        self.lines, self.sizes = {}, {}
+        for key, title, text, on, _ in disk.CLEAN:
+            c = Check("")
+            c.setFixedWidth(28)
+            c.setChecked(on)
+            r = self.row("", title, text)
+            r.size = Label("", 12, "text2")
+            r.put(r.size)
+            r.lay.insertWidget(0, c)
+            r.lay.setContentsMargins(16, 11, 16, 11)
+            c.setAccessibleName(title)
+            c.toggled.connect(self.sync)
+            r.mouseReleaseEvent = lambda e, c=c: c.isEnabled() and c.toggle()
+            r.check = c
+            self.lines[key] = r
+
+    def opened(self):
+        self.info.say("")
+        self.scan()
+
+    def scan(self):
+        self.sizes = {}
+        self.sync()
+        for key in self.lines:
+            system.work(lambda k=key: disk.clean_size(k), lambda v, e, k=key: (self.sizes.__setitem__(k, v or 0), self.sync()))
+
+    def chosen(self):
+        return [k for k, r in self.lines.items() if r.check.isChecked() and self.sizes.get(k)]
+
+    def sync(self):
+        for k, r in self.lines.items():
+            r.size.setText("Checking" if k not in self.sizes else size_text(self.sizes[k]) if self.sizes[k] else "Nothing to delete")
+            r.check.setEnabled(bool(self.sizes.get(k)))
+        ready = len(self.sizes) == len(self.lines)
+        total = sum(self.sizes[k] for k in self.chosen())
+        self.sum.setText(f"Total selected: {size_text(total)}" if ready else "Looking for files")
+        self.go.setEnabled(ready and total > 0)
+        self.again.setEnabled(ready)
+
+    def clean(self):
+        what = self.chosen()
+        names = "\n".join(f"• {self.lines[k].a.text()} ({size_text(self.sizes[k])})" for k in what)
+        keep = "\n\nOld downloads go to the trash. Everything else is deleted for good." if "downloads" in what else "\n\nThis cannot be undone."
+        if not self.win.ask("Remove these files?", names + keep, yes="Remove files", danger=True):
+            return
+        self.go.setEnabled(False)
+        self.again.setEnabled(False)
+        self.sum.setText("Removing files")
+        before = sum(self.sizes[k] for k in what)
+        todo, errors = list(what), []
+
+        def step(*result):
+            if len(result) > 1 and result[1] and str(result[1]):
+                errors.append(str(result[1]))
+            if not todo:
+                self.info.say(f"Some files could not be removed: {errors[0]}" if errors else f"{size_text(before)} of temporary files were removed.", "caution" if errors else "ok")
+                self.scan()
+                return
+            key = todo.pop(0)
+            if key == "trash":
+                system.run(["gio", "trash", "--empty"], step, write=True)
+            elif key == "thumbnails":
+                if system.DRY:
+                    system.log.append(["remove", "thumbnails"])
+                    step()
+                else:
+                    system.work(disk.clean_thumbnails, step)
+            elif key == "apt":
+                system.as_admin(["apt-get", "clean"], step)
+            elif key == "crash":
+                system.as_admin(["find", "/var/crash", "-xdev", "-type", "f", "-delete"], step)
+            else:
+                files = [p for p, _ in disk.old_downloads()]
+                system.run(["gio", "trash", "--"] + files, step, write=True)
+        # Downloads go to the trash; they must not vanish with it in the same go.
+        todo.sort(key=lambda k: k == "downloads")
+        step()

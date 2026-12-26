@@ -1,7 +1,8 @@
 """Answers "Show in folder" from other programs (the org.freedesktop.FileManager1 D-Bus service).
 
-Started by the session bus when first needed: `file-explorer --service`. It then keeps running, because
-while it holds the name no other file manager can take it. It uses only GLib, so it stays small;
+Started at login, or by the session bus when first needed: `file-explorer --service`. It keeps running,
+because while it holds the name no other file manager can take it. If one was faster (GNOME's Files takes
+the name whenever something wakes it, such as a search), it waits in line until that one is gone. It uses only GLib, so it stays small;
 every request opens File Explorer as a separate program.
 """
 import os
@@ -10,6 +11,8 @@ import sys
 import threading
 
 from gi.repository import Gio, GLib
+
+from . import defaults
 
 NAME, PATH = "org.freedesktop.FileManager1", "/org/freedesktop/FileManager1"
 METHODS = {"ShowFolders": [], "ShowItems": ["--select"], "ShowItemProperties": ["--properties"]}
@@ -52,8 +55,19 @@ def handle(_conn, _sender, _path, _iface, method, params, call):
 
 def main():
     iface = Gio.DBusNodeInfo.new_for_xml(XML).interfaces[0]
-    Gio.bus_own_name(Gio.BusType.SESSION, NAME, Gio.BusNameOwnerFlags.DO_NOT_QUEUE,
+    waiting = []
+
+    def acquired(*_):
+        if not defaults.is_ours(defaults.service_path()):       # switched off while waiting
+            LOOP.quit()
+
+    def lost(conn, _):
+        if conn is None or waiting or defaults.service_running():
+            LOOP.quit()         # no bus, replaced, or one of us is enough
+        waiting.append(True)
+
+    Gio.bus_own_name(Gio.BusType.SESSION, NAME, Gio.BusNameOwnerFlags.NONE,
                      lambda conn, _: conn.register_object(PATH, iface, handle, None, None),
-                     None, lambda *_: LOOP.quit())
+                     acquired, lost)
     LOOP.run()
     return 0

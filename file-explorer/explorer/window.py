@@ -320,7 +320,7 @@ class ExplorerWindow(FluentWindow):
         if e.type() == QEvent.WindowStateChange:
             big = bool(self.windowState() & Qt.WindowMaximized)
             self.strip.max_b.set_glyph("win_restore" if big else "win_max")
-            self.strip.max_b.setToolTip("Restore Down" if big else "Maximize")
+            self.strip.max_b.setAccessibleName("Restore Down" if big else "Maximize")
 
     def toggle_max(self):
         self.showNormal() if self.isMaximized() else self.showMaximized()

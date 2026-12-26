@@ -270,7 +270,7 @@ class TaskManager(FluentWindow):
         if e.type() == QEvent.WindowStateChange:
             big = bool(self.windowState() & Qt.WindowMaximized)
             self.title.max_b.set_glyph("win_restore" if big else "win_max")
-            self.title.max_b.setToolTip("Restore Down" if big else "Maximize")
+            self.title.max_b.setAccessibleName("Restore Down" if big else "Maximize")
             if not self.isMinimized() and self.page and self.sampler.last:
                 self.page.tick(self.sampler.last)
         if e.type() == QEvent.ActivationChange:

@@ -338,6 +338,8 @@ class CaptionButton(FlatButton):
         self.is_close = close
         self.setFocusPolicy(Qt.NoFocus)
         self.setFixedSize(46, 32)
+        if icon == "win_max":
+            self.setToolTip("")         # the snap layouts open here; its name is for screen readers
 
     def paintEvent(self, _):
         p = QPainter(self)

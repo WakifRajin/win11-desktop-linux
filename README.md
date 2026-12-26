@@ -6,7 +6,7 @@
 
 **The Windows 11 taskbar, window snapping, desktop icons, File Explorer, Settings and Task Manager, as real Linux programs in one package.**
 
-Install one file, log in again, click one button. One click brings your old desktop back.
+Install one package, log in again, click one button. One click brings your old desktop back.
 
 [Install](#install) · [What you get](#what-you-get) · [Updates](#updates) · [Turn it off or remove it](#turn-it-off-or-remove-it) · [Shortcuts](#keyboard-shortcuts) · [Requirements](#requirements) · [FAQ](#faq) · [Development](#development) · [License](#license)
 
@@ -21,13 +21,22 @@ Install one file, log in again, click one button. One click brings your old desk
 
 For **Ubuntu 24.04** with its standard GNOME desktop.
 
-1. Download `win11-desktop_1.1.0_all.deb` from the
-   [latest release](https://github.com/WakifRajin/win11-desktop-linux/releases/latest).
-2. Install it from the folder it was saved in:
+1. Add the repository, once. It is shared with the separate File Explorer, hence its name:
 
    ```bash
-   sudo apt install ./win11-desktop_1.1.0_all.deb
+   sudo wget -qO /usr/share/keyrings/win11-file-explorer.gpg https://wakifrajin.github.io/win11-file-explorer-linux/win11-file-explorer.gpg
+   echo "deb [signed-by=/usr/share/keyrings/win11-file-explorer.gpg] https://wakifrajin.github.io/win11-file-explorer-linux stable main" | sudo tee /etc/apt/sources.list.d/win11-file-explorer.list
    ```
+
+2. Install it:
+
+   ```bash
+   sudo apt update && sudo apt install win11-desktop
+   ```
+
+   Or without the repository: download the `.deb` from the
+   [latest release](https://github.com/WakifRajin/win11-desktop-linux/releases/latest) and run
+   `sudo apt install ./win11-desktop_*_all.deb` in the folder it was saved in.
 
 3. Log out and in again. GNOME only finds a new taskbar when you log in.
 4. A window opens by itself. Click **Turn everything on**.
@@ -157,6 +166,7 @@ win11-desktop update --check    # only see if there is one
 win11-desktop update auto off   # look only when you ask; "auto on" is the default
 ```
 
+- With the repository added, new versions also arrive with your other system updates (`sudo apt update && sudo apt upgrade`).
 - Looking for a version sends nothing about you or your computer. It happens only while a part is switched on.
 - A copy [from source](#from-source) updates to the newest release with git. If you changed files in it, it is left alone.
 - **Version 1.0.0 cannot update itself.** [Install](#install) the new package once over it; your settings are kept.
@@ -282,8 +292,8 @@ the taskbar back.
 This package includes it and takes its place. Your File Explorer settings are kept.
 
 **How do I update?**
-Click **Update now** in the notification about a new version; see [Updates](#updates). Installing a newer `.deb` over
-the old one works too.
+Click **Update now** in the notification about a new version; see [Updates](#updates). `sudo apt upgrade` does it
+too if you added the repository, and so does installing a newer `.deb` over the old one.
 
 **Is this made by Microsoft?**
 No. This is an independent project, not affiliated with or endorsed by Microsoft. Windows is a trademark of
@@ -314,7 +324,9 @@ packaging/build-deb.sh && tests/package.sh
 ```
 
 To release a version, change `VERSION`, build, and publish a GitHub release with the tag `v` + version and the `.deb`
-attached: that is what the updater looks for. The text above its first "Install" heading is shown as what is new.
+attached: that is what the updater looks for. Then add the same `.deb` to the apt repository with
+`packaging/build-apt-repo.sh --publish FILE.deb` of
+[win11-file-explorer-linux](https://github.com/WakifRajin/win11-file-explorer-linux). The text above its first "Install" heading is shown as what is new.
 
 The tests use temporary folders and a private, off-screen desktop, never your own.
 

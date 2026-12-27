@@ -283,7 +283,7 @@ takes priority over the package.
 
 - A computer other than the developer's, and other distributions
 - Shutting down, restarting, suspending and logging out from the taskbar's menus
-- The mobile hotspot tile, and a second monitor that is really plugged in (two virtual ones work)
+- The mobile hotspot tile
 - Mounting and ejecting drives, and connecting to network folders
 - Pairing a real Bluetooth device, or using a real printer, from Settings
 - Joining a Wi-Fi network, a VPN or a hotspot from Settings

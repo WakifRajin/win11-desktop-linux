@@ -10,8 +10,11 @@ import {scaleFactor} from './flyout.js';
 
 const NAME = 'io.github.WakifRajin.Win11Glass';
 const PATH = '/io/github/WakifRajin/Win11Glass';
-const XML = `<node><interface name="${NAME}"><property name="Glass" type="i" access="read"/></interface></node>`;
-const IDS = ['win11-file-picker', 'win11-file-explorer', 'win11-settings', 'win11-task-manager', 'win11-desktop'];
+const XML = `<node><interface name="${NAME}"><property name="Glass" type="i" access="read"/><signal name="Close"/></interface></node>`;
+// On X11 a window has two names. Which is which depends on how the program was started, so either will do.
+const IDS = ['win11-file-picker', 'win11-file-explorer', 'win11-settings', 'win11-task-manager', 'win11-desktop',
+    'File Explorer', 'Task Manager', 'Windows 11 Desktop'];
+const known = window => IDS.includes(window.get_wm_class()) || IDS.includes(window.get_wm_class_instance());
 const {WindowType} = Meta;
 const MENUS = [WindowType.POPUP_MENU, WindowType.DROPDOWN_MENU, WindowType.COMBO, WindowType.OVERRIDE_OTHER];
 const [SIDE, TOP] = [13, 11];       // the shadow the program draws around its menu, see glass.py
@@ -38,11 +41,18 @@ export class AppGlass {
         this._object.flush();
     }
 
+    // A menu of an X11 program in a Wayland session does not notice that a shortcut was used.
+    closeMenus() {
+        if (Meta.is_wayland_compositor() && global.get_window_actors().map(a => a.meta_window).some(w =>
+            MENUS.includes(w.window_type) && w.get_client_type() === Meta.WindowClientType.X11 && this._ours(w)))
+            this._object.emit_signal('Close', null);
+    }
+
     _ours(window) {
-        if (IDS.includes(window.get_wm_class()))
+        if (known(window))
             return true;
         const pid = window.get_pid();       // menus of a Wayland program have no class
-        return pid > 0 && global.get_window_actors().some(a => a.meta_window.get_pid() === pid && IDS.includes(a.meta_window.get_wm_class()));
+        return pid > 0 && global.get_window_actors().some(a => a.meta_window.get_pid() === pid && known(a.meta_window));
     }
 
     _add(actor) {

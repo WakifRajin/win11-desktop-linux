@@ -54,7 +54,7 @@ class _Glass:
 
     def behind(self, widget):
         # On X11 the two may count pixels differently.
-        return self.size > 0 and (wayland.native() or widget.devicePixelRatioF() == self.size)
+        return self.size > 0 and (wayland.native() or abs(widget.devicePixelRatioF() - self.size) < .02)
 
 
 GLASS = _Glass()

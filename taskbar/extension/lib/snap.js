@@ -35,7 +35,9 @@ const SIDES = new Map([
 ]);
 
 const isMaximized = w => w.get_maximized() === Meta.MaximizeFlags.BOTH;
-const canSnap = w => w && w.get_window_type() === Meta.WindowType.NORMAL && w.allows_move() && w.allows_resize() &&
+// While a window is maximized, GNOME says that it has a fixed size.
+export const hasSizes = w => isMaximized(w) ? w.can_maximize() : w.allows_resize();
+const canSnap = w => w && w.get_window_type() === Meta.WindowType.NORMAL && w.allows_move() && hasSizes(w) &&
     !w.is_fullscreen() && !w.skip_taskbar && !isPicker(w) && !w.is_attached_dialog() && !(isNative(w) && w.get_transient_for());
 
 export class Snap {

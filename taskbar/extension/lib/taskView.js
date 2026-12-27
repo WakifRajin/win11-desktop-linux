@@ -15,6 +15,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {ContextMenu, monitorInUse, pointerAnchor, scaleFactor} from './flyout.js';
 import {appOf, HEADER, neighbour, PADDING, RoundedCorners, rows, usableWindows, WindowCard, WindowPicture} from './pictures.js';
 import {GroupCard, sizeOf, withGroups} from './altTab.js';
+import {hasSizes} from './snap.js';
 import {HALVES, LEFT, RIGHT} from './snapLayouts.js';
 import {isPicker} from './pickers.js';
 
@@ -482,7 +483,7 @@ export class TaskView {
     _windowMenu(window) {
         const menu = new ContextMenu(this.host, pointerAnchor(), {alignment: 0, side: St.Side.TOP});
         const {snap} = this.host;
-        if (snap && window.allows_resize()) {
+        if (snap && hasSizes(window)) {
             for (const [label, icon, zone] of [['Snap left', 'go-first-symbolic', LEFT], ['Snap right', 'go-last-symbolic', RIGHT]]) {
                 menu.add(label, icon, () => {
                     this.close(window);

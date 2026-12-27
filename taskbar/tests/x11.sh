@@ -19,6 +19,8 @@ fit() { local m; m=$(DISPLAY=$display xrandr 2>/dev/null | awk -v w="${SIZE:-153
     [ -n "$m" ] && DISPLAY=$display xrandr --output "$(DISPLAY=$display xrandr | awk '/ connected/ {print $1; exit}')" --mode "$m"; sleep 1; }
 "$here/shell.sh" start && fit; "$here/shell.sh" eval 'await T.until(() => T.bar?._bars?.length, 20000)' > /dev/null; sleep 3
 [ -n "${SCALE:-}" ] && "$here/shell.sh" in python3 "$here/setscale.py" "$SCALE" && sleep 2
+# What GNOME's settings service does in a real session. Without it programs have a scale like 1.0008.
+echo "Xft.dpi: $((96 * ${SCALE:-1}))" | DISPLAY=$display xrdb -merge
 for name in "$@"; do echo "== $name (X11)"; "$here/shell.sh" eval "$here/checks/$name.js"; done
 echo "-- errors from the taskbar:"; "$here/shell.sh" log | grep -A4 "win11-taskbar@\|win11-" | head -30
 "$here/shell.sh" log | grep -o "STALE .*"

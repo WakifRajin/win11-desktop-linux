@@ -63,6 +63,11 @@ export class FlyoutManager extends PopupMenu.PopupMenuManager {
         if (type === Clutter.EventType.KEY_PRESS &&
             event.get_key_symbol() === Clutter.KEY_Escape && menu.onEscape?.())
             return Clutter.EVENT_STOP;
+        if (type === Clutter.EventType.KEY_PRESS && event.get_key_symbol() === Clutter.KEY_F4 &&
+            event.get_state() & Clutter.ModifierType.MOD1_MASK) {
+            menu.close();
+            return Clutter.EVENT_STOP;
+        }
         const outside = isPressOutside(actor, event);
         const result = super._onCapturedEvent(actor, event);
         if (outside)

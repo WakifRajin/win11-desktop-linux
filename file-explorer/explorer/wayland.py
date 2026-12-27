@@ -220,8 +220,10 @@ def keep_above(on):
 
 def start(app, window_class):
     """Call before the first window."""
+    from . import popups
     from .glass import GLASS
     GLASS.watch()
+    popups.start(app)
     if native():
         todo = [window_class]
         for c in todo:

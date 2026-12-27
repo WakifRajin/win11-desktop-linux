@@ -22,6 +22,7 @@ import {OldApps} from './lib/oldApps.js';
 import {Snap} from './lib/snap.js';
 import {StartMenu} from './lib/startMenu.js';
 import {Switching} from './lib/switching.js';
+import {KeysThrough} from './lib/keysThrough.js';
 import {SuperKey, Takeover} from './lib/takeover.js';
 import {Taskbar} from './lib/taskbar.js';
 import {Theme} from './lib/theme.js';
@@ -82,6 +83,7 @@ export default class Win11TaskbarExtension extends Extension {
         this.start = new StartMenu(this);
         attempt(() => (this.touches = new Touches(this)));
         attempt(() => (this.snip = new Snip()));
+        attempt(() => (this.keysThrough = new KeysThrough(this)));
         this._bars = [];
         this._buildBars();
         this._takeover = new Takeover(this);
@@ -137,6 +139,7 @@ export default class Win11TaskbarExtension extends Extension {
             () => this.start.close(0),
             () => this.touches?.destroy(),
             () => this.snip?.destroy(),
+            () => this.keysThrough?.destroy(),
             () => this.snap?.destroy(),
             () => this.switching?.destroy(),
             () => this.oldApps?.destroy(),
@@ -153,7 +156,7 @@ export default class Win11TaskbarExtension extends Extension {
             () => this.acrylic?.destroy(),
             () => this.theme.destroy(),
         ].forEach(attempt);
-        this._takeover = this.acrylic = this.appGlass = this.pickers = this.touches = this.snap = this.switching = this.oldApps = null;
+        this._takeover = this.acrylic = this.appGlass = this.pickers = this.touches = this.keysThrough = this.snap = this.switching = this.oldApps = null;
         this.start = this.tray = this.desktop = this.launchers = this.tooltips = this.theme = null;
         this.flyouts = this.subFlyouts = null;
         this._icons = null;

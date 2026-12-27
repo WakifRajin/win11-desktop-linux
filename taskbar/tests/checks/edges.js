@@ -6,7 +6,7 @@ if (home === `/home/${GLib.get_user_name()}`) return 'not a test home';
 await T.until(() => !Main.overview.visible);
 const dir = `${home}/edges`, s = 2; GLib.mkdir_with_parents(dir, 0o755);
 for (const n of 'abcdef') GLib.file_set_contents(`${dir}/${n} document.txt`, 'x');
-const run = Gio.SubprocessLauncher.new(0); run.setenv('DISPLAY', x11, true); run.setenv('QT_QPA_PLATFORM', 'xcb', true); run.setenv('QT_SCALE_FACTOR', `${s}`, true); run.unsetenv('WAYLAND_DISPLAY');
+const run = Gio.SubprocessLauncher.new(0); run.setenv('DISPLAY', x11, true); run.setenv('QT_QPA_PLATFORM', 'xcb', true); run.unsetenv('WAYLAND_DISPLAY');
 const app = run.spawnv([tool, dir]);
 const win = () => global.get_window_actors().map(a => a.meta_window).find(w => /explorer/i.test(w.wm_class ?? '') && w.get_window_type() === Meta.WindowType.NORMAL);
 const popup = () => global.get_window_actors().some(a => a.meta_window.is_override_redirect() && a.visible && /explorer/i.test(a.meta_window.wm_class ?? ''));

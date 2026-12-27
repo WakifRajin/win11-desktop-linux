@@ -56,6 +56,36 @@ def drop_association(path):
     return changed
 
 
+def previous():
+    return os.path.join(GLib.get_user_config_dir(), "win11-file-explorer/previous-file-manager")
+
+
+def note_previous():
+    """Only what the user had chosen; the system's own comes back by itself."""
+    kf = GLib.KeyFile()
+    try:
+        kf.load_from_file(os.path.join(GLib.get_user_config_dir(), "mimeapps.list"), GLib.KeyFileFlags.NONE)
+        app = next(a for a in kf.get_value("Default Applications", FOLDER).split(";") if a)
+        if app == APP_ID:
+            return
+        os.makedirs(os.path.dirname(previous()), exist_ok=True)
+        with open(previous(), "w", encoding="utf-8") as f:
+            f.write(app)
+    except (GLib.Error, StopIteration, OSError):
+        pass
+
+
+def give_back_previous():
+    try:
+        with open(previous(), encoding="utf-8") as f:
+            app = f.read().strip()
+        os.remove(previous())
+    except OSError:
+        return
+    if app and Gio.DesktopAppInfo.new(app):
+        subprocess.run(["xdg-mime", "default", app, FOLDER], check=False)
+
+
 def autostart():
     return os.path.join(GLib.get_user_config_dir(), "autostart/win11-file-explorer-service.desktop")
 
@@ -93,8 +123,10 @@ def make_default():
     if not command:
         print("File Explorer is not in your applications menu yet. Run install.sh first.", file=sys.stderr)
         return 1
+    note_previous()
     subprocess.run(["xdg-mime", "default", APP_ID, FOLDER], check=True)
-    path = service_path()
+    from . import portal
+    path, changed = service_path(), False
     if os.path.lexists(path) and not is_ours(path):
         print(f'Left "Show in folder" alone: another program already set it in {path}', file=sys.stderr)
     else:
@@ -110,16 +142,26 @@ def make_default():
         with open(autostart(), "w", encoding="utf-8") as f:
             f.write(f"[Desktop Entry]\nType=Application\nName=File Explorer service\nComment=Answers “Show in folder” from other apps\n"
                     f"TryExec={command}\nExec=\"{command}\" --service\nIcon=win11-file-explorer\nNoDisplay=true\n")
+        try:
+            changed = portal.set_up(command)
+        except OSError as exc:
+            print(f"The Open and Save windows of other apps stay as they are: {exc}", file=sys.stderr)
         refresh_bus()
         if os.environ.get("DBUS_SESSION_BUS_ADDRESS"):
             subprocess.Popen([command, "--service"], cwd=os.path.expanduser("~"), start_new_session=True,
                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if changed:
+        portal.restart()
     print("Folders now open with File Explorer.")
     return 0
 
 
 def undo_default():
+    from . import portal
+    if portal.take_down():
+        portal.restart()
     if drop_association(os.path.join(GLib.get_user_config_dir(), "mimeapps.list")):
+        give_back_previous()
         print("Folders open with your desktop's own file manager again.")
     if os.path.exists(autostart()):
         os.remove(autostart())

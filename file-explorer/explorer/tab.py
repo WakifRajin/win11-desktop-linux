@@ -9,6 +9,8 @@ from . import fs
 from .itemview import ItemView, Section
 from .settings import S
 
+_pools = []         # of tabs that are closed
+
 DEFAULT_VIEW = dict(mode="details", sort="name", desc=False, group="", columns=["name", "mtime", "type", "size"])
 
 
@@ -68,7 +70,8 @@ class Tab(QObject):
         self.cfg = default_view("")
         self.select_next, self.rename_next = [], False
         self.monitor, self.last_load = None, 0.0
-        self.pool = QThreadPool(self)
+        self.only = None        # what to show, for the Open window: a function of an entry
+        self.pool = QThreadPool()        # no child: closing a tab must not wait for a disk that does not answer
         self.pool.setMaxThreadCount(2)
         self.later = QTimer(self, singleShot=True)
         self.later.timeout.connect(self.refresh)
@@ -237,6 +240,9 @@ class Tab(QObject):
                 note = "Pictures you add to your Pictures folder appear here."
             else:
                 note = "Recycle Bin is empty." if loc == "trash:" else "This folder is empty."
+        if self.only:
+            for s in sections:
+                s.entries = [e for e in s.entries if self.only(e)]
         v.columns, v.sort_key, v.sort_desc = cfg["columns"], cfg["sort"], cfg["desc"]
         v.set_sections(sections, header, note, keep)
         if self.select_next and not self.loading:
@@ -299,6 +305,8 @@ class Tab(QObject):
         if self.monitor:
             self.monitor.cancel()
         self.view.deleteLater()
+        _pools[:] = [p for p in _pools if p.activeThreadCount()]
+        _pools.append(self.pool)
         self.deleteLater()
 
 

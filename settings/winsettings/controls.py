@@ -1,13 +1,16 @@
 """The cards, switches, sliders and lists that Settings pages are made of."""
-from PyQt5.QtCore import QEasingCurve, QEvent, QPoint, QPropertyAnimation, QRect, QRectF, QSize, Qt, QTimer, pyqtProperty, pyqtSignal
+from PyQt5.QtCore import QEasingCurve, QEvent, QPoint, QRect, QRectF, QSize, Qt, QTimer, pyqtProperty, pyqtSignal
 from PyQt5.QtGui import QColor, QFont, QFontMetrics, QGuiApplication, QPainter, QPainterPath, QPen
 from PyQt5.QtWidgets import (QAbstractButton, QApplication, QHBoxLayout, QLabel, QLayout, QScrollArea, QSizePolicy,
                              QVBoxLayout, QWidget)
 
+from .frames import Beat, Move
 from .icons import glyph
+from .glass import SIDE, TOP, paint_flyout
 from .theme import T
 from .tip import Tip
-from .widgets import (FlatButton, FluentDialog, PushButton, SmoothScroller, TextField, elide, focus_ring, paint_shadow, rounded)
+from .glide import by_finger, finger_moves
+from .widgets import (FlatButton, FluentDialog, PushButton, SmoothScroller, TextField, elide, focus_ring, rounded)
 
 GAP = 4
 
@@ -54,7 +57,7 @@ class Switch(QAbstractButton):
         self.setFocusPolicy(Qt.StrongFocus)
         self.setAttribute(Qt.WA_Hover)
         self.setFixedSize(86, 32)
-        self._move = QPropertyAnimation(self, b"at", self)
+        self._move = Move(self, "at")
         self._move.setDuration(150)
         self._move.setEasingCurve(QEasingCurve.OutCubic)
         self.toggled.connect(self._go)
@@ -203,7 +206,7 @@ class Slider(QWidget):
 class ComboPopup(QWidget):
     """The list of a combo box: the chosen entry has an accent mark, and lies over the box."""
     picked = pyqtSignal(int)
-    M, ROW, MOST = 14, 36, 11
+    ROW, MOST = 36, 11
 
     def __init__(self, owner, texts, current, width):
         super().__init__(owner, Qt.Popup | Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint)
@@ -214,33 +217,31 @@ class ComboPopup(QWidget):
         self.rows = min(len(texts), self.MOST)
         m = QFontMetrics(T.font())
         w = min(420, max([width] + [m.horizontalAdvance(t) + 46 for t in texts]))
-        self.resize(w + 2 * self.M, self.rows * self.ROW + 8 + 2 * self.M)
+        self.resize(w + 2 * SIDE, self.rows * self.ROW + 8 + 2 * TOP)
         self._forget = QTimer(self, singleShot=True, interval=900, timeout=lambda: setattr(self, "typed", ""))
-        self.opened = False
+        self.opened, self.moved = False, 0
 
     def show_over(self, button):
         self.top = max(0, min(len(self.texts) - self.rows, self.current - self.rows // 2))
         pos = button.mapToGlobal(QPoint(0, 0))
-        y = pos.y() - self.M - 4 - (max(self.current, 0) - self.top) * self.ROW + (button.height() - self.ROW) // 2
-        x = pos.x() - self.M + button.width() - (self.width() - 2 * self.M)
+        y = pos.y() - TOP - 4 - (max(self.current, 0) - self.top) * self.ROW + (button.height() - self.ROW) // 2
+        x = pos.x() - SIDE + button.width() - (self.width() - 2 * SIDE)
         area = (QGuiApplication.screenAt(pos) or QGuiApplication.primaryScreen()).availableGeometry()
-        y = max(area.top() - self.M + 4, min(y, area.bottom() - self.height() + self.M - 4))
-        x = max(area.left() - self.M + 4, min(x, area.right() - self.width() + self.M - 4))
+        y = max(area.top() - TOP + 4, min(y, area.bottom() - self.height() + TOP - 4))
+        x = max(area.left() - SIDE + 4, min(x, area.right() - self.width() + SIDE - 4))
         self.move(x, y)
         self.show()
         self.setFocus()
 
     def _row(self, i):
-        return QRect(self.M + 4, self.M + 4 + (i - self.top) * self.ROW, self.width() - 2 * self.M - 8, self.ROW - 3)
+        return QRect(SIDE + 4, TOP + 4 + (i - self.top) * self.ROW, self.width() - 2 * SIDE - 8, self.ROW - 3)
 
     def _at_pos(self, pos):
         return next((i for i in range(self.top, self.top + self.rows) if self._row(i).contains(pos)), None)
 
     def paintEvent(self, _):
         p = QPainter(self)
-        box = self.rect().adjusted(self.M, self.M, -self.M, -self.M)
-        paint_shadow(p, box, self.M, 8, 62 if T.dark else 30)
-        rounded(p, box, 8, T.flyout, T.flyout_border)
+        box = paint_flyout(p, self)
         p.setFont(T.font())
         for i in range(self.top, self.top + self.rows):
             r = self._row(i)
@@ -268,7 +269,7 @@ class ComboPopup(QWidget):
         self.opened = True
 
     def mousePressEvent(self, e):
-        if not self.rect().adjusted(self.M, self.M, -self.M, -self.M).contains(e.pos()):
+        if not self.rect().adjusted(SIDE, TOP, -SIDE, -TOP).contains(e.pos()):
             self.close()
         self.opened = True
 
@@ -282,8 +283,14 @@ class ComboPopup(QWidget):
         self.close()
 
     def wheelEvent(self, e):
-        d = e.angleDelta().y() or e.pixelDelta().y() * 4
-        self.top = max(0, min(len(self.texts) - self.rows, self.top - (1 if abs(d) < 120 else 3) * (1 if d > 0 else -1)))
+        if by_finger(e):
+            self.moved += finger_moves(e)[1] * 2
+            by = int(self.moved / self.ROW)
+            self.moved -= by * self.ROW
+        else:
+            d = e.angleDelta().y() or e.pixelDelta().y() * 4
+            by = (1 if abs(d) < 120 else 3) * ((d > 0) - (d < 0))
+        self.top = max(0, min(len(self.texts) - self.rows, self.top - by))
         self.update()
 
     def keyPressEvent(self, e):
@@ -367,10 +374,10 @@ class Spinner(QWidget):
         super().__init__()
         self.angle = 0
         self.setFixedSize(size, size)
-        self.timer = QTimer(self, interval=16, timeout=self._turn)
+        self.timer = Beat(self, self._turn)
 
-    def _turn(self):
-        self.angle = (self.angle + 6) % 720
+    def _turn(self, passed):
+        self.angle = (self.angle + 375 * passed) % 720
         self.update()
 
     def showEvent(self, _):
@@ -397,7 +404,7 @@ class Bar(QWidget):
         self.setFixedHeight(max(6, thick))
         if width:
             self.setFixedWidth(width)
-        self.timer = QTimer(self, interval=16, timeout=self._step)
+        self.timer = Beat(self, self._step)
 
     def set_value(self, v, colour=None):
         self.value, self.colour = v, colour or self.colour
@@ -411,8 +418,8 @@ class Bar(QWidget):
     def hideEvent(self, _):
         self.timer.stop()
 
-    def _step(self):
-        self.phase = (self.phase + .012) % 1.4
+    def _step(self, passed):
+        self.phase = (self.phase + .75 * passed) % 1.4
         self.update()
 
     def paintEvent(self, _):
@@ -530,18 +537,17 @@ class Row(QWidget):
         """Points at the row after a search."""
         if getattr(self, "_fade", None):
             self._fade.stop()       # or the earlier one is never stopped and ticks for ever
-        self._fade = QTimer(self, interval=30)
         self.glow = 1.0
-        left = [70]
+        left = [2.1]
 
-        def step():
-            left[0] -= 1
-            self.glow = min(1.0, left[0] / 25)
+        def step(passed):
+            left[0] -= passed
+            self.glow = min(1.0, left[0] / .75)
             if left[0] <= 0:
                 self.glow = 0.0
                 self._fade.stop()
             self.update()
-        self._fade.timeout.connect(step)
+        self._fade = Beat(self, step)
         self._fade.start()
 
     # -- as a button
@@ -612,7 +618,7 @@ class Expander(QWidget):
         self.lines.setSpacing(0)
         outer.addWidget(self.hold)
         self._k = 1.0 if open_ else 0.0
-        self.anim = QPropertyAnimation(self, b"k", self)
+        self.anim = Move(self, "k")
         self.anim.setDuration(210)
         self.anim.setEasingCurve(QEasingCurve.OutCubic)
         self.body.installEventFilter(self)

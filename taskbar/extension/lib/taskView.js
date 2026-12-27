@@ -12,10 +12,11 @@ import * as Background from 'resource:///org/gnome/shell/ui/background.js';
 import * as DND from 'resource:///org/gnome/shell/ui/dnd.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-import {ContextMenu, pointerAnchor, scaleFactor} from './flyout.js';
+import {ContextMenu, monitorInUse, pointerAnchor, scaleFactor} from './flyout.js';
 import {appOf, HEADER, neighbour, PADDING, RoundedCorners, rows, usableWindows, WindowCard, WindowPicture} from './pictures.js';
 import {GroupCard, sizeOf, withGroups} from './altTab.js';
 import {HALVES, LEFT, RIGHT} from './snapLayouts.js';
+import {isPicker} from './pickers.js';
 
 const OPEN = {duration: 260, mode: Clutter.AnimationMode.EASE_OUT_CUBIC};
 const CLOSE = {duration: 200, mode: Clutter.AnimationMode.EASE_OUT_CUBIC};
@@ -76,7 +77,7 @@ class Win11DesktopTile extends St.Button {
         this.picture.destroy_all_children();
         this.picture.add_child(new Clutter.Clone({source: this._view.wallpaper, width, height}));
         const windows = global.display.sort_windows_by_stacking(this.workspace.list_windows()
-            .filter(w => !w.skip_taskbar && !w.minimized && w.get_monitor() === monitor.index));
+            .filter(w => !w.skip_taskbar && !isPicker(w) && !w.minimized && w.get_monitor() === monitor.index));
         const x = width / monitor.width, y = height / monitor.height;
         for (const w of windows) {
             const f = w.get_frame_rect();
@@ -628,7 +629,7 @@ export class TaskView {
         if (type !== Clutter.EventType.KEY_PRESS || this.views.some(v => v.tiles.some(t => t.entry)))
             return Clutter.EVENT_PROPAGATE;
         const key = event.get_key_symbol();
-        const now = this._selected, view = now?.view ?? this.views.find(v => v.monitor.index === Main.layoutManager.primaryIndex) ?? this.views[0];
+        const now = this._selected, view = now?.view ?? this.views.find(v => v.monitor.index === monitorInUse().index) ?? this.views[0];
         const arrows = [Clutter.KEY_Left, Clutter.KEY_Right, Clutter.KEY_Up, Clutter.KEY_Down];
         if (key === Clutter.KEY_Escape) {
             this.close();

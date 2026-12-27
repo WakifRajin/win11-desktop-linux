@@ -20,7 +20,13 @@ const clean = async scroll => {
         const from = adj.value;
         for (let i = 1; i <= 6; i++) { adj.value = from + (room * step - from) * i / 6; await T.wait(25); }
         await T.wait(250);
-        const real = await grab();
+        let real = await grab();
+        for (let i = 0; i < 10; i++) {          // what still moves on a busy computer is not left over; old pixels stay
+            await T.wait(150);
+            const later = await grab();
+            if (later === real) break;
+            real = later;
+        }
         global.stage.queue_redraw(); await T.wait(200);
         if (real !== await grab()) bad.push(step);
     }

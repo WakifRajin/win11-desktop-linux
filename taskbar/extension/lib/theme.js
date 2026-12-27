@@ -16,13 +16,28 @@ export class Theme {
         this._average = null;
         this._ids = [
             [this._interface, this._interface.connect('changed::color-scheme', () => this._update())],
-            [this._background, this._background.connect('changed', () => this._loadTint())],
+            [this._background, this._background.connect('changed', () => {
+                this._loadTint();
+                this._changed?.();
+            })],
         ];
         this._loadTint();
     }
 
     get dark() {
         return this._interface.get_string('color-scheme') === 'prefer-dark';
+    }
+
+    // fn is called after every change of the wallpaper or of light and dark.
+    connectChanged(fn) {
+        this._changed = fn;
+    }
+
+    // Where the picture of the desktop is, or null if there is only a colour.
+    get wallpaper() {
+        const uri = this._background.get_string(this.dark ? 'picture-uri-dark' : 'picture-uri') || this._background.get_string('picture-uri');
+        const full = ['zoom', 'stretched', 'spanned'].includes(this._background.get_string('picture-options'));
+        return uri && full && !uri.endsWith('.xml') ? {uri} : null;
     }
 
     get interfaceSettings() {
@@ -58,17 +73,22 @@ export class Theme {
         widget.add_style_class_name(this.dark ? 'win11-dark' : 'win11-light');
     }
 
+    repaint(bar = null) {
+        (bar ? [bar] : [...this._bars]).forEach(b => this._paint(b));
+    }
+
     _paint(bar) {
         const mode = this.dark ? 'dark' : 'light';
         const t = this._average ? TINT[mode] : 0;
         const rgb = BASE[mode].map((c, i) => Math.round(c * (1 - t) + (this._average?.[i] ?? 0) * t));
-        bar.set_style(`background-color: rgba(${rgb.join(',')},0.97);`);
+        bar.set_style(`background-color: rgba(${rgb.join(',')},${bar.has_style_class_name('acrylic') ? 0 : 0.97});`);
     }
 
     _update() {
         this._loadTint();
         this._widgets.forEach(w => this._apply(w));
         this._bars.forEach(b => this._paint(b));
+        this._changed?.();
     }
 
     _loadTint() {

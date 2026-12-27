@@ -33,6 +33,7 @@ from winsettings.controls import Bar, ComboPopup, DropButton, Expander, Spinner 
 subprocess.run(["xrdb", "-merge"], input="Xft.dpi: 96\n", text=True)     # as a desktop sets it; else Qt guesses a scale like 1.0008, which leaves seams
 app = create_app(["test"])
 app.setCursorFlashTime(0)             # a blinking caret is not a leftover
+from winsettings.glass import SIDE, TOP  # noqa: E402
 from winsettings.window import SettingsWindow  # noqa: E402
 
 dpy = display.Display()
@@ -184,7 +185,7 @@ def run():
             if isinstance(pop, ComboPopup):
                 move(pop, 60, 40)
                 check(f"{name}: list hovered")
-                area = pop.screen().availableGeometry().adjusted(-pop.M, -pop.M, pop.M, pop.M)
+                area = pop.screen().availableGeometry().adjusted(-SIDE, -TOP, SIDE, TOP)
                 if not area.contains(pop.geometry()):
                     bad.append(f"{name}: a list opens off the screen")
                 pop.close()

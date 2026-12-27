@@ -3,17 +3,19 @@ import argparse
 import os
 import signal
 import sys
+import traceback
 
-from PyQt5.QtCore import QCoreApplication, QEvent, QObject, Qt, QTimer
+from PyQt5.QtCore import QCoreApplication, QEvent, QObject, Qt
 from PyQt5.QtGui import QIcon
 from PyQt5.QtNetwork import QLocalServer, QLocalSocket
 from PyQt5.QtWidgets import QApplication
 
-from . import __version__
+from . import __version__, wayland
 from .apps import DATA_DIRS
+from .screens import FollowScale
 from .settings import S
 from .theme import T
-from .widgets import app_stylesheet
+from .widgets import FluentWindow, app_stylesheet
 
 PAGES = ("processes", "performance", "history", "startup", "users", "details", "services", "settings")
 
@@ -35,9 +37,8 @@ def create_app(argv):
     QCoreApplication.setAttribute(Qt.AA_UseHighDpiPixmaps)
     QApplication.setHighDpiScaleFactorRoundingPolicy(Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
     args = [argv[0]]
-    if os.environ.get("DISPLAY") and not os.environ.get("QT_QPA_PLATFORM"):
-        args += ["-platform", "xcb"]        # window shadows and snapping need X11 or XWayland
-    app = QApplication(args)
+    app = QApplication(args + wayland.platform())
+    wayland.start(app, FluentWindow)
     app.setApplicationName("Task Manager")
     app.setDesktopFileName("win11-task-manager")
     app.setStyle("Fusion")
@@ -46,6 +47,7 @@ def create_app(argv):
     T.changed.connect(lambda: app.setStyleSheet(app_stylesheet()))
     T.start(S["theme"])
     app.setFont(T.font())
+    app.scale = FollowScale(app)
     paths = QIcon.themeSearchPaths()
     QIcon.setThemeSearchPaths(paths + [p for d in DATA_DIRS if os.path.isdir(p := d + "/icons") and p not in paths])
     if T.icon_theme():
@@ -94,6 +96,7 @@ def listen(window):
 
 
 def main():
+    from gi.repository import GLib
     parser = argparse.ArgumentParser(prog="win11-task-manager", description="A Windows 11 style task manager for Linux.")
     parser.add_argument("page", nargs="?", choices=PAGES, help="page to open")
     parser.add_argument("--version", action="version", version=f"Task Manager {__version__}")
@@ -101,13 +104,12 @@ def main():
     app = create_app(sys.argv)
     if hand_over(opts.page):
         return 0
+    # Without this an error in one action would close the whole program.
+    sys.excepthook = lambda *exc: traceback.print_exception(*exc)
     from .window import TaskManager
     w = TaskManager(opts.page)
     w.server = listen(w)
     w.show()
     for sig in (signal.SIGINT, signal.SIGTERM):
-        signal.signal(sig, lambda *_: w.close())
-    tick = QTimer()
-    tick.start(1000)
-    tick.timeout.connect(lambda: None)      # lets Python notice signals
+        GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, sig, lambda: w.close() or True)
     return app.exec_()

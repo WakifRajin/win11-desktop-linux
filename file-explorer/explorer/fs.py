@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 from urllib.parse import quote, unquote, urlparse
 
 import gi
-from PyQt5.QtCore import QLocale, QObject, pyqtSignal
+from PyQt5.QtCore import QLocale, QObject, QUrl, pyqtSignal
 
 gi.require_version("Gio", "2.0")
 from gi.repository import Gio, GLib  # noqa: E402
@@ -469,6 +469,16 @@ Drives = _Drives()
 
 
 # ---------------------------------------------------------------------- trash
+def to_urls(paths):
+    """QUrl.fromLocalFile spoils names that are not UTF-8."""
+    return [QUrl(Gio.File.new_for_path(p).get_uri()) for p in paths]
+
+
+def from_urls(urls):
+    files = (Gio.File.new_for_uri(bytes(u.toEncoded()).decode()) for u in urls if u.isLocalFile())
+    return [p for p in (f.get_path() for f in files) if p]
+
+
 def trash_dirs():
     """[(trash dir, top dir)] for the home trash and every mounted volume."""
     data = os.environ.get("XDG_DATA_HOME") or os.path.join(HOME, ".local/share")
@@ -510,7 +520,10 @@ def read_trash_info(info_path, top):
                 deleted = 0
     if not origin:
         return None
-    return (origin if origin.startswith("/") else os.path.join(top, origin)), deleted or 0
+    path = os.path.normpath(os.path.join(top, origin))
+    if top != "/" and not path.startswith(top.rstrip("/") + "/"):
+        path = os.path.join(top, os.path.basename(path) or "Restored")     # a stick has no say in what goes elsewhere
+    return path, deleted or 0
 
 
 def list_trash():

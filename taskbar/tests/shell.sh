@@ -108,6 +108,11 @@ X
         gsettings set org.gnome.shell welcome-dialog-last-shown-version 99      # no tour
     elif [ -z "$keep" ]; then
         dconf reset -f /org/gnome/shell/extensions/win11-taskbar/
+        # Taken over on the computer it was copied from, and what they were went with the line above.
+        for k in focus-active-notification toggle-application-view toggle-message-tray toggle-quick-settings; do
+            dconf reset "/org/gnome/shell/keybindings/$k"
+        done
+        dconf reset /org/gnome/desktop/wm/keybindings/switch-to-workspace-1
         [ -e "$before" ] && python3 - "$before" <<'P'
 import json, sys
 from gi.repository import Gio
@@ -156,7 +161,10 @@ P
     # TEST_GDB=1: a crash leaves its backtrace in the log.
     [ -n "${TEST_GDB:-}" ] && gdb=(gdb -nx -q -batch -iex "set debuginfod enabled off" -ex "handle SIGPIPE nostop noprint pass"
         -ex "handle SIG32 SIG33 SIGUSR1 SIGUSR2 SIGCHLD SIGXCPU nostop noprint pass" -ex run -ex "bt 30" -ex "call (void)gjs_dumpstack()" --args)
-    if [ -n "${TEST_X11:-}" ]; then     # an X11 session on this display, e.g. a rootful Xwayland
+    if [ -n "${TEST_NESTED:-}" ]; then  # a Wayland session with this scale in a window there, to read what is really on its screen
+        DISPLAY=$TEST_X11 MUTTER_DEBUG_DUMMY_MODE_SPECS=$size MUTTER_DEBUG_DUMMY_MONITOR_SCALES=$TEST_NESTED setsid gnome-shell --nested --wayland \
+            --wayland-display=wayland-test --mode=ubuntu > "$RUN/shell.log" 2>&1 < /dev/null &
+    elif [ -n "${TEST_X11:-}" ]; then     # an X11 session on this display, e.g. a rootful Xwayland
         DISPLAY=$TEST_X11 XDG_SESSION_TYPE=x11 setsid "${gdb[@]}" gnome-shell --x11 --mode=ubuntu > "$RUN/shell.log" 2>&1 < /dev/null &
     else
     setsid "${gdb[@]}" gnome-shell --headless --wayland-display=wayland-test "${vm[@]}" --mode=ubuntu > "$RUN/shell.log" 2>&1 < /dev/null &

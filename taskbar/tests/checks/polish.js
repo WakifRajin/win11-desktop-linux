@@ -12,6 +12,6 @@ return await T.checks({
     'it goes when the pointer leaves': async () => { await T.move(300, 200); await T.wait(200); return !tip.visible; },
     'a window preview is in the middle over its button': async () => { await T.openApp('org.gnome.TextEditor.desktop'); await T.wait(600); const b = T.button('org.gnome.TextEditor.desktop'); await T.move(...T.center(b)); await T.until(() => bar.preview.visible); await T.wait(400);
         const [x, , w] = T.box(bar.preview.actor), [bx, , bw] = T.box(b); return Math.abs(x + w / 2 - bx - bw / 2) <= 2 || [x, w, bx, bw]; },
-    'its edges and the gap below keep it open': async () => { const [x, y, w] = T.box(bar.preview.actor); for (const [px, py] of [[x + w / 2, y + 3], [x + 4, y + 30], [x + w / 2, bar.y - 5]]) { await T.move(px, py); await T.wait(500); if (!bar.preview.visible) return [px, py]; } await T.click(x + 5, y + 6); await T.wait(500); return bar.preview.visible; },
+    'its edges and the gap below keep it open': async () => { const [x, y, w] = T.box(bar.preview.actor); for (const [px, py] of [[x + w / 2, y + 3], [x + 4, y + 30], [x + w / 2, bar.y - 5]]) { await T.move(px, py); await T.wait(500); if (!bar.preview.visible) return [px, py]; } await T.click(x + 2, y + 3); await T.wait(500); return bar.preview.visible; },
     'and it goes when the pointer leaves': async () => { const [x, y] = T.box(bar.preview.actor); await T.move(x, y - 120); return T.until(() => !bar.preview.visible); },
 });

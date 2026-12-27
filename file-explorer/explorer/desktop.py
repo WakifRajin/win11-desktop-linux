@@ -11,13 +11,14 @@ import sys
 import traceback
 from functools import lru_cache
 
-from PyQt5.QtCore import QEasingCurve, QEvent, QMimeData, QObject, QPoint, QPointF, QPropertyAnimation, QRect, QSize, Qt, QThreadPool, QTimer, QUrl
-from PyQt5.QtGui import QColor, QDrag, QFontMetrics, QGuiApplication, QImage, QPainter, QPixmap, QTextCursor, QTextOption
-from PyQt5.QtWidgets import QApplication, QTextEdit, QWidget
+from PyQt5.QtCore import QEasingCurve, QEvent, QMimeData, QObject, QPoint, QPointF, QRect, QSize, Qt, QThreadPool, QTimer
+from PyQt5.QtGui import QColor, QDrag, QFont, QFontMetrics, QGuiApplication, QImage, QPainter, QPixmap, QTextCursor, QTextOption
+from PyQt5.QtWidgets import QApplication, QGridLayout, QLabel, QTextEdit, QWidget
 from gi.repository import Gio, GLib
 
 from . import desktopgrid as grid
-from . import desktopmode, fs, launch, ops, settings
+from . import desktopmode, fs, launch, ops, settings, wayland
+from .frames import Move
 from .icons import art
 from .itemview import DropTip, ItemView, drag_pixmap, drop_action, wrap_name
 from .jobs import Clip, Jobs
@@ -26,16 +27,20 @@ from .tab import Loader
 from .theme import T
 from .tip import Tip
 from .thumbs import Thumbs, draw_entry
-from .widgets import Check, FluentDialog, FluentMenu, message, rounded
+from .widgets import Check, FluentDialog, FluentMenu, Notches, message, rounded
 from .window import ExplorerWindow
 from .workarea import WorkAreas
 
 CONFIG = os.path.join(settings.CONFIG_DIR, "desktop.json")
 SIZES = [32, 48, 64, 96, 128, 192, 256]
 LINE, MINE = 16, "application/x-win11-desktop-icons"
-SPECIAL = {"thispc:": "This PC", "home": "User's Files", "network:": "Network", "trash:": "Recycle Bin"}
+SPECIAL = {"thispc:": "This PC", "home": "User's Files", "network:": "Network", "trash:": "Recycle Bin", "control:": "Control Panel"}
 TIPS = {"thispc:": "Shows the disk drives and hardware\nconnected to this computer.", "network:": "Provides access to the computers and\ndevices that are on your network.",
-        "trash:": "Contains the files and folders that\nyou have deleted."}
+        "trash:": "Contains the files and folders that\nyou have deleted.", "control:": "Changes the settings of this\ncomputer."}
+
+
+def special_icon(key):
+    return "f_home" if key == "home" else "control" if key == "control:" else fs.loc_icon(key)
 
 
 def cell_size(icon):
@@ -246,7 +251,8 @@ class Pane(QWidget):
         self.desk, self.on, self.name = desk, screen, screen.name()
         for flag in (Qt.WA_X11NetWmWindowTypeDesktop, Qt.WA_TranslucentBackground, Qt.WA_ShowWithoutActivating, Qt.WA_NoSystemBackground):
             self.setAttribute(flag)
-        self.setWindowTitle("Desktop")
+        # The taskbar extension goes by this name, see nativeWindows.js.
+        self.setWindowTitle(f"Desktop on {self.name}" if wayland.native() else "Desktop")
         self.setAccessibleName("Desktop")
         self.setAttribute(Qt.WA_AlwaysShowToolTips)     # also while a program has the focus
         self.setMouseTracking(True)
@@ -256,10 +262,19 @@ class Pane(QWidget):
         self.hover = self.drop_on = self.press = self.press_at = None
         self.band = self.band_base = None
         self.pending_single = self.was_only = False
+        self.notches = Notches()
+        self.drop_tip = DropLabel(self) if wayland.native() else desk.drop_tip
+        self.placed = None
         self.place()
 
     def place(self):
-        self.setGeometry(self.on.geometry())
+        g, now = self.on.geometry(), (self.on.geometry(), self.on.devicePixelRatio())
+        self.setGeometry(g)
+        if self.windowHandle() and now != self.placed:
+            # In another scale the same size is another number of real pixels, which Qt does not notice.
+            self.windowHandle().resize(g.size() + QSize(1, 1))
+            self.windowHandle().setGeometry(g)
+        self.placed = now
         self.area = self.desk.areas.of(self.on)
 
     def closeEvent(self, e):
@@ -425,8 +440,9 @@ class Pane(QWidget):
         self._hover(None)
 
     def wheelEvent(self, e):
-        if e.modifiers() & Qt.ControlModifier and e.angleDelta().y():
-            i = SIZES.index(self.desk.prefs["size"]) + (1 if e.angleDelta().y() > 0 else -1)
+        n = self.notches(e) if e.modifiers() & Qt.ControlModifier else 0
+        if n:
+            i = SIZES.index(self.desk.prefs["size"]) + n
             if 0 <= i < len(SIZES):
                 self.desk.resize_icons(SIZES[i])
         e.accept()
@@ -464,7 +480,7 @@ class Pane(QWidget):
         data = QMimeData()
         data.setData(MINE, b"1")
         if paths:
-            data.setUrls([QUrl.fromLocalFile(p) for p in paths])
+            data.setUrls(fs.to_urls(paths))
         desk.dragging = (self.mapToGlobal(pos), desk.spots(self, items))
         drag = QDrag(self)
         first = next((e for e in items if e.id == desk.focus), items[0])
@@ -479,11 +495,11 @@ class Pane(QWidget):
     def drag_done(self):
         self.repaint_item(self.drop_on)
         self.drop_on = None
-        self.desk.drop_tip.hide()
+        self.drop_tip.hide()
 
     def _target(self, e):
         """(action, folder or launcher, its name). The action is None for merely moving icons, False when nothing can happen."""
-        urls = [u.toLocalFile() for u in e.mimeData().urls() if u.isLocalFile()]
+        urls = fs.from_urls(e.mimeData().urls())
         own = e.mimeData().hasFormat(MINE) and self.desk.dragging
         hit = self.at_pos(e.pos())
         moving = {i for i, _ in self.desk.dragging[1]} if own else set()
@@ -523,9 +539,9 @@ class Pane(QWidget):
             e.accept()
         if action:
             verb = "Open with " if on and on.extra.get("launcher") else ""
-            self.desk.drop_tip.tell(action, name, self.mapToGlobal(e.pos()), verb)
+            self.drop_tip.tell(action, name, self.mapToGlobal(e.pos()), verb)
         else:
-            self.desk.drop_tip.hide()
+            self.drop_tip.hide()
 
     def dragLeaveEvent(self, _):
         self.drag_done()
@@ -572,6 +588,7 @@ class Desk(QWidget):
     def __init__(self):
         super().__init__(None, Qt.Tool)
         self.prefs, self.areas = Prefs(), WorkAreas(self)
+        self.icon_dialog = None
         self.loc = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DESKTOP) or os.path.join(fs.HOME, "Desktop")
         if os.path.realpath(self.loc) == os.path.realpath(fs.HOME):
             self.loc = os.path.join(fs.HOME, "Desktop")
@@ -618,6 +635,12 @@ class Desk(QWidget):
         self.refresh()
 
     # -- displays
+    def retire(self):
+        self.leaving = True
+        for p in self.panes:
+            p.hide()
+            Jobs.rehome(p, None)
+
     def signing_out(self, manager):
         """The session is about to end. The icons stay until it does; only a copy under way is worth asking about."""
         manager.setRestartHint(manager.RestartNever)        # the login starts us
@@ -634,7 +657,9 @@ class Desk(QWidget):
         screen.logicalDotsPerInchChanged.connect(lambda _: self.settle.start())
 
     def sync_screens(self, first=False):
-        main = QGuiApplication.primaryScreen()
+        if self.leaving:
+            return
+        main = wayland.main_screen()
         screens = sorted((s for s in QGuiApplication.screens() if not s.geometry().isEmpty()), key=lambda s: s is not main)
         if not screens:
             return
@@ -644,6 +669,7 @@ class Desk(QWidget):
                 self.end_edit()
                 p.hide()
                 p.deleteLater()
+        before = self.panes[0].name if self.panes else None
         self.panes = [kept.get(s) or Pane(self, s) for s in screens]
         if self.last not in self.panes:
             self.last = self.panes[0]
@@ -651,9 +677,15 @@ class Desk(QWidget):
             p.place()
         g = self.panes[0].on.geometry()
         self.setGeometry(g)
-        key = "; ".join(f"{p.name} {p.on.geometry().width()}x{p.on.geometry().height()}" for p in self.panes)
+        parts = [f"{p.name} {p.on.geometry().width()}x{p.on.geometry().height()}" for p in self.panes]
+        key, now = "; ".join(parts), self.panes[0].name
         if key != self.layout_key:
             known = self.prefs.places(key)
+            if not known and before != now:
+                # The icons go with the main display: as they were when it was the only one, or else as they are now.
+                known = self.prefs.places(parts[0]) or {k: (now if on == before else on, *cell) for k, (on, *cell) in self.chosen.items()}
+                if known:
+                    self.prefs.remember(key, known)
             # A new arrangement starts from the current one; what no longer fits finds another cell.
             self.chosen = known or dict(self.chosen)
             self.layout_key = key
@@ -666,9 +698,12 @@ class Desk(QWidget):
         """Everything is in its place already when the icons fade in."""
         self.fades = []
         for p in self.panes:
+            if wayland.native():        # which knows no such thing for a window
+                p.show()
+                continue
             p.setWindowOpacity(0)
             p.show()
-            a = QPropertyAnimation(p, b"windowOpacity", self)
+            a = Move(p, "windowOpacity", self)
             a.setDuration(260)
             a.setStartValue(0.0)
             a.setEndValue(1.0)
@@ -744,7 +779,7 @@ class Desk(QWidget):
             if key in self.prefs["special"]:
                 path = fs.HOME if key == "home" else key
                 e = fs.Entry(os.path.basename(fs.HOME) or "Home" if key == "home" else SPECIAL[key], path, "special")
-                e.is_dir, e.icon, e.type = True, "f_home" if key == "home" else fs.loc_icon(path), "System Folder"
+                e.is_dir, e.icon, e.type = True, special_icon(key), "System Folder"
                 out.append(e)
         return out
 
@@ -1059,7 +1094,12 @@ class Desk(QWidget):
         if len(items) > 15 and not message(self, "File Explorer", f"Are you sure you want to open {len(items)} items?", "warning", (("Open", True, True), ("Cancel", False, False))):
             return
         for e in items:
-            self.explorer(e.path) if e.is_dir else self.open_file(e.path)
+            if e.path == "control:":
+                self.settings_page("home", "")
+            elif e.is_dir:
+                self.explorer(e.path)
+            else:
+                self.open_file(e.path)
 
     def open_file(self, path):
         entry = self.flat[self.index[path]] if path in self.index else None
@@ -1092,7 +1132,7 @@ class Desk(QWidget):
         """Settings from this project when it is there, else the one of GNOME."""
         beside = os.path.join(os.path.dirname(os.path.dirname(desktopmode.LAUNCHER)), "settings", "settings")
         ours = shutil.which("win11-settings") or next((p for p in (os.path.expanduser("~/.local/bin/win11-settings"), beside) if os.access(p, os.X_OK) and os.path.isfile(p)), None)
-        cmd = [ours, page] if ours else ["gnome-control-center", panel]
+        cmd = [ours, page] if ours else ["gnome-control-center"] + [panel] * bool(panel)
         try:
             launch.spawn(cmd, fs.HOME)
         except OSError:
@@ -1176,38 +1216,91 @@ class Desk(QWidget):
         return m
 
     def icon_settings(self):
-        d = FluentDialog("Desktop Icon Settings", self, art("thispc", 16), width=380)
-        d.text("Desktop icons", 14)
-        boxes = {}
-        for key, text in SPECIAL.items():
-            boxes[key] = Check(text)
-            boxes[key].setChecked(key in self.prefs["special"])
-            d.body.addWidget(boxes[key])
+        if self.icon_dialog:
+            self.icon_dialog.raise_()
+            self.icon_dialog.activateWindow()
+            return
+        d = self.icon_dialog = FluentDialog("Desktop Icon Settings", self, art("thispc", 16), width=400)
+        d.finished.connect(lambda _: setattr(self, "icon_dialog", None))
+        d.text("Desktop icons", 14, QFont.DemiBold)
+        d.text("Choose the icons to show on the desktop.", colour="text2")
+        d.boxes = {}
+        grid = QGridLayout()
+        grid.setContentsMargins(0, 4, 0, 4)
+        grid.setHorizontalSpacing(10)
+        grid.setVerticalSpacing(8)
+        grid.setColumnStretch(1, 1)
+        for row, (key, text) in enumerate(SPECIAL.items()):
+            picture = QLabel()
+            picture.setPixmap(art(special_icon(key), 24, self.devicePixelRatioF()))
+            box = d.boxes[key] = Check(text)
+            box.setChecked(key in self.prefs["special"])
+            grid.addWidget(picture, row, 0)
+            grid.addWidget(box, row, 1)
+        d.body.addLayout(grid)
+        if not self.prefs["show"]:
+            d.text("All desktop icons are hidden now. Right-click the desktop and choose View > Show desktop icons to see them.", colour="text2")
 
         def save():
-            self.prefs["special"] = [k for k, b in boxes.items() if b.isChecked()]
-            d.finish(True)
-            self.show_items()
-        d.button("OK", accent=True, fn=save)
+            chosen = [k for k, b in d.boxes.items() if b.isChecked()]
+            if chosen != self.prefs["special"]:
+                self.prefs["special"] = chosen
+                self.show_items()
+            use.setEnabled(False)
+
+        d.on_return = lambda: (save(), d.finish(True))
+        d.button("OK", accent=True, fn=d.on_return)
         d.button("Cancel")
+        use = d.button("Apply", fn=save)
+        use.setEnabled(False)
+        for box in d.boxes.values():
+            box.toggled.connect(lambda _: use.setEnabled([k for k, b in d.boxes.items() if b.isChecked()] != self.prefs["special"]))
         d.open()
 
 
 # ------------------------------------------------------------------ start-up
-XML = f"<node><interface name='{desktopmode.NAME}'><method name='Quit'/></interface></node>"
+XML = f"<node><interface name='{desktopmode.NAME}'><method name='Quit'/><method name='IconSettings'/></interface></node>"
 
 
-def claim(quit_):
+def claim(quit_, icon_settings=None):
     """Become the one that shows the icons; False when another process already does."""
     try:
         bus = Gio.bus_get_sync(Gio.BusType.SESSION)
     except GLib.Error:
         return True
-    bus.register_object(desktopmode.PATH, Gio.DBusNodeInfo.new_for_xml(XML).interfaces[0],
-                        lambda _c, _s, _p, _i, _m, _a, call: (call.return_value(None), quit_()), None, None)
+
+    def called(_c, _s, _p, _i, method, _a, call):
+        call.return_value(None)
+        if method == "Quit":
+            quit_()
+        elif icon_settings:
+            QTimer.singleShot(0, icon_settings)
+    bus.register_object(desktopmode.PATH, Gio.DBusNodeInfo.new_for_xml(XML).interfaces[0], called, None, None)
     got = bus.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "RequestName",
                         GLib.Variant("(su)", (desktopmode.NAME, 4)), None, 0, 5000, None).unpack()[0]
     return got in (1, 4)
+
+
+def leave(app):
+    """Another one takes over, or none. What is still being copied is finished first, without the icons."""
+    if not Jobs.active:
+        app.quit()
+        return
+    try:
+        Gio.bus_get_sync(Gio.BusType.SESSION).call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "ReleaseName",
+                                                        GLib.Variant("(s)", (desktopmode.NAME,)), None, 0, 5000, None)
+    except GLib.Error:
+        pass
+    app.desk.retire()
+    Jobs.finished.connect(lambda _: QTimer.singleShot(0, lambda: Jobs.active or app.quit()))
+
+
+def stop(app):
+    """The session ends: what is being copied is broken off cleanly."""
+    for job in list(Jobs.active):
+        job.cancel()
+        job.wait(3000)
+    app.quit()
 
 
 class Goodbye(QObject):
@@ -1218,25 +1311,31 @@ class Goodbye(QObject):
         return False
 
 
-def main():
+def main(native=False):
+    """native: started by the taskbar extension, which makes our windows the desktop of a Wayland session."""
     from .app import create_app
-    app = create_app(["win11-file-explorer"])
-    if not claim(app.quit):
+    if not native and not desktopmode.is_running() and wayland.host_desktop(desktopmode.LAUNCHER):
+        return 0        # the extension has started another one, which takes over
+    app = create_app(["win11-file-explorer"], native=native)
+    if not claim(lambda: leave(app), lambda: getattr(app, "desk", None) and app.desk.icon_settings()):
         return 0
     # An error in one action must not take the whole desktop away.
     sys.excepthook = lambda *exc: traceback.print_exception(*exc)
     app.setQuitOnLastWindowClosed(False)
     os.chdir(fs.HOME)
     S.share()
-    desk = Desk()
+    desk = app.desk = Desk()
     # Signing out closes every window, unless told otherwise, and one that stays open calls it off.
     app.setFallbackSessionManagementEnabled(False)
     app.commitDataRequest.connect(desk.signing_out, Qt.DirectConnection)
     desk.goodbye = Goodbye(desk)
+    if os.environ.get("WAYLAND_DISPLAY"):
+        # Once the extension is switched off nobody looks after our windows any more.
+        desk.switch = wayland.Switch(lambda: launch.spawn([sys.executable, desktopmode.LAUNCHER, "--desktop-restart"], fs.HOME))
     app.installEventFilter(desk.goodbye)
     QTimer.singleShot(0, lambda: until_loaded(desk))
     for sig in (signal.SIGINT, signal.SIGTERM):
-        GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, sig, lambda: app.quit() or True)
+        GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, sig, lambda: stop(app) or True)
     code = app.exec_()
     desk.leaving = True
     for p in desk.panes:

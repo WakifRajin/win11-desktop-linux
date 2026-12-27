@@ -58,6 +58,7 @@ class Theme(QObject):
         self._mica = None
         self._mica_key = None
         self._gsettings = None
+        self.transparent = True     # glass.py knows; without it there is no Mica
         self._apply(True)
 
     # -- colours -----------------------------------------------------------
@@ -153,7 +154,7 @@ class Theme(QObject):
     def paint_mica(self, painter, rect, global_rect, screen_rect, active=True):
         """Fill rect with Mica as seen at global_rect on screen_rect."""
         painter.fillRect(rect, self._c["strip_fallback"])
-        img = self.mica_image() if active else None
+        img = self.mica_image() if active and self.transparent else None
         if img is None or screen_rect.width() <= 0 or screen_rect.height() <= 0:
             return
         sx, sy = img.width() / screen_rect.width(), img.height() / screen_rect.height()

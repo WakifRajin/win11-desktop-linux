@@ -211,12 +211,18 @@ class Net(QObject):
     def join(self, spot, password, auto, done):
         """A network that has not been used before."""
         s = {"connection": {"id": GLib.Variant("s", spot.ssid), "type": GLib.Variant("s", "802-11-wireless"), "autoconnect": GLib.Variant("b", auto)}}
+        if not self.wifi():
+            done(system.Failed("The Wi-Fi adapter is no longer there."))
+            return
         s.update(secrets(spot.sae and not spot.psk, spot.wep, password))
         self.tree.method(ROOT, NM, "AddAndActivateConnection", GLib.Variant("(a{sa{sv}}oo)", (s, self.wifi().path, spot.path)), lambda v, e: done(e), 90000)
 
     def join_hidden(self, name, password, done):
         s = {"connection": {"id": GLib.Variant("s", name), "type": GLib.Variant("s", "802-11-wireless")},
              "802-11-wireless": {"ssid": GLib.Variant("ay", name.encode()), "hidden": GLib.Variant("b", True)}}
+        if not self.wifi():
+            done(system.Failed("The Wi-Fi adapter is no longer there."))
+            return
         s.update(secrets(False, False, password))
         self.tree.method(ROOT, NM, "AddAndActivateConnection", GLib.Variant("(a{sa{sv}}oo)", (s, self.wifi().path, "/")), lambda v, e: done(e), 90000)
 
@@ -225,6 +231,9 @@ class Net(QObject):
 
     def modify(self, con, changes, done):
         """nmcli keeps the saved passwords when it changes something else."""
+        if con not in self.saved:
+            done(system.Failed("This network was removed in the meantime."))
+            return
         s = self.saved[con]["connection"]["uuid"]
         args = [x for pair in changes for x in pair]
         system.run(["nmcli", "connection", "modify", "uuid", s] + args, lambda _, e: (self.learn(con), done(e)), write=True)

@@ -1,13 +1,15 @@
 """The window with a switch for each part."""
 import os
 import subprocess
+import sys
+import traceback
 
-from PyQt5.QtCore import QCoreApplication, QEvent, Qt, QThread, QTimer, pyqtSignal
-from PyQt5.QtGui import QIcon, QPainter
-from PyQt5.QtWidgets import QApplication
+from PyQt5.QtCore import QCoreApplication, QEvent, QPointF, QRect, Qt, QThread, QTimer, pyqtSignal
+from PyQt5.QtGui import QColor, QIcon, QPainter, QPen, QPolygonF
+from PyQt5.QtWidgets import QApplication, QWidget
 
 from . import leftovers, parts, update
-from .controls import T, Card, FluentDialog, LinkButton, Switch, app_stylesheet, rounded
+from .controls import Card, FluentDialog, FluentWindow, FollowScale, LinkButton, Switch, T, app_stylesheet, rounded, wayland
 from .updatewindow import UpdateWindow
 
 LOCAL_ICONS = {"win11-desktop": "desktop/icon.svg", "win11-file-explorer": "file-explorer/icon.svg",
@@ -25,18 +27,46 @@ class PartCard(Card):
         self.layout().setContentsMargins(60, 12, 16, 12)
         self.part, self.picture = part, picture(part.icon)
 
-    def fit(self):
-        """A text of two lines needs a taller card, which the layout of the window does not find out."""
-        self.setMinimumHeight(max(62, self.layout().totalHeightForWidth(self.width())))
-
-    def resizeEvent(self, e):
-        super().resizeEvent(e)
-        self.fit()
-
     def paintEvent(self, _):
         p = QPainter(self)
         rounded(p, self.rect(), 6, T.control, T.stroke)
         self.picture.paint(p, 16, (self.height() - 28) // 2, 28, 28)
+
+
+class Computer(QWidget):
+    """What this computer has, and whether it is supported."""
+    LINE = 24
+
+    def __init__(self):
+        super().__init__()
+        self.rows = parts.computer()
+        self.setFixedHeight(len(self.rows) * self.LINE + 20)
+        self.setAccessibleName("This computer: " + "; ".join(f"{name}: {what}, {more}" for name, what, _, more in self.rows))
+        T.changed.connect(self.update)
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        rounded(p, self.rect(), 6, T.control, T.stroke)
+        p.setFont(T.font(12))
+        fm, y = p.fontMetrics(), 10
+        for name, what, good, more in self.rows:
+            p.setPen(T.text2)
+            p.drawText(QRect(16, y, 70, self.LINE), Qt.AlignVCenter, name)
+            wide = fm.horizontalAdvance(more)
+            left = self.width() - 16 - wide
+            p.drawText(QRect(left, y, wide + 2, self.LINE), Qt.AlignVCenter, more)
+            p.setPen(T.text)
+            p.drawText(QRect(90, y, left - 122, self.LINE), Qt.AlignVCenter, fm.elidedText(what, Qt.ElideRight, left - 122))
+            # A tick or an exclamation mark, so that it is not only the colour that tells.
+            p.setPen(QPen(QColor(T.success if good else T.danger), 1.6, cap=Qt.RoundCap, join=Qt.RoundJoin))
+            x, m = left - 20, y + self.LINE / 2
+            if good:
+                p.drawPolyline(QPolygonF([QPointF(x, m), QPointF(x + 3.5, m + 3.5), QPointF(x + 10, m - 4)]))
+            else:
+                p.drawLine(QPointF(x + 5, m - 5), QPointF(x + 5, m + 1))
+                p.drawPoint(QPointF(x + 5, m + 5))
+            y += self.LINE
 
 
 class Work(QThread):
@@ -66,7 +96,8 @@ class Window(FluentDialog):
         self.setWindowIcon(picture("win11-desktop"))
         self.work = None
         self.text("Make this desktop look and work like Windows 11", 18)
-        self.text("You can switch each part on or off at any time. Off brings back what you had before.", 12, colour="text2")
+        self.text(f"Version {update.version()}. Switch each part on or off at any time; off brings back what you had before.", 12, colour="text2")
+        self.body.setSpacing(8)
         self.cards = []
         for part in parts.PARTS:
             switch = Switch(False)
@@ -75,6 +106,9 @@ class Window(FluentDialog):
             card.switch = switch
             self.cards.append(card)
             self.body.addWidget(card)
+        self.computer = Computer()
+        self.body.addWidget(self.computer)
+        self.text(parts.supports(), 12, colour="text2")
         self.note = self.text("", 12)
         self.all = self.button("Turn everything on", accent=True, fn=self.turn_all_on)
         self.logout = self.button("Log out", accent=True, fn=self.log_out)
@@ -98,7 +132,6 @@ class Window(FluentDialog):
             c.switch.setChecked(on)
             c.switch.setEnabled(on or not why)
             c.switch.setVisible(on or not why)
-            c.fit()
             login = login or c.part.needs_login
             off = off or not (on or why)
         note = trouble or ("Log out and in again to start the taskbar. Save your work first." if login else
@@ -114,7 +147,16 @@ class Window(FluentDialog):
         self.logout.setVisible(login)
         self.logout.accent = not off
         self.setEnabled(True)
-        QTimer.singleShot(0, self.adjustSize)
+        self.fit()
+        QTimer.singleShot(0, self.fit)
+
+    def fit(self):
+        """As high as its contents. adjustSize() would stop at two thirds of the display and squeeze them."""
+        for c in self.cards:
+            c.setFixedWidth(self.width() - 2 * self.SHADOW - 48)
+            c.setMinimumHeight(max(62, c.layout().totalHeightForWidth(c.width())))
+        self.layout().invalidate()
+        self.resize(self.width(), self.layout().totalHeightForWidth(self.width()))
 
     def changeEvent(self, e):
         super().changeEvent(e)
@@ -155,18 +197,26 @@ def show(make):
     QCoreApplication.setAttribute(Qt.AA_UseHighDpiPixmaps)
     QApplication.setHighDpiScaleFactorRoundingPolicy(Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
     args = ["win11-desktop"]
-    if os.environ.get("DISPLAY") and not os.environ.get("QT_QPA_PLATFORM"):
-        args += ["-platform", "xcb"]        # window shadows need X11 or XWayland
-    app = QApplication(args)
+    app = QApplication(args + wayland.platform())
+    wayland.start(app, FluentWindow)
     app.setApplicationName("Windows 11 Desktop")
     app.setDesktopFileName("win11-desktop")
     app.setStyle("Fusion")
     T.changed.connect(lambda: app.setStyleSheet(app_stylesheet()))
     T.start("system")
     app.setFont(T.font())
+    app.scale = FollowScale(app)
+    # Without this an error in one action would close the whole program.
+    sys.excepthook = lambda *exc: traceback.print_exception(*exc)
     window = make()
     window.open()
-    return app.exec_()
+    code = app.exec_()
+    from .updatewindow import LEFT
+    for job in LEFT:
+        if not job.wait(1500):      # a request that hangs; Qt would call its end a crash
+            sys.stdout.flush()
+            os._exit(code)
+    return code
 
 
 def switches():

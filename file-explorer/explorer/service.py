@@ -1,4 +1,5 @@
-"""Answers "Show in folder" from other programs (the org.freedesktop.FileManager1 D-Bus service).
+"""Answers "Show in folder" from other programs (the org.freedesktop.FileManager1 D-Bus service), and their requests for
+an Open or Save window (see portal.py).
 
 Started at login, or by the session bus when first needed: `file-explorer --service`. It keeps running,
 because while it holds the name no other file manager can take it. If one was faster (GNOME's Files takes
@@ -12,7 +13,7 @@ import threading
 
 from gi.repository import Gio, GLib
 
-from . import defaults
+from . import defaults, portal
 
 NAME, PATH = "org.freedesktop.FileManager1", "/org/freedesktop/FileManager1"
 METHODS = {"ShowFolders": [], "ShowItems": ["--select"], "ShowItemProperties": ["--properties"]}
@@ -67,7 +68,12 @@ def main():
         waiting.append(True)
 
     Gio.bus_own_name(Gio.BusType.SESSION, NAME, Gio.BusNameOwnerFlags.NONE,
-                     lambda conn, _: conn.register_object(PATH, iface, handle, None, None),
+                     lambda conn, _: (conn.register_object(PATH, iface, handle, None, None), portal.serve(conn)),
                      acquired, lost)
+    try:
+        if defaults.is_ours(defaults.service_path()) and portal.set_up():      # other backends may have come or gone
+            threading.Thread(target=portal.restart, daemon=True).start()
+    except OSError as exc:
+        print("The Open and Save windows stay as they are:", exc, file=sys.stderr)
     LOOP.run()
     return 0

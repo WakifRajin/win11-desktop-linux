@@ -3,6 +3,7 @@
 Positions are counted in the units of the window manager's layout: real pixels, or pixels divided by the scale.
 """
 import math
+import re
 
 NAME, PATH, IFACE = "org.gnome.Mutter.DisplayConfig", "/org/gnome/Mutter/DisplayConfig", "org.gnome.Mutter.DisplayConfig"
 APPLY = "(uua(iiduba(ssa{sv}))a{sv})"
@@ -59,10 +60,11 @@ class Monitor:
 class State:
     def __init__(self, raw):
         self.serial, monitors, logical, p = raw
-        self.monitors = [Monitor(m) for m in monitors]
+        self.monitors = sorted((Monitor(m) for m in monitors), key=lambda m: not m.builtin)      # numbered in this order: a laptop's own screen is 1
         self.layout = p.get("layout-mode", PHYSICAL)
         self.can_layout = p.get("supports-changing-layout-mode", False)
         self.one_scale = p.get("global-scale-required", False)
+        self.x11 = p.get("x11-fractional-scaling", False)
         for n, (x, y, scale, turn, primary, members, _) in enumerate(logical):
             for ident in members:
                 m = self.by_connector(ident[0])
@@ -132,6 +134,45 @@ class State:
         left, top = min(d[0] for d in done), min(d[1] for d in done)
         for m in self.used:
             m.x, m.y = m.x - left, m.y - top
+
+    def _resize(self, change):
+        """Does something that changes how large screens are; each stays on the side of the others where it was."""
+        old = {id(g[0]): r for g, *r in self.rects()}
+        change()
+        groups = sorted(self.groups(), key=lambda g: not g[0].primary)
+        done, left = groups[:1], groups[1:]
+        while left:
+            pair = next(((g, d) for d in done for g in left if self._side(old[id(g[0])], old[id(d[0])])), (left[0], done[0]))
+            g, d = pair
+            left.remove(g)
+            done.append(g)
+            a, b = old[id(g[0])], old[id(d[0])]
+            side, (w, h), (dw, dh) = self._side(a, b), self.size(g[0]), self.size(d[0])
+            x, y = d[0].x + self._along(a[0], a[2], b[0], b[2], w, dw), d[0].y + self._along(a[1], a[3], b[1], b[3], h, dh)
+            x = {"left": d[0].x - w, "right": d[0].x + dw}.get(side, x)
+            y = {"above": d[0].y - h, "below": d[0].y + dh}.get(side, y)
+            for m in g:
+                m.x, m.y = x, y
+        self.tidy()
+
+    @staticmethod
+    def _side(a, b):
+        """On which side of b the screen a is, when they touch."""
+        (ax, ay, aw, ah), (bx, by, bw, bh) = a, b
+        if ay < by + bh and by < ay + ah:
+            return "left" if ax + aw == bx else "right" if bx + bw == ax else None
+        if ax < bx + bw and bx < ax + aw:
+            return "above" if ay + ah == by else "below" if by + bh == ay else None
+        return None
+
+    @staticmethod
+    def _along(a, size, b, other, new, new_other):
+        """How far along the edge: edges that were lined up stay so."""
+        if a == b:
+            return 0
+        if a + size == b + other:
+            return new_other - new
+        return round((a - b) * (new_other / other if a > b else new / size))
 
     @staticmethod
     def _snap(x, y, w, h, others):
@@ -204,9 +245,10 @@ class State:
         self.tidy()
 
     def set_scale(self, monitor, scale):
-        for m in self.used if self.one_scale else [x for x in self.used if x.group == monitor.group]:
-            m.scale = min(m.mode.scales or [1.0], key=lambda s: abs(s - scale))
-        self.tidy()
+        def change():
+            for m in self.used if self.one_scale else [x for x in self.used if x.group == monitor.group]:
+                m.scale = min(m.mode.scales or [1.0], key=lambda s: abs(s - scale))
+        self._resize(change)
 
     def _one_scale(self):
         if self.one_scale and self.used:
@@ -215,17 +257,32 @@ class State:
                 m.scale = min(m.mode.scales or [1.0], key=lambda s: abs(s - first.scale))
 
     def set_turn(self, monitor, turn):
-        for m in self.used:
-            if m.group == monitor.group:
-                m.turn = turn
-        self.tidy()
+        def change():
+            for m in self.used:
+                if m.group == monitor.group:
+                    m.turn = turn
+        self._resize(change)
 
     def set_size(self, monitor, w, h):
-        for m in self.used:
-            if m.group == monitor.group:
-                m.use_size(w, h)
-        self._one_scale()
-        self.tidy()
+        def change():
+            for m in self.used:
+                if m.group == monitor.group:
+                    m.use_size(w, h)
+            self._one_scale()
+        self._resize(change)
+
+    def set_mode(self, monitor, mode):
+        self._resize(lambda: monitor.use_mode(mode))
+
+    def zoomed(self, borrowed):
+        """The first screen that would show only an enlarged part of its picture.
+
+        On X11 a scale is made by shrinking or stretching the picture of a screen. That does not happen for a
+        screen on the second graphics chip of a laptop, so such a screen only works with a picture of its own size."""
+        if not self.x11 or not self.used:
+            return None
+        drawn = math.ceil(max(m.scale for m in self.used) - .01) if self.layout == UI_LOGICAL else 1
+        return next((m for m in self.used if m.connector in borrowed and abs(m.scale - drawn) > .01), None)
 
     # -- asking for it
     def request(self, method):
@@ -233,6 +290,16 @@ class State:
         from gi.repository import GLib
         extra = {"layout-mode": GLib.Variant("u", self.layout)} if self.can_layout else {}
         return GLib.Variant(APPLY, (self.serial, method, logical, extra))
+
+
+def borrowed(text):
+    """The screens on another graphics chip than the one that draws the desktop, from "xrandr --verbose"."""
+    parts = re.split(r"^(\S+) (?:dis)?connected.*$", text or "", flags=re.M)
+    return {name for name, about in zip(parts[1::2], parts[2::2]) if "PRIME Synchronization" in about}
+
+
+def percent(scale):
+    return f"{round(scale * 100 / 5) * 5}%"
 
 
 def scale_choices(mode):

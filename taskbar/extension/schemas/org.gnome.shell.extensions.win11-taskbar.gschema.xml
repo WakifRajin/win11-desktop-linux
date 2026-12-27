@@ -66,6 +66,18 @@
     <key name="desktop-close" type="as"><default>['&lt;Super&gt;&lt;Control&gt;F4']</default><summary>Close this desktop</summary></key>
     <key name="desktop-left" type="as"><default>['&lt;Super&gt;&lt;Control&gt;Left']</default><summary>To the desktop on the left</summary></key>
     <key name="desktop-right" type="as"><default>['&lt;Super&gt;&lt;Control&gt;Right']</default><summary>To the desktop on the right</summary></key>
+    <key name="transparency" type="b"><default>true</default><summary>Acrylic: menus and the taskbar let blurred colours through</summary></key>
+    <key name="shake-to-minimize" type="b"><default>true</default><summary>Shaking a window minimizes all others</summary></key>
+    <key name="windows-keys" type="b"><default>true</default><summary>Further keyboard shortcuts of Windows, in place of GNOME's</summary></key>
+    <key name="minimize-others" type="as"><default>['&lt;Super&gt;Home']</default><summary>Minimize all windows but this one</summary></key>
+    <key name="minimize-all" type="as"><default>['&lt;Super&gt;m']</default><summary>Minimize all windows</summary></key>
+    <key name="restore-all" type="as"><default>['&lt;Super&gt;&lt;Shift&gt;m']</default><summary>Restore minimized windows</summary></key>
+    <key name="open-quick-settings" type="as"><default>['&lt;Super&gt;a']</default><summary>Open quick settings</summary></key>
+    <key name="open-notifications" type="as"><default>['&lt;Super&gt;n']</default><summary>Open notifications and the calendar</summary></key>
+    <key name="open-search" type="as"><default>['&lt;Super&gt;s', '&lt;Super&gt;q']</default><summary>Open search</summary></key>
+    <key name="open-start-menu" type="as"><default>['&lt;Super&gt;x']</default><summary>Open the menu of system tools</summary></key>
+    <key name="open-run" type="as"><default>['&lt;Super&gt;r']</default><summary>Run a command</summary></key>
+    <key name="open-snip" type="as"><default>['&lt;Super&gt;&lt;Shift&gt;s']</default><summary>Take a screenshot of a part of the screen</summary></key>
     <key name="hide-replaced-apps" type="b"><default>true</default><summary>Hide GNOME's Settings and Files in Start while ours take their place</summary></key>
     <key name="open-settings" type="as"><default>['&lt;Super&gt;i']</default><summary>Open Settings</summary></key>
     <key name="open-file-explorer" type="as"><default>['&lt;Super&gt;e']</default><summary>Open File Explorer</summary></key>

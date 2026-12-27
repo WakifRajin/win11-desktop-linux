@@ -59,7 +59,7 @@ esac
 
 if ! /usr/bin/python3 -c 'import gi, Xlib, PyQt5.QtSvg, PyQt5.QtNetwork' 2>/dev/null; then
     echo "Missing packages. On Ubuntu and Debian, install them with:" >&2
-    echo "  sudo apt install python3-pyqt5 python3-pyqt5.qtsvg python3-gi python3-xlib" >&2
+    echo "  sudo apt install python3-pyqt5 python3-pyqt5.qtsvg qtwayland5 python3-gi python3-xlib" >&2
     exit 1
 fi
 for app in "${apps[@]}"; do

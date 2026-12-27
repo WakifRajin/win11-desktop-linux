@@ -14,6 +14,7 @@ import * as SystemActions from 'resource:///org/gnome/shell/misc/systemActions.j
 import * as UserWidget from 'resource:///org/gnome/shell/ui/userWidget.js';
 
 import {ContextMenu, Flyout, riseBehind, scaleFactor} from './flyout.js';
+import {glide} from './glide.js';
 import {addPowerItems, lookup, openApp, openSettings, pageOf, SETTINGS, settingsApp, showAppMenu, taskManager} from './menus.js';
 import {SettingsSearch} from './settingsSearch.js';
 import {StartApps} from './startApps.js';
@@ -176,6 +177,7 @@ export class StartMenu extends Flyout {
         page.add_child(this._apps.actor);
         this._homeScroll = new St.ScrollView({x_expand: true, y_expand: true, style_class: 'win11-start-scroll',
             hscrollbar_policy: St.PolicyType.NEVER, overlay_scrollbars: true, child: boxed(page)});      // GNOME does not redraw the padding of what scrolls
+        glide(this._homeScroll);
         this.keepInView(this._homeScroll);
         return this._homeScroll;
     }
@@ -297,18 +299,19 @@ export class StartMenu extends Flyout {
             return;
         }
         const file = Gio.File.new_for_path(GLib.build_filenamev([GLib.get_user_data_dir(), 'recently-used.xbel']));
-        file.load_contents_async(null, (_f, res) => {
+        file.load_contents_async(null, async (_f, res) => {
             if (token !== this._recentToken)
                 return;
             let files = [];
             try {
                 const [, bytes] = file.load_contents_finish(res);
-                files = recentFiles(bytes);
+                files = await recentFiles(bytes);
             } catch (e) {
                 if (!e.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.NOT_FOUND))
                     logError(e, 'win11-taskbar: recent files');
             }
-            this._showRecent(files);
+            if (token === this._recentToken)
+                this._showRecent(files);
         });
     }
 
@@ -489,6 +492,7 @@ class SearchPage {
         this._list = new St.BoxLayout({vertical: true, x_expand: true, style_class: 'win11-results'});
         this._scroll = new St.ScrollView({x_expand: true, y_expand: true, style_class: 'win11-results-scroll',
             hscrollbar_policy: St.PolicyType.NEVER, overlay_scrollbars: true, child: boxed(this._list)});
+        glide(this._scroll);
         this.actor.add_child(this._scroll);
         this._detail = new St.BoxLayout({vertical: true, style_class: 'win11-detail', y_expand: true});
         this.actor.add_child(this._detail);
@@ -753,7 +757,18 @@ function openUri(uri) {
     Main.overview.hide();
 }
 
-function recentFiles(bytes) {
+// Without waiting for a disk or network folder that does not answer: the desktop would stand still.
+function isFile(file) {
+    return new Promise(done => file.query_info_async('standard::type', Gio.FileQueryInfoFlags.NONE, GLib.PRIORITY_DEFAULT, null, (_f, res) => {
+        try {
+            done(file.query_info_finish(res).get_file_type() === Gio.FileType.REGULAR);
+        } catch {
+            done(false);
+        }
+    }));
+}
+
+async function recentFiles(bytes) {
     const list = new GLib.BookmarkFile();
     list.load_from_data(bytes);
     const items = [];
@@ -767,18 +782,15 @@ function recentFiles(bytes) {
         }
     }
     items.sort((a, b) => b.when - a.when);
-    const found = [];
-    for (const item of items) {
-        const file = Gio.File.new_for_uri(item.uri);
-        if (file.query_file_type(Gio.FileQueryInfoFlags.NONE, null) === Gio.FileType.REGULAR) {
-            // Some programs leave the type out.
-            const mime = item.mime ?? Gio.content_type_guess(file.get_basename(), null)[0];
-            found.push({file, mime, when: item.when});
-        }
-        if (found.length === RECENT)
-            break;
-    }
-    return found;
+    const looked = items.slice(0, 40).map(item => ({...item, file: Gio.File.new_for_uri(item.uri)}));
+    const late = new Promise(done => GLib.timeout_add(GLib.PRIORITY_DEFAULT, 700, () => {
+        done(false);
+        return GLib.SOURCE_REMOVE;
+    }));
+    const there = await Promise.all(looked.map(({file}) => Promise.race([isFile(file), late])));
+    return looked.filter((_f, i) => there[i]).slice(0, RECENT).map(({file, mime, when}) =>
+        // Some programs leave the type out.
+        ({file, mime: mime ?? Gio.content_type_guess(file.get_basename(), null)[0], when}));
 }
 
 function agoText(when) {

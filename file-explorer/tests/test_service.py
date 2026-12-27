@@ -5,6 +5,9 @@ import sys
 import tempfile
 import time
 
+if os.environ.get("DBUS_SESSION_BUS_ADDRESS", "").startswith("unix:path=/run/user/"):
+    sys.exit("Not on the real session, it would take over \"Show in folder\": dbus-run-session -- python3 " + sys.argv[0])
+
 HOME = tempfile.mkdtemp()
 os.environ.update(HOME=HOME, XDG_DATA_HOME=HOME + "/data", XDG_CONFIG_HOME=HOME + "/config")
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))

@@ -3,7 +3,7 @@ from PyQt5.QtCore import QPointF, QRectF, Qt, QTimer, pyqtSignal
 from PyQt5.QtGui import QFont, QPainter
 from PyQt5.QtWidgets import QAbstractButton, QHBoxLayout, QWidget
 
-from .. import displays, system
+from .. import displays, system, wayland
 from ..controls import DropButton, InfoBar, Label, Page, Slider, keyboard_used
 from ..system import COLOR, G
 from ..theme import T
@@ -60,7 +60,12 @@ class Arrangement(QWidget):
             text = " | ".join(str(self.names[m.connector]) for m in g)
             p.setFont(T.font(max(16, min(34, int(r.height() / 3))), QFont.DemiBold))
             p.setPen(T.on_accent if on else T.screen_text)
-            p.drawText(box, Qt.AlignCenter, text)
+            if len(boxes) > 1 and box.height() > 70:        # each has its own scale
+                p.drawText(box.adjusted(0, 0, 0, -16), Qt.AlignCenter, text)
+                p.setFont(T.font(12))
+                p.drawText(box.adjusted(0, 0, 0, -10), Qt.AlignHCenter | Qt.AlignBottom, displays.percent(g[0].scale))
+            else:
+                p.drawText(box, Qt.AlignCenter, text)
             if on and self.hasFocus() and keyboard_used():
                 focus_ring(p, r, 6)
 
@@ -146,7 +151,7 @@ class Badge(QAbstractButton):
 
 class Display(Page):
     def build(self):
-        self.state, self.selected = None, None
+        self.state, self.selected, self.borrowed = None, None, set()
         self.trouble = self.add(InfoBar())
         self.arrange = self.add(Arrangement())
         self.arrange.picked.connect(self._picked)
@@ -183,7 +188,7 @@ class Display(Page):
             night = self.link("moon", "Night light", "Use warmer colors to help block blue light", "night-light")
             s = self.switch_for(color, "night-light-enabled")
             night.put(s)
-        self.section("Scale & layout")
+        self.scale_title = self.section("Scale & layout")
         self.scale = DropButton()
         self.scale_row = self.row("scale", "Scale", "Change the size of text, apps, and other items", self.scale)
         self.scale.chosen.connect(lambda v: self.change(lambda s, m: s.set_scale(m, v)))
@@ -195,11 +200,11 @@ class Display(Page):
         self.turn.chosen.connect(lambda v: self.change(lambda s, m: s.set_turn(m, v)))
         self.rate = DropButton()
         self.row("rate", "Refresh rate", "A higher rate gives smoother motion, but also uses more power", self.rate)
-        self.rate.chosen.connect(lambda v: self.change(lambda s, m: m.use_mode(next(x for x in m.modes if x.id == v))))
+        self.rate.chosen.connect(lambda v: self.change(lambda s, m: s.set_mode(m, next(x for x in m.modes if x.id == v))))
         self.multi = self.expander("displays", "Multiple displays", "Choose the presentation mode for your displays")
         self.main = Check("Make this my main display")
         self.main.clicked.connect(self._main)
-        self.multi.row("Main display", "It shows the clock and the status icons of the taskbar", self.main)
+        self.multi.row("Main display", "It shows the desktop icons, and the status icons of the taskbar", self.main)
         self.section("Related settings")
         self.info = self.expander("display", "Advanced display", "Display information, refresh rate")
         self.facts = self.info.row("Display information", "")
@@ -211,6 +216,8 @@ class Display(Page):
 
     # -- reading
     def load(self):
+        if system.has("xrandr"):
+            system.run(["xrandr", "--verbose"], lambda text, _: setattr(self, "borrowed", displays.borrowed(text)))
         system.call(SESSION, displays.NAME, displays.PATH, displays.IFACE, "GetCurrentState", None, self._loaded)
 
     def _loaded(self, raw, error):
@@ -224,15 +231,24 @@ class Display(Page):
         self.tools.show()
         keep = self.selected.connector if self.selected else None
         self.state = displays.State(raw)
-        self.selected = self.state.by_connector(keep) or next((m for m in self.state.used if m.primary), None) or (self.state.used or self.state.monitors or [None])[0]
+        self.selected = self.state.by_connector(keep) or self._here() or next((m for m in self.state.used if m.primary), None) or (self.state.used or self.state.monitors or [None])[0]
         self.apply.hide()
         self.sync()
+
+    def _here(self):
+        """The display this window is on, so that a change is seen where it is made."""
+        handle = self.win.windowHandle()
+        m = self.state.by_connector(handle.screen().name()) if handle and handle.screen() else None
+        return m if m and m.on else None
 
     def sync(self):
         s, m = self.state, self.selected
         many = len(s.monitors) > 1
         self.arrange.show_state(s, m)
-        self.hint.setText("Select a display to change its settings. Drag displays to rearrange them." if many else m.name if m else "No display was found")
+        number = s.monitors.index(m) + 1 if m else 0
+        self.hint.setText(f"Display {number} is selected: {m.name}. Select another one to change its settings, or drag them to rearrange." if many and m
+                          else m.name if m else "No display was found")
+        self.scale_title.setText(f"Scale & layout of display {number}" if many and m else "Scale & layout")
         self.kind.setVisible(many)
         self.multi.setVisible(many)
         if many:
@@ -276,6 +292,14 @@ class Display(Page):
         """The desktop itself then asks to keep the change and takes it back after a while without an answer.
         That also works when the change made this window unusable."""
         self.apply.hide()
+        bad = self.state.zoomed(self.borrowed)
+        if bad:
+            self.win.tell("Display", f"This scale does not work together with {bad.name}.",
+                          "That display is connected to the second graphics chip of this computer. X11 cannot scale its picture, so it would "
+                          "be zoomed in. Use 100% on every display while it is connected. Different scales need a Wayland session, which "
+                          "can be chosen when you sign in.")
+            self.load()
+            return
 
         def done(_, error):
             if error:
@@ -286,6 +310,10 @@ class Display(Page):
     def identify(self):
         from PyQt5.QtGui import QGuiApplication
         if not self.state:
+            return
+        if wayland.native():
+            from gi.repository import GLib
+            wayland.ask("Identify", GLib.Variant("(a{ss})", ({m.connector: str(i + 1) for i, m in enumerate(self.state.monitors)},)))
             return
         self.badges = []
         for screen in QGuiApplication.screens():

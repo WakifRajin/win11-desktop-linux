@@ -6,6 +6,12 @@ of both the Ubuntu dock and the GNOME top bar. A GNOME Shell 46 extension
 
 ![The taskbar with Start open](../docs/screenshots/taskbar/start-dark.png)
 
+## Acrylic
+
+`lib/acrylic.js` gives the bar and every menu a blurred, tinted picture of what is behind it, taken once as it opens
+(the bar uses the wallpaper). `lib/appGlass.js` does the same for the menus of the other programs in this package. The
+switch is **Transparency effects**. If it fails on a computer, menus go back to solid backgrounds by themselves.
+
 ## Snapping, Alt+Tab and Task View
 
 **Snap layouts** open when the pointer rests on a window's maximize button, when a window is dragged to the top of
@@ -13,7 +19,11 @@ the screen, and with Super+Z (then the number of a layout and of a place in it).
 Super+Alt+Up and Down snap it to the top or bottom half. After a snap the other windows are offered for the free
 space. Snapped windows share their borders and form a group in Alt+Tab.
 
-**Alt+Tab** shows a picture of every window. Arrows move, Delete closes, Escape cancels.
+**Alt+Tab** shows a picture of every window, on the display you are working on. Arrows move, Delete closes, Escape
+cancels.
+
+**Shaking** a window by its title bar minimizes all others, and once
+more brings them back; Super+Home does the same.
 
 **Task View** (Super+Tab or its button) shows the windows and the desktops. Desktops stay until closed. Super+Ctrl+D
 makes one, Super+Ctrl+F4 closes it, Super+Ctrl+Left and Right move between them.
@@ -98,7 +108,11 @@ extensions, never in the running desktop.
     tests/run.sh snap snapmore                      snapping, snap layouts, snap groups
     tests/run.sh taskview                           Alt+Tab, Task View and desktops
     tests/run.sh desktopicons settingsapp           with the desktop icons, and the Settings app
+    tests/run.sh -m 2 -s 1920x1080 touches secondmenu   shaking, Windows keys, Alt+Tab and menus on both displays
+    tests/run.sh -m 2 -s 1920x1080 native           our own programs as Wayland programs, on two displays
+    tests/run.sh -s 1536x864 scrolling              scrolling them with two fingers and with the wheel
     tests/x11.sh bar start plain                    in an X11 session; plain: a program without a menu entry
+    SIZE=3072x1728 SCALE=2 tests/x11.sh edges       clicking and dragging at the edges of a window
     tests/aftercrash.sh                             on again after GNOME switched extensions off
     tests/lifecycle.sh                              install from source, log in, off, on, uninstall
 

@@ -1,12 +1,15 @@
 """Reusable Windows 11 style building blocks, shared in kind with File Explorer and Task Manager."""
-from PyQt5.QtCore import (QEasingCurve, QEvent, QEventLoop, QPoint, QPointF, QPropertyAnimation, QRect, QRectF, QSize, Qt,
+from PyQt5.QtCore import (QEvent, QEventLoop, QPoint, QPointF, QRect, QRectF, QSize, Qt,
                           QTimer, pyqtSignal)
 from PyQt5.QtGui import QBrush, QColor, QCursor, QFont, QFontMetrics, QGuiApplication, QImage, QLinearGradient, QMouseEvent, QPainter, QPainterPath, QPen, QPolygonF, QTransform
 from PyQt5.QtWidgets import (QAbstractButton, QAbstractScrollArea, QAction, QApplication, QCheckBox, QHBoxLayout, QLabel,
                              QLineEdit, QMenu, QRadioButton, QScrollBar, QSizePolicy, QStyle, QStyleOptionSlider, QVBoxLayout, QWidget)
 
-from . import x11
+from . import screens, wayland, x11
+from .frames import Beat
+from .glide import Glide
 from .icons import app_icon, art, glyph
+from .glass import paint_flyout
 from .theme import T
 from .tip import Tip
 
@@ -108,8 +111,12 @@ class FluentWindow(QWidget):
         self.update()
 
     @property
+    def floating(self):
+        return not self.windowState() & (Qt.WindowMaximized | Qt.WindowFullScreen)
+
+    @property
     def shadow(self):
-        return 0 if self.windowState() & (Qt.WindowMaximized | Qt.WindowFullScreen) else self.SHADOW
+        return self.SHADOW if self.floating else 0
 
     def inner(self):
         m = self.shadow
@@ -125,6 +132,7 @@ class FluentWindow(QWidget):
     def showEvent(self, e):
         super().showEvent(e)
         self._sync_shadow()
+        wayland.settle(self)
 
     def resizeEvent(self, e):
         super().resizeEvent(e)
@@ -142,7 +150,7 @@ class FluentWindow(QWidget):
     # -- painting -----------------------------------------------------------
     def body_path(self, rect, top=False, bottom=False):
         """rect as a path, rounded where it touches the window's corners."""
-        r = self.RADIUS if self.shadow else 0
+        r = self.RADIUS if self.floating else 0
         x, y, w, h = rect.x(), rect.y(), rect.width(), rect.height()
         path = QPainterPath()
         rt, rb = (r if top else 0), (r if bottom else 0)
@@ -202,14 +210,14 @@ class FluentWindow(QWidget):
             paint_shadow(p, inner, m, self.RADIUS, 70 if self.isActiveWindow() else 34)
         p.setRenderHint(QPainter.Antialiasing)
         self.paint_body(p, inner)
-        if m:
+        if self.floating:
             p.setPen(QPen(T.window_border, 1))
             p.setBrush(Qt.NoBrush)
             p.drawRoundedRect(QRectF(inner).adjusted(.25, .25, -.25, -.25), self.RADIUS, self.RADIUS)
 
     # -- moving and resizing ---------------------------------------------------
     def _edges(self, pos):
-        if not self.resizable or not self.shadow:
+        if not self.resizable or not self.shadow:       # none on Wayland, see wayland.Edges
             return Qt.Edges()
         r, k = self.inner(), 12
         edges = Qt.Edges()
@@ -350,7 +358,7 @@ class CaptionButton(FlatButton):
                 fill.setAlpha(230 if self.isDown() else 255)
                 colour = QColor("#FFFFFF")
                 win = self.window()
-                corner = getattr(win, "shadow", 0) and self.mapTo(win, self.rect().topRight()).x() >= win.inner().right() - 1
+                corner = getattr(win, "floating", False) and self.mapTo(win, self.rect().topRight()).x() >= win.inner().right() - 1
                 if corner:
                     path = QPainterPath()
                     path.addRoundedRect(QRectF(self.rect()).adjusted(-20, 0, -1, 20), 7, 7)
@@ -533,7 +541,7 @@ class FluentMenu(QMenu):
         self._style()
 
     def _left(self):
-        return 40 + (20 if self.marks else 0)
+        return 40 + (24 if self.marks else 0)
 
     def _style(self):
         self.setStyleSheet(f"""
@@ -550,7 +558,8 @@ class FluentMenu(QMenu):
             a.setCheckable(True)
             a.setChecked(checked)
             a.setProperty("mark", mark)
-            if not self.marks:
+            # A row without an icon has its mark in place of it. Only next to one is there a column for marks.
+            if not self.marks and (icon or pixmap is not None):
                 self.marks = True
                 self._style()
         if fn:
@@ -576,16 +585,18 @@ class FluentMenu(QMenu):
     def showEvent(self, e):
         super().showEvent(e)
         if self._parent_menu and self._parent_menu.isVisible():
-            shift = 2 * self.MARGIN - 2
-            right = self.x() > self._parent_menu.x()
-            self.move(self.x() - shift if right else self.x() + shift, self.y())
+            # Side by side, and never over each other: only the invisible margins around the two are.
+            above, over = self._parent_menu, 2 * self.MARGIN
+            right, room = self.x() > above.x(), wayland.beside(above)
+            if room:
+                right = room[1] >= self.width() - over or room[1] >= room[0]
+            self.move(above.x() + above.width() - over if right else above.x() - self.width() + over, self.y())
 
     def paintEvent(self, _):
         p = QPainter(self)
         m, dpr = self.MARGIN, self.devicePixelRatioF()
         box = self.rect().adjusted(m, m, -m, -m)
-        paint_shadow(p, box, m, 8, 62 if T.dark else 30)
-        rounded(p, box.adjusted(-1, -3, 1, 3), 8, T.flyout, T.flyout_border)
+        paint_flyout(p, self)
         p.setFont(T.font())
         for a in self.actions():
             r = self.actionGeometry(a)
@@ -600,14 +611,13 @@ class FluentMenu(QMenu):
             if a == self.activeAction() and on:
                 rounded(p, r.adjusted(0, 1, 0, -1), 4, T.flyout_hover)
             colour, x, cy = T.text if on else T.disabled, r.x() + 10, r.center().y() + 1
-            if self.marks:
-                if a.isCheckable() and a.isChecked():
-                    p.drawPixmap(x - 3, cy - 8, glyph(a.property("mark"), 16, colour, dpr))
-                x += 20
-            if getattr(a, "pixmap", None) is not None:
-                p.drawPixmap(x - 1, cy - 8, a.pixmap)
-            elif a.property("glyph"):
-                p.drawPixmap(x - 1, cy - 8, glyph(a.property("glyph"), 16, colour, dpr))
+            column, picture = x + (24 if self.marks else 0), getattr(a, "pixmap", None)
+            if picture is None and a.property("glyph"):
+                picture = glyph(a.property("glyph"), 16, colour, dpr)
+            if picture is not None:
+                p.drawPixmap(column - 1, cy - 8, picture)
+            if a.isCheckable() and a.isChecked():
+                p.drawPixmap((column if picture is None else x) - 1, cy - 8, glyph(a.property("mark"), 16, colour, dpr))
             text, _, keys = a.text().replace("&&", "&").partition("\t")
             p.setPen(colour)
             tx = m + self._left() - 4
@@ -628,7 +638,7 @@ class FluentScrollBar(QScrollBar):
         self.setAttribute(Qt.WA_Hover)
         self.setMouseTracking(True)
         self.near = 0.0
-        self.anim = QTimer(self, interval=16, timeout=self._step)
+        self.anim = Beat(self, self._step)
 
     def sizeHint(self):
         return QSize(14, 60) if self.orientation() == Qt.Vertical else QSize(60, 14)
@@ -638,9 +648,9 @@ class FluentScrollBar(QScrollBar):
             self.anim.start()
         return super().event(e)
 
-    def _step(self):
+    def _step(self, passed):
         goal = 1.0 if self.underMouse() or self.isSliderDown() else 0.0
-        self.near += max(-.2, min(.2, goal - self.near))
+        self.near += max(-passed / .08, min(passed / .08, goal - self.near))
         if abs(self.near - goal) < .01:
             self.near = goal
             self.anim.stop()
@@ -684,11 +694,7 @@ class SmoothScroller:
         self.setFrameShape(QAbstractScrollArea.NoFrame)
         self.setVerticalScrollBar(FluentScrollBar(Qt.Vertical, self))
         self.setHorizontalScrollBar(FluentScrollBar(Qt.Horizontal, self))
-        self._ease = QPropertyAnimation(self)
-        self._ease.setPropertyName(b"value")
-        self._ease.setDuration(170)
-        self._ease.setEasingCurve(QEasingCurve.OutCubic)
-        self._goal = None
+        self.glide = Glide(self)
         self._rest = QTimer(self, singleShot=True, interval=50, timeout=self.rehover)
         self.verticalScrollBar().valueChanged.connect(lambda _: self._rest.isActive() or self._rest.start())
 
@@ -705,23 +711,7 @@ class SmoothScroller:
         tap.deleteLater()
 
     def scroll_by_wheel(self, e):
-        pixels = e.pixelDelta()
-        horizontal = bool(e.modifiers() & Qt.ShiftModifier) or (self.verticalScrollBar().maximum() == 0 and self.horizontalScrollBar().maximum() > 0)
-        bar = self.horizontalScrollBar() if horizontal else self.verticalScrollBar()
-        if not pixels.isNull():
-            bar.setValue(bar.value() - (pixels.y() or pixels.x()))
-            self.horizontalScrollBar().setValue(self.horizontalScrollBar().value() - (pixels.x() if not horizontal else 0))
-        else:
-            step = (e.angleDelta().y() or e.angleDelta().x()) / 120 * 100
-            running = self._ease.state() == QPropertyAnimation.Running and self._ease.targetObject() is bar
-            goal = (self._goal if running else bar.value()) - step
-            self._goal = max(bar.minimum(), min(bar.maximum(), int(goal)))
-            self._ease.stop()
-            self._ease.setTargetObject(bar)
-            self._ease.setStartValue(bar.value())
-            self._ease.setEndValue(self._goal)
-            self._ease.start()
-        e.accept()
+        self.glide.scroll(e)
 
 
 # ------------------------------------------------------------------------- dialogs
@@ -815,6 +805,21 @@ class FluentDialog(FluentWindow):
             b.setFocus()
         return b
 
+    def _tell_size(self):
+        """Wayland knows no dialogs. Only a window that says it has one size is not offered snap layouts."""
+        window = self.windowHandle()
+        if window is not None and wayland.native():
+            window.setMinimumSize(self.size())
+            window.setMaximumSize(self.size())
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self._tell_size()
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        self._tell_size()
+
     def finish(self, value):
         if self.done_flag:
             return
@@ -841,7 +846,7 @@ class FluentDialog(FluentWindow):
     def open(self):
         self.adjustSize()
         parent = self.parentWidget()
-        area = (parent.window().frameGeometry() if parent else QGuiApplication.primaryScreen().availableGeometry())
+        area = (parent.window().frameGeometry() if parent else screens.room())
         self.move(area.center() - self.rect().center())
         self.show()
         return self

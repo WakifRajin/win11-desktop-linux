@@ -36,11 +36,33 @@ def load_image(path, px):
     return img
 
 
+def tidy(most=200 << 20):
+    """Keeps the pictures of videos and documents on the disk from growing without end: the oldest go."""
+    try:
+        files = sorted(((st.st_mtime, st.st_size, d.path) for d in os.scandir(CACHE) for st in [d.stat()]), reverse=True)
+    except OSError:
+        return
+    total = 0
+    for _, size, path in files:
+        total += size
+        if total > most:
+            try:
+                os.unlink(path)
+            except OSError:
+                pass
+
+
+_tidied = threading.Event()
+
+
 def make_thumb(path, ext, mtime, px):
     if ext in fs.IMAGE:
         return load_image(path, px)
     key = hashlib.md5(f"{path}|{mtime}|{px}".encode("utf-8", "surrogateescape")).hexdigest()
     out = os.path.join(CACHE, key + ".png")
+    if not _tidied.is_set():
+        _tidied.set()
+        tidy()
     if not os.path.exists(out):
         os.makedirs(CACHE, mode=0o700, exist_ok=True)
         tmp = os.path.join(CACHE, f"{key}.{threading.get_ident()}")
@@ -50,6 +72,10 @@ def make_thumb(path, ext, mtime, px):
             subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20, check=False)
             os.replace(tmp + ".png", out)
         except (OSError, subprocess.SubprocessError):
+            try:
+                os.unlink(tmp + ".png")
+            except OSError:
+                pass
             return QImage()
     return QImage(out)
 

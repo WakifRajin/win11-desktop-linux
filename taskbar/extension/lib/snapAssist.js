@@ -20,6 +20,7 @@ export class SnapAssist {
             accessible_name: 'Choose a window for this place',
             x: rect.x + margin, y: rect.y + margin, width: rect.width - 2 * margin, height: rect.height - 2 * margin});
         host.theme.track(this.actor);
+        host.acrylic?.behind(this.actor);
         Main.uiGroup.add_child(this.actor);
 
         const width = this.actor.width - 2 * inside, height = this.actor.height - 2 * inside;
@@ -42,6 +43,8 @@ export class SnapAssist {
         });
         this._places = this._places.slice(0, this.cards.length);
 
+        windows.forEach(w => w.connectObject('unmanaged', () => this.finish(null), this));
+        this._windows = windows;
         this._grab = Main.pushModal(this.actor, {actionMode: 0});
         this.actor.connect('captured-event', (_a, event) => this._onEvent(event));
         this.actor.grab_key_focus();
@@ -91,6 +94,7 @@ export class SnapAssist {
             return;
         Main.popModal(this._grab);
         this._grab = null;
+        this._windows.forEach(w => w.disconnectObject(this));
         const {actor} = this;
         actor.reactive = false;
         actor.ease({opacity: 0, duration: 120, mode: Clutter.AnimationMode.EASE_OUT_QUAD, onStopped: () => actor.destroy()});

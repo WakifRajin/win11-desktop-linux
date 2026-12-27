@@ -265,7 +265,7 @@ class NavPane(QAbstractScrollArea, SmoothScroller):
             self.drop_row = r
             self.spring.start()
             self.viewport().update()
-        urls = [u.toLocalFile() for u in e.mimeData().urls() if u.isLocalFile()]
+        urls = fs.from_urls(e.mimeData().urls())
         ok = r and urls and (fs.is_path(r.loc) or r.loc == "trash:") and r.loc not in urls
         if not ok:
             e.ignore()
@@ -275,7 +275,7 @@ class NavPane(QAbstractScrollArea, SmoothScroller):
         action = drop_action(urls, r.loc, e.keyboardModifiers())
         e.setDropAction(action)
         e.accept()
-        self.tip = self.tip or DropTip()
+        self.tip = self.tip or DropTip(self)
         self.tip.tell(action, r.label, self.viewport().mapToGlobal(e.pos()))
 
     def dragLeaveEvent(self, _):
@@ -287,7 +287,7 @@ class NavPane(QAbstractScrollArea, SmoothScroller):
 
     def dropEvent(self, e):
         r = self.row_at(e.pos())
-        urls = [u.toLocalFile() for u in e.mimeData().urls() if u.isLocalFile()]
+        urls = fs.from_urls(e.mimeData().urls())
         self.dragLeaveEvent(e)
         if r and urls and (fs.is_path(r.loc) or r.loc == "trash:"):
             action = drop_action(urls, r.loc, e.keyboardModifiers())

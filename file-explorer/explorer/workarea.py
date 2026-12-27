@@ -2,13 +2,21 @@
 from PyQt5.QtCore import QObject, QRect, QSocketNotifier, pyqtSignal
 from PyQt5.QtWidgets import QApplication
 
+from . import wayland
+
 
 class WorkAreas(QObject):
     changed = pyqtSignal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.x = None
+        self.x, self.known = None, {}
+        if wayland.native():
+            from gi.repository import Gio
+            self.bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+            self.bus.signal_subscribe(None, wayland.NAME, "AreasChanged", wayland.PATH, None, Gio.DBusSignalFlags.NONE, lambda *_: self.changed.emit())
+            self.bus.signal_subscribe(None, wayland.DISPLAYS, "MonitorsChanged", None, None, Gio.DBusSignalFlags.NONE, lambda *_: self.changed.emit())
+            Gio.bus_watch_name_on_connection(self.bus, wayland.NAME, Gio.BusNameWatcherFlags.NONE, lambda *_: self.changed.emit(), None)
         if QApplication.platformName() != "xcb":
             return
         try:
@@ -49,6 +57,12 @@ class WorkAreas(QObject):
         """The free part of a screen, relative to its corner, in Qt's own units."""
         full, k = screen.geometry(), screen.devicePixelRatio()
         best = None
+        if wayland.native():
+            best = next(iter(wayland.areas([screen.name()])), None) or self.known.get(screen.name())     # a locked screen has no extensions
+            if best and not best.isEmpty():
+                self.known[screen.name()] = best
+                return best
+            best = None
         if self.x:
             native = QRect(full.x(), full.y(), round(full.width() * k), round(full.height() * k))
             try:

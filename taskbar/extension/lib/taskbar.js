@@ -7,6 +7,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {AppRow, Preview} from './apps.js';
 import {BarButton, StartButton} from './buttons.js';
+import {SideClock} from './clock.js';
 import {scaleFactor} from './flyout.js';
 import {showStartContextMenu, showTaskbarMenu} from './menus.js';
 
@@ -31,6 +32,9 @@ class Win11Taskbar extends St.Widget {
         if (tray) {
             this.add_child(tray.left);
             this.add_child(tray.actor);
+        } else {
+            this.clock = new SideClock(host);
+            this.add_child(this.clock);
         }
 
         this.connect('button-release-event', (_a, event) => {
@@ -45,6 +49,7 @@ class Win11Taskbar extends St.Widget {
         Main.layoutManager.addChrome(this, {affectsStruts: true, trackFullscreen: true});
         Main.ctrlAltTabManager.addGroup(this, 'Taskbar', 'shell-focus-top-bar-symbolic');
         this.setMonitor(monitor);
+        host.acrylic?.bar(this);
     }
 
     setMonitor(monitor) {
@@ -129,7 +134,7 @@ class Win11Taskbar extends St.Widget {
             child.set_size(Math.round(w), height);
             actor.allocate(child);
         };
-        const left = natural(this.tray?.left), right = natural(this.tray?.actor);
+        const left = natural(this.tray?.left), right = natural(this.tray?.actor ?? this.clock);
         // Aligned left, Start has the very corner, and what else is at the left moves over to the tray.
         const atLeft = this.host.settings.get_string('alignment') === 'left';
         const from = atLeft ? 0 : left + 4 * s, to = width - right - (atLeft ? left : 0) - 4 * s;
@@ -137,7 +142,7 @@ class Win11Taskbar extends St.Widget {
         const wanted = atLeft ? from : (width - center) / 2;
         put(this.tray?.left, atLeft ? width - right - left : 0, left);
         put(this._center, Math.max(from, Math.min(wanted, to - center)), center);
-        put(this.tray?.actor, width - right, right);
+        put(this.tray?.actor ?? this.clock, width - right, right);
     }
 
     vfunc_key_press_event(event) {

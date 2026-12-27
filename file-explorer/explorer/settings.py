@@ -14,7 +14,7 @@ DEFAULTS = {
     "show_hidden": False, "show_ext": True, "checkboxes": False, "compact": False,
     "nav_pane": True, "nav_width": 208, "status_bar": True, "side_pane": "", "side_width": 296,
     "single_click": False, "confirm_trash": False, "show_recent": True,
-    "geometry": None, "maximized": False,
+    "geometry": None, "maximized": False, "picker_geometry": None, "picked_in": {},
     "pins": None, "favorites": [], "recent": [], "views": {}, "nav_open": ["thispc:"],
     "columns": {}, "home_collapsed": [],
 }
@@ -43,6 +43,8 @@ class Settings(QObject):
 
     def refresh(self):
         """Take over what other windows have saved meanwhile."""
+        if self._base is None:
+            return
         mine = {k for k, v in self._d.items() if v != self._base[k]}
         new = {k: v for k, v in self._read().items() if k not in mine and v != self._d[k]}
         self._d.update(new)
@@ -80,12 +82,15 @@ class Settings(QObject):
             self._base = copy.deepcopy(self._d)
         try:
             os.makedirs(CONFIG_DIR, exist_ok=True)
-            tmp = CONFIG + ".tmp"
+            tmp = f"{CONFIG}.{os.getpid()}.tmp"
             with open(tmp, "w", encoding="utf-8") as f:
                 json.dump(self._d, f, indent=1)
             os.replace(tmp, CONFIG)
         except OSError:
-            pass
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
 
     # -- per-folder view memory --------------------------------------------
     def view_for(self, loc):

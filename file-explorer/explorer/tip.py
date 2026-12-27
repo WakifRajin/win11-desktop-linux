@@ -1,9 +1,11 @@
 """The little popup with a hint or the details of a file. Qt's own has square corners, opens under the
 pointer and takes the mouse away from what it describes."""
-from PyQt5.QtCore import QEvent, QObject, QPropertyAnimation, QRect, Qt, QTimer
+from PyQt5.QtCore import QEvent, QObject, QRect, Qt, QTimer
 from PyQt5.QtGui import QFontMetrics, QGuiApplication, QPainter
 from PyQt5.QtWidgets import QApplication, QWidget
 
+from . import wayland
+from .frames import Move
 from .theme import T
 
 SHADOW, SIDE, TOP, WIDEST = 8, 9, 6, 380
@@ -20,7 +22,7 @@ class Tip(QWidget):
         self.setAttribute(Qt.WA_ShowWithoutActivating)
         self.text, self.rows, self.owner, self.area = "", [], None, None
         self.life = QTimer(self, singleShot=True, interval=8000, timeout=self.go)
-        self.fade = QPropertyAnimation(self, b"windowOpacity", self)
+        self.fade = Move(self, "windowOpacity")
         self.fade.setDuration(90)
 
     # -- for others -------------------------------------------------------------
@@ -66,17 +68,23 @@ class Tip(QWidget):
         if top + h > screen.bottom() - 4:
             top = over - h
         x = max(screen.left() + 4, min(x, screen.right() - w - 4))
+        if wayland.native() and self.isVisible():
+            self.hide()         # it cannot be moved while it is shown
         fresh = not self.isVisible()
         self.setGeometry(x - SHADOW, max(screen.top() + 4, top) - SHADOW, w + 2 * SHADOW, h + 2 * SHADOW)
         self.update()
         self.life.start()
         if fresh:
             self.fade.stop()
-            self.setWindowOpacity(0)
-            self.show()
-            self.fade.setStartValue(0.0)
-            self.fade.setEndValue(1.0)
-            self.fade.start()
+            if wayland.native():
+                wayland.attach(self, owner)
+                self.show()
+            else:
+                self.setWindowOpacity(0)
+                self.show()
+                self.fade.setStartValue(0.0)
+                self.fade.setEndValue(1.0)
+                self.fade.start()
             QApplication.instance().installEventFilter(self)
 
     def go(self):

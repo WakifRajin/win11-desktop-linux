@@ -74,6 +74,8 @@ function isWhite(path) {
         } catch {
             // Not a picture that can be read: leave it as it is.
         }
+        if (known.size > 200)       // some programs write a new file for every change
+            known.clear();
         known.set(path, white);
     }
     return known.get(path);

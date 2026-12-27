@@ -1,12 +1,13 @@
 """The Settings window: title bar, account, search, navigation, page titles and the way between pages."""
 import importlib
 
-from PyQt5.QtCore import QEasingCurve, QEvent, QPoint, QPointF, QPropertyAnimation, QRect, QRectF, Qt, QTimer, pyqtProperty, pyqtSignal
-from PyQt5.QtGui import QFont, QFontMetrics, QGuiApplication, QKeySequence, QPainter, QPainterPath, QPen, QPixmap
+from PyQt5.QtCore import QEasingCurve, QEvent, QPoint, QPointF, QRect, QRectF, Qt, QTimer, pyqtProperty, pyqtSignal
+from PyQt5.QtGui import QFont, QFontMetrics, QKeySequence, QPainter, QPainterPath, QPen, QPixmap
 from PyQt5.QtWidgets import QAbstractButton, QApplication, QHBoxLayout, QLineEdit, QShortcut, QVBoxLayout, QWidget
 
-from . import catalog, prefs, user
+from . import catalog, prefs, screens, system, user, wayland
 from .controls import animations_on, draw_cover, keyboard_used
+from .frames import Move
 from .icons import art, glyph
 from .theme import T
 from .widgets import CaptionButton, FlatButton, FluentWindow, HoldToMove, elide, focus_ring, message, paint_shadow, rounded
@@ -247,7 +248,7 @@ class NavList(QWidget):
         self.setMouseTracking(True)
         self.setFocusPolicy(Qt.TabFocus)
         self.setAccessibleName("Categories")
-        self.anim = QPropertyAnimation(self, b"mark", self)
+        self.anim = Move(self, "mark")
         self.anim.setDuration(240)
         self.anim.setEasingCurve(QEasingCurve.OutCubic)
         T.changed.connect(self.update)
@@ -294,7 +295,7 @@ class NavList(QWidget):
             p.drawText(r.adjusted(48, 0, -4, 0), Qt.AlignVCenter, title)
             if on and self.hasFocus() and keyboard_used():
                 focus_ring(p, r, 5)
-        left = abs(self._y - round(self._y)) if self.anim.state() == QPropertyAnimation.Running else 0
+        left = abs(self._y - round(self._y)) if self.anim.running() else 0
         h = 16 + 10 * left
         y = self._y * self.ROW + (self.ROW - 4) / 2
         rounded(p, QRectF(0, y - h / 2, 3, h), 1.5, T.accent)
@@ -426,7 +427,7 @@ class Stage(QWidget):
     def __init__(self):
         super().__init__()
         self.page, self.shot, self._k = None, None, 1.0
-        self.anim = QPropertyAnimation(self, b"k", self)
+        self.anim = Move(self, "k")
         self.anim.setDuration(230)
         self.anim.setEasingCurve(QEasingCurve.OutCubic)
         self.anim.finished.connect(self._done)
@@ -526,7 +527,7 @@ class SettingsWindow(FluentWindow):
 
     def _place(self):
         saved = prefs.load()
-        area = QGuiApplication.primaryScreen().availableGeometry()
+        area = screens.room()
         size = saved.get("size")
         w, h = size if isinstance(size, list) and len(size) == 2 and all(isinstance(n, int) and n > 200 for n in size) else (1180, 780)
         m = self.SHADOW
@@ -668,6 +669,7 @@ class SettingsWindow(FluentWindow):
         self.show()
         self.raise_()
         self.activateWindow()
+        wayland.bring_up(self)
 
     def closeEvent(self, e):
         if self.server:
@@ -677,4 +679,8 @@ class SettingsWindow(FluentWindow):
         r = self.inner()
         prefs.save(maximized=self.isMaximized(), **({} if self.isMaximized() else {"size": [r.width(), r.height()]}))
         super().closeEvent(e)
-        QApplication.instance().quit()
+        quit_ = QApplication.instance().quit
+        if system.UNDER_WAY:        # such as a package being removed: the window goes, the program sees it through
+            system.when_done[0] = quit_
+        else:
+            quit_()

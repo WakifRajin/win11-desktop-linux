@@ -8,6 +8,7 @@ import Shell from 'gi://Shell';
 import St from 'gi://St';
 
 import {scaleFactor} from './flyout.js';
+import {isPicker} from './pickers.js';
 
 const CORNERS_DECLARATIONS = `
 uniform vec2 size;
@@ -62,7 +63,7 @@ export function appIcon(window, size) {
 export function usableWindows(workspace) {
     return global.display.get_tab_list(Meta.TabList.NORMAL_ALL, workspace)
         .map(w => w.is_attached_dialog() ? w.get_transient_for() : w)
-        .filter((w, i, all) => w && !w.skip_taskbar && all.indexOf(w) === i);
+        .filter((w, i, all) => w && !w.skip_taskbar && !isPicker(w) && all.indexOf(w) === i);
 }
 
 // The window without its shadow, in this size. It follows the window's own size.

@@ -25,7 +25,7 @@ return await T.checks({
     'Super+Down: half again': async () => { await L.Down(); await T.wait(400); snap._assist?.finish(null); return is(a, part(0, 0, .5, 1)); },
     'Super+Right: its own size back': async () => { await L.Right(); return is(a, before); },
     'Super+Up and Down: maximize and back': async () => { await L.Up(); const m = a.get_maximized(); await T.wait(300); await L.Down(); return m === 3 && !a.get_maximized() && is(a, before); },
-    'Super+Z opens the layouts': async () => { await press('z'); await T.wait(300); await T.shot('snap-panel'); return !!snap._panel || 'none'; },
+    'Super+Z opens the layouts': async () => { await press('z'); await T.wait(300); await T.shot('snap-panel'); const p = snap._panel?.actor; return !!p && p.mapped && p.opacity === 255 && !p.has_clip || p?.opacity || 'none'; },
     'numbers pick a place': async () => { await T.key('2'); await T.wait(150); await T.shot('snap-numbers'); await T.key('1'); return is(a, part(0, 0, 2 / 3, 1)); },
     'the rest is offered': async () => { const ok = await T.until(() => snap._assist, 2000); await T.wait(300); await T.shot('snap-assist-third'); snap._assist?.finish(null); return ok; },
     'dragging away gives the size back': async () => {

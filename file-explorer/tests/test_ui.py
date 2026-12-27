@@ -15,8 +15,8 @@ with open(HOME + "/.config/user-dirs.dirs", "w") as f:
     f.write("".join(f'XDG_{k}_DIR="$HOME/{v}"\n' for k, v in (("DOCUMENTS", "Documents"), ("DOWNLOAD", "Downloads"), ("PICTURES", "Pictures"), ("DESKTOP", "Desktop"))))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from PyQt5.QtCore import QEventLoop, QMimeData, QPoint, Qt, QTimer, QUrl  # noqa: E402
-from PyQt5.QtGui import QDragEnterEvent, QDragMoveEvent, QDropEvent, QMouseEvent  # noqa: E402
+from PyQt5.QtCore import QEventLoop, QMimeData, QPoint, QPointF, Qt, QTimer, QUrl  # noqa: E402
+from PyQt5.QtGui import QDragEnterEvent, QDragMoveEvent, QDropEvent, QMouseEvent, QWheelEvent  # noqa: E402
 from PyQt5.QtTest import QTest  # noqa: E402
 from PyQt5.QtWidgets import QApplication, QLineEdit, QWidget  # noqa: E402
 
@@ -155,6 +155,69 @@ class UI(unittest.TestCase):
             v.verticalScrollBar().setValue(320)
             self.assertNotEqual(v.index_at(spot), before)
             self.assertEqual(v.hover, v.index_at(spot))
+
+    def test_touchpad(self):
+        for i in range(120):
+            open(f"{self.dir}/t{i:03}.txt", "w").close()
+        self.w.refresh()
+        self.settle()
+        vp, bar, zooms = self.v.viewport(), self.v.verticalScrollBar(), []
+        until(lambda: bar.maximum() > 1500)
+
+        def finger(px, angle, keys=Qt.NoModifier, phase=Qt.ScrollUpdate, source=Qt.MouseEventSynthesizedBySystem):
+            at = QPointF(vp.rect().center())
+            app.sendEvent(vp, QWheelEvent(at, QPointF(vp.mapToGlobal(at.toPoint())), QPoint(*px), QPoint(*angle), Qt.NoButton, keys, phase, False, source))
+        seen = []
+        bar.setValue(0)
+        bar.valueChanged.connect(seen.append)
+        for i in range(60):             # slowly: Qt reports less than a pixel, and the other direction, as no pixels at all
+            finger((0, 0), (0, -5))
+            if i % 10 == 0:
+                finger((0, 0), (0, 0))
+            pause(8)
+        pause(200)
+        self.assertEqual(seen, sorted(seen))
+        self.assertTrue(30 <= bar.value() <= 50, bar.value())      # and it stays where the fingers left it
+        for _ in range(3):              # flicks: it follows at once and rolls on, never back
+            was = bar.value()
+            for _ in range(12):
+                finger((0, -6), (0, -72))
+                pause(8)
+            self.assertGreater(bar.value() - was, 100)
+            pause(60)
+        was = bar.value()
+        pause(150)
+        self.assertGreater(bar.value(), was + 15)
+        self.assertEqual(seen, sorted(seen))
+        QTest.mousePress(vp, Qt.LeftButton, Qt.NoModifier, vp.rect().center())      # a tap holds it
+        QTest.mouseRelease(vp, Qt.LeftButton, Qt.NoModifier, vp.rect().center())
+        was = bar.value()
+        pause(150)
+        self.assertEqual(bar.value(), was)
+        finger((-9, 0), (-108, 0))      # sideways is not down
+        finger((-9, 1), (-108, 12))
+        pause(100)
+        self.assertEqual(bar.value(), was)
+        for _ in range(3):              # a wheel glides to its place, 100 for a notch
+            finger((0, 0), (0, -120), phase=Qt.NoScrollPhase, source=Qt.MouseEventNotSynthesized)
+        until(lambda: bar.value() == was + 300, 700)
+        self.assertEqual(bar.value(), was + 300)
+        finger((0, 0), (0, -120), phase=Qt.NoScrollPhase, source=Qt.MouseEventNotSynthesized)
+        pause(20)
+        finger((0, -5), (0, -60))       # until the fingers take over
+        now = bar.value()
+        pause(200)
+        self.assertEqual(bar.value(), now)
+        bar.setValue(0)                 # keys and the bar itself have the last word
+        finger((0, 0), (0, -120), phase=Qt.NoScrollPhase, source=Qt.MouseEventNotSynthesized)
+        pause(20)
+        bar.setValue(900)
+        pause(200)
+        self.assertEqual(bar.value(), 900)
+        self.v.zoomed.connect(zooms.append)
+        for _ in range(20):
+            finger((0, 5), (0, 60), Qt.ControlModifier)
+        self.assertEqual(zooms, [1, 1])
 
     def test_rubber_band(self):
         vp = self.v.viewport()

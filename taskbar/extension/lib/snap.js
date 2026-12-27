@@ -4,12 +4,15 @@ import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
+import Mtk from 'gi://Mtk';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {getPointerWatcher} from 'resource:///org/gnome/shell/ui/pointerWatcher.js';
 
+import {isNative} from './nativeWindows.js';
+import {isPicker} from './pickers.js';
 import {scaleFactor} from './flyout.js';
 import {usableWindows} from './pictures.js';
 import {SnapAssist} from './snapAssist.js';
@@ -33,7 +36,7 @@ const SIDES = new Map([
 
 const isMaximized = w => w.get_maximized() === Meta.MaximizeFlags.BOTH;
 const canSnap = w => w && w.get_window_type() === Meta.WindowType.NORMAL && w.allows_move() && w.allows_resize() &&
-    !w.is_fullscreen() && !w.skip_taskbar && !w.is_attached_dialog();
+    !w.is_fullscreen() && !w.skip_taskbar && !isPicker(w) && !w.is_attached_dialog() && !(isNative(w) && w.get_transient_for());
 
 export class Snap {
     constructor(host) {
@@ -52,7 +55,7 @@ export class Snap {
             'grab-op-end', () => this._onRelease(),
             // On X11 the panel itself takes the focus when it is opened with the keys.
             'notify::focus-window', () => this._modalPanel || this._opening || this._closePanel(), this);
-        Main.layoutManager.connectObject('monitors-changed', () => this._refit(), this);
+        Main.layoutManager.connectObject('monitors-changed', () => this._refit(true), this);
         global.display.connectObject('workareas-changed', () => this._refit(), this);
         this._watch = getPointerWatcher().addWatch(60, (x, y) => this._onPointer(x, y));
     }
@@ -124,7 +127,7 @@ export class Snap {
     _joinable(window, zone, monitor) {
         const stack = global.display.sort_windows_by_stacking(
             global.workspace_manager.get_active_workspace().list_windows()
-                .filter(w => w !== window && !w.minimized && !w.skip_taskbar && w.get_monitor() === monitor));
+                .filter(w => w !== window && !w.minimized && !w.skip_taskbar && !isPicker(w) && w.get_monitor() === monitor));
         const group = this._states.get(stack.at(-1))?.group;
         return group?.windows.some(w => !overlap(this._states.get(w).zone, zone)) ? group : null;
     }
@@ -157,19 +160,37 @@ export class Snap {
             return;
         const slide = animate ? this._picture(window, window.get_frame_rect()) : () => {};
         this._forget(window);
-        const {before} = state;
+        const before = this._here(state.before, state.monitor);
         window.move_resize_frame(true, before.x, before.y, before.width, before.height);
         slide(before);
     }
 
+    // The size and place from before, at the same spot of the display the window is on by now.
+    _here(before, monitor) {
+        const at = global.display.get_monitor_index_for_rect(new Mtk.Rectangle(before));
+        if (at === monitor || at < 0 || monitor >= global.display.get_n_monitors())
+            return before;
+        const from = this._area(at), to = this._area(monitor);
+        const width = Math.min(before.width, to.width), height = Math.min(before.height, to.height);
+        return {width, height,
+            x: Math.clamp(to.x + before.x - from.x, to.x, to.x + to.width - width),
+            y: Math.clamp(to.y + before.y - from.y, to.y, to.y + to.height - height)};
+    }
+
     // The screen or its work area changed.
-    _refit() {
+    _refit(displays = false) {
+        this._renumbered ||= displays;
         this._closePanel();
         this._assist?.destroy();
         this._later('refit', 400, () => {
             const count = global.display.get_n_monitors();
+            if (this._renumbered) {     // they are known by number, and GNOME has put the windows where they belong
+                for (const [window, state] of this._states)
+                    state.monitor = state.group.monitor = window.get_monitor();
+            }
+            this._renumbered = false;
             for (const [window, state] of this._states) {
-                if (state.monitor >= count || isMaximized(window)) {
+                if (state.monitor < 0 || state.monitor >= count || isMaximized(window)) {
                     this._leave(window);
                     continue;
                 }
@@ -358,7 +379,7 @@ export class Snap {
         const state = this._states.get(window);
         this._forget(window);
         if (state) {
-            const {before} = state;
+            const before = this._here(state.before, state.monitor);
             Main.wm.skipNextEffect(window.get_compositor_private());
             window.move_resize_frame(true, before.x, before.y, before.width, before.height);
         }

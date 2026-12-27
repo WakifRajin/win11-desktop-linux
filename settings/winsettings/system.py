@@ -110,13 +110,21 @@ def start(args, write=False):
         return False
 
 
+UNDER_WAY = set()       # what runs as administrator; it must not lose the program that reads what it says
+when_done = [None]
+
+
 def as_admin(args, done=None):
     """pkexec shows the system's own password window."""
     def finished(text, error):
+        UNDER_WAY.discard(finished)
+        if not UNDER_WAY and callable(when_done[0]):
+            QTimer.singleShot(0, when_done[0])
         if error and ("dismissed" in str(error) or "Not authorized" in str(error)):
             error = Failed("")      # cancelled: nothing to say
         if done:
             done(text, error)
+    UNDER_WAY.add(finished)
     return run(["pkexec"] + list(args), finished, write=True)
 
 

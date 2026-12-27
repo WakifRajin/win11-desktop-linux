@@ -100,7 +100,8 @@ Type an address such as `smb://server/share` or `sftp://host/path` in the addres
 - Drag to and from folders, the Recycle Bin, apps and File Explorer windows
 - Rename in place, type to find, <kbd>Ctrl</kbd>+wheel to resize, undo, and the other shortcuts below
 - Works on several displays, and leaves room for panels and the taskbar
-- *Desktop icon settings*, in the Recycle Bin's menu, adds This PC, your own folder and Network
+- *Desktop icon settings* chooses among This PC, your own folder, Network, Recycle Bin and Control Panel; it is in Settings under
+  Personalization > Themes, and in the menu of these icons
 
 App launchers show their name and icon once you allow them: open one and choose *Always allow*.
 On GNOME this switches off the "Desktop Icons NG" extension, and switches it on again only if it was on before.
@@ -133,7 +134,7 @@ win11-file-explorer thispc:                     # also home:, gallery: and trash
 win11-file-explorer --select ~/notes.txt        # shows the file selected in its folder
 win11-file-explorer --properties ~/notes.txt    # the same, and opens its Properties
 win11-file-explorer --make-default              # opens folders with it; --undo-default goes back
-win11-file-explorer --desktop-on                # shows the desktop icons; also --desktop-off, --desktop-status
+win11-file-explorer --desktop-on                # shows the desktop icons; also --desktop-off, --desktop-status, --desktop-icon-settings
 ```
 
 ## How it differs from Windows
@@ -152,6 +153,13 @@ win11-file-explorer --desktop-on                # shows the desktop icons; also 
 **Can it replace Nautilus, Nemo, Dolphin or Thunar?**
 Yes. `win11-file-explorer --make-default` makes folders open with it, and `win11-file-explorer --undo-default` goes
 back to your desktop's own file manager, which stays installed all along.
+
+**Do other apps use its Open and Save As windows?**
+
+Once it is the default app, yes: every app that asks the desktop for a file window gets it. Chrome does, and so do sandboxed apps
+(Snap and Flatpak). Apps that draw a file window themselves keep their own, and no program can change that. VS Code asks for
+version 4 of the portal's file window, which Ubuntu 24.04 does not have yet, so there it shows its old one. If
+something goes wrong, your desktop's own file window opens instead. `--undo-default` takes it away again.
 
 **"Show in folder" still opens GNOME Files sometimes. Why?**
 Only one program can answer those requests at a time. If GNOME Files is already running when the first request
@@ -177,6 +185,7 @@ There is nothing to build. Edit the code and run `./file-explorer`.
 | `explorer/ops.py`, `jobs.py` | File operations and undo; progress, conflicts and clipboard |
 | `explorer/fs.py`, `thumbs.py`, `launch.py`, `settings.py` | Listing, drives, recycle bin, search; thumbnails; opening files; settings |
 | `explorer/desktop.py`, `desktopgrid.py`, `workarea.py`, `desktopmode.py` | Desktop icons; which cell each is in; space left by panels; switching them on and off |
+| `explorer/picker.py`, `portal.py` | The Open and Save As windows for other programs; the backend of xdg-desktop-portal that shows them |
 | `explorer/service.py`, `defaults.py` | "Show in folder" for other programs, over D-Bus; becoming the default app |
 | `explorer/theme.py`, `icons.py`, `widgets.py`, `x11.py` | Colours, artwork, controls, window shadow |
 

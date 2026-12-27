@@ -58,6 +58,12 @@
 
 .win11-clock { spacing: 10px; }
 .win11-clock StLabel { font-size: 12px; font-feature-settings: "tnum"; }
+.win11-side-clock StLabel { font-size: 12px; font-feature-settings: "tnum"; }
+.win11-side-clock { height: 38px; margin: 4px 12px 4px 0; padding: 0 7px; border-radius: 5px; border: 1px solid transparent; transition-duration: 120ms; }
+.win11-dark .win11-side-clock { color: #ffffff; }
+.win11-light .win11-side-clock { color: #1a1a1a; }
+.win11-dark .win11-side-clock:hover, .win11-dark .win11-side-clock:focus, .win11-dark .win11-side-clock:checked { background-color: rgba(255,255,255,0.085); border-color: rgba(255,255,255,0.05); }
+.win11-light .win11-side-clock:hover, .win11-light .win11-side-clock:focus, .win11-light .win11-side-clock:checked { background-color: rgba(255,255,255,0.70); border-color: rgba(0,0,0,0.05); }
 .win11-bell { icon-size: 16px; }
 .win11-dark .win11-bell.unread { color: #4cc2ff; }
 .win11-light .win11-bell.unread { color: #0067c0; }
@@ -83,6 +89,9 @@
 /* Slightly see-through, for the blur that Blur my Shell puts behind these. */
 .win11-dark.win11-native .popup-menu-content { background-color: rgba(44,44,44,0.98) !important; border-color: #454545 !important; color: #ffffff !important; }
 .win11-light.win11-native .popup-menu-content { background-color: rgba(249,249,249,0.98) !important; border-color: #d0d0d0 !important; color: #1a1a1a !important; }
+.win11-flyout.acrylic, .win11-dark.win11-native .popup-menu-content.acrylic, .win11-light.win11-native .popup-menu-content.acrylic { background-color: transparent !important; box-shadow: 0 6px 18px 0 rgba(0,0,0,0.002) !important; }
+.win11-dark.win11-flyout.acrylic, .win11-dark.win11-native .popup-menu-content.acrylic { border-color: rgba(255,255,255,0.13) !important; }
+.win11-light.win11-flyout.acrylic, .win11-light.win11-native .popup-menu-content.acrylic { border-color: rgba(0,0,0,0.14) !important; }
 .win11-dark.win11-native { color: #ffffff !important; }
 .win11-light.win11-native { color: #1a1a1a !important; }
 
@@ -337,6 +346,12 @@
 .win11-banners.win11-dark .notification-banner { background-color: #2c2c2c !important; border-color: #454545 !important; color: #ffffff !important; }
 .win11-banners.win11-light .notification-banner { background-color: #f9f9f9 !important; border-color: #d0d0d0 !important; color: #1a1a1a !important; }
 
+.win11-banners .notification-banner.acrylic { background-color: transparent !important; box-shadow: none !important; }
+.win11-banners.win11-dark .notification-banner.acrylic { border-color: rgba(255,255,255,0.13) !important; }
+.win11-banners.win11-light .notification-banner.acrylic { border-color: rgba(0,0,0,0.14) !important; }
+.win11-dark.win11-native .acrylic .message { background-color: rgba(255,255,255,0.055) !important; border-color: rgba(255,255,255,0.06) !important; }
+.win11-light.win11-native .acrylic .message { background-color: rgba(255,255,255,0.70) !important; border-color: rgba(0,0,0,0.07) !important; }
+
 /* -- pictures of windows: Alt+Tab, Task View and the snap suggestions -- */
 .win11-card { padding: 0 8px 8px 8px; border-radius: 8px; border: none; box-shadow: none; background-color: transparent; font-weight: normal; transition-duration: 80ms; }
 .win11-card-header { height: 34px; spacing: 8px; }
@@ -422,3 +437,8 @@
 .win11-dark .win11-group-card { background-color: #343434; border-color: #4a4a4a; box-shadow: 0 8px 24px 0 rgba(0,0,0,0.4); color: #ffffff; }
 .win11-light .win11-group-card { background-color: #ffffff; border-color: #d8d8d8; box-shadow: 0 8px 24px 0 rgba(0,0,0,0.18); color: #1a1a1a; }
 .win11-group-title { font-size: 16px; font-weight: bold; }
+
+/* Our own windows in a Wayland session, see lib/nativeWindows.js. */
+.win11-window-shadow { border-radius: 8px; box-shadow: 0 2px 18px 0 rgba(0, 0, 0, 0.28); }
+.win11-window-shadow:focus { box-shadow: 0 4px 24px 1px rgba(0, 0, 0, 0.45); }
+.win11-display-number { width: 150px; height: 150px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.1); background-color: #2c2c2c; color: #ffffff; font-size: 76px; font-weight: 600; text-align: center; padding-top: 22px; }

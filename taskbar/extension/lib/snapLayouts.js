@@ -75,6 +75,7 @@ export class LayoutsPanel {
             layout_manager: new Clutter.GridLayout({
                 column_spacing: 12 * s, row_spacing: 12 * s}), accessible_name: 'Snap layouts'});
         host.theme.track(this.actor);
+        host.acrylic?.behind(this.actor);
         const columns = inOneRow ? layouts.length : layouts.length > 4 ? 3 : 2;
         const portrait = area.height > area.width;
         const width = (portrait ? 58 : MINI) * s, height = (portrait ? 92 : 62) * s;

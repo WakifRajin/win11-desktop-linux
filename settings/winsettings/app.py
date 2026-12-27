@@ -3,15 +3,17 @@ import argparse
 import os
 import signal
 import sys
+import traceback
 
-from PyQt5.QtCore import QCoreApplication, QEvent, QObject, Qt, QTimer
+from PyQt5.QtCore import QCoreApplication, QEvent, QObject, Qt
 from PyQt5.QtGui import QIcon
 from PyQt5.QtNetwork import QLocalServer, QLocalSocket
 from PyQt5.QtWidgets import QApplication
 
-from . import __version__, catalog
+from . import __version__, catalog, wayland
+from .screens import FollowScale
 from .theme import T
-from .widgets import app_stylesheet
+from .widgets import FluentWindow, app_stylesheet
 
 
 class InputWatcher(QObject):
@@ -31,15 +33,15 @@ def create_app(argv):
     QCoreApplication.setAttribute(Qt.AA_UseHighDpiPixmaps)
     QApplication.setHighDpiScaleFactorRoundingPolicy(Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
     args = [argv[0]]
-    if os.environ.get("DISPLAY") and not os.environ.get("QT_QPA_PLATFORM"):
-        args += ["-platform", "xcb"]        # window shadows and snapping need X11 or XWayland
-    app = QApplication(args)
+    app = QApplication(args + wayland.platform())
+    wayland.start(app, FluentWindow)
     app.setApplicationName("win11-settings")     # also the class of the window
     app.setDesktopFileName("win11-settings")
     app.setStyle("Fusion")
     T.changed.connect(lambda: app.setStyleSheet(app_stylesheet()))
     T.start("system")
     app.setFont(T.font())
+    app.scale = FollowScale(app)
     paths = QIcon.themeSearchPaths()
     dirs = [os.path.expanduser("~/.local/share")] + (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":")
     QIcon.setThemeSearchPaths(paths + [p for d in dirs if os.path.isdir(p := d + "/icons") and p not in paths])
@@ -89,6 +91,7 @@ def listen(window):
 
 
 def main():
+    from gi.repository import GLib
     parser = argparse.ArgumentParser(prog="win11-settings", description="Windows 11 style settings for Linux.",
                                      epilog="Pages: " + ", ".join(catalog.PAGES))
     parser.add_argument("page", nargs="?", help="page to open, also as ms-settings:PAGE")
@@ -100,13 +103,12 @@ def main():
     app = create_app(sys.argv)
     if hand_over(page):
         return 0
+    # Without this an error in one action would close the whole program.
+    sys.excepthook = lambda *exc: traceback.print_exception(*exc)
     from .window import SettingsWindow
     w = SettingsWindow(page or "home")
     w.server = listen(w)
     w.show()
     for sig in (signal.SIGINT, signal.SIGTERM):
-        signal.signal(sig, lambda *_: w.close())
-    tick = QTimer()
-    tick.start(1000)
-    tick.timeout.connect(lambda: None)      # lets Python notice signals
+        GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, sig, lambda: w.close() or True)
     return app.exec_()

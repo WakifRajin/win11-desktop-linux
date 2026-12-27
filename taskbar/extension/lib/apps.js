@@ -13,14 +13,16 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {BarButton} from './buttons.js';
 import {scaleFactor} from './flyout.js';
+import {glide} from './glide.js';
 import {showAppMenu} from './menus.js';
+import {isPicker} from './pickers.js';
 
 const HOVER_DELAY = 400;
 const FILE_DRAG_DELAY = 500;
 
 export function windowsOf(app, isolate, monitorIndex = -1) {
     const workspace = global.workspace_manager.get_active_workspace();
-    return app.get_windows().filter(w => !w.skip_taskbar &&
+    return app.get_windows().filter(w => !w.skip_taskbar && !isPicker(w) &&
         (!isolate || w.located_on_workspace(workspace)) &&
         (monitorIndex < 0 || w.get_monitor() === monitorIndex));
 }
@@ -87,7 +89,7 @@ class Win11AppButton extends BarButton {
     sync() {
         const windows = this.windows;
         const focus = global.display.focus_window;
-        const active = windows.some(w => w === focus || w.appears_focused);
+        const active = windows.some(w => w === focus || w === focus?._win11Owner || w.appears_focused);
         const urgent = !active && (windows.some(w => w.urgent || w.demands_attention) ||
             this._host.launchers.get(this.app.get_id()).urgent);
         this._toggleClass('running', windows.length > 0);
@@ -467,6 +469,7 @@ export class Preview {
         this.actor = new St.BoxLayout({style_class: 'win11-flyout win11-preview'});
         this.area.add_child(this.actor);
         this._host.theme.track(this.actor);
+        this._host.acrylic?.behind(this.actor);
         Main.layoutManager.addTopChrome(this.area, {affectsInputRegion: true});
         this.area.connect('notify::hover', () => this.area.hover ? this.keep() : this.queueHide());
         this.area.connect('button-press-event', () => Clutter.EVENT_STOP);
@@ -519,8 +522,8 @@ export class Preview {
         let box = this.actor;
         if (asList) {
             box = new St.BoxLayout({style_class: 'win11-preview-list', vertical: true, x_expand: true});
-            this.actor.add_child(new St.ScrollView({hscrollbar_policy: St.PolicyType.NEVER, overlay_scrollbars: true,
-                child: box, style: `max-height: ${Math.floor((this._bar.y - monitor.y) / s) - 40}px;`}));
+            this.actor.add_child(glide(new St.ScrollView({hscrollbar_policy: St.PolicyType.NEVER, overlay_scrollbars: true,
+                child: box, style: `max-height: ${Math.floor((this._bar.y - monitor.y) / s) - 40}px;`})));
         }
         this.cards.forEach(c => box.add_child(c));
         // Without its style a new box does not count the gaps between its rows.

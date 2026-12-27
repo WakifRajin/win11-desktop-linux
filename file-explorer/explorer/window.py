@@ -2,12 +2,13 @@
 import os
 from urllib.parse import unquote, urlparse
 
+from PyQt5 import sip
 from PyQt5.QtCore import QEvent, QPoint, QRectF, QSize, Qt, QTimer
-from PyQt5.QtGui import QFontMetrics, QGuiApplication, QKeySequence, QPainter
+from PyQt5.QtGui import QFontMetrics, QKeySequence, QPainter
 from PyQt5.QtWidgets import QApplication, QHBoxLayout, QLineEdit, QPlainTextEdit, QShortcut, QStackedWidget, QVBoxLayout, QWidget
 from gi.repository import Gio, GLib
 
-from . import dialogs, fs, launch, ops
+from . import dialogs, fs, launch, ops, screens
 from .addressbar import AddressBar, SearchBox
 from .icons import art
 from .itemview import MODE_ORDER
@@ -165,7 +166,7 @@ class ExplorerWindow(FluentWindow):
         self._clip()
 
     def _place(self):
-        area = QGuiApplication.primaryScreen().availableGeometry()
+        area = screens.room()
         w, h = S["geometry"] or (1130, 660)
         w, h = min(w, area.width() - 40), min(h, area.height() - 40)
         m, step = self.SHADOW, 28 * ((len(windows) - 1) % 8)
@@ -662,13 +663,16 @@ class ExplorerWindow(FluentWindow):
 
         def done(v, result):
             QApplication.restoreOverrideCursor()
+            gone = sip.isdeleted(self) or not self.isVisible()      # closed in the meantime
             try:
                 v.mount_finish(result)
             except GLib.Error as exc:
-                if not exc.matches(Gio.io_error_quark(), Gio.IOErrorEnum.FAILED_HANDLED) and not exc.matches(Gio.io_error_quark(), Gio.IOErrorEnum.CANCELLED):
+                if not gone and not exc.matches(Gio.io_error_quark(), Gio.IOErrorEnum.FAILED_HANDLED) and not exc.matches(Gio.io_error_quark(), Gio.IOErrorEnum.CANCELLED):
                     message(self, "Location is not available", f"{entry.name} is not accessible.", "error", detail=exc.message)
                 return
             fs.Drives._entries = None
+            if gone:
+                return
             self.nav.rebuild()
             m = v.get_mount()
             path = m.get_root().get_path() if m else None
@@ -683,15 +687,16 @@ class ExplorerWindow(FluentWindow):
 
         def done(g, result):
             QApplication.restoreOverrideCursor()
+            gone = sip.isdeleted(self) or not self.isVisible()      # closed in the meantime
             try:
                 g.mount_enclosing_volume_finish(result)
             except GLib.Error as exc:
                 if not exc.matches(Gio.io_error_quark(), Gio.IOErrorEnum.ALREADY_MOUNTED):
-                    if not exc.matches(Gio.io_error_quark(), Gio.IOErrorEnum.FAILED_HANDLED):
+                    if not gone and not exc.matches(Gio.io_error_quark(), Gio.IOErrorEnum.FAILED_HANDLED):
                         message(self, "Network Error", f"File Explorer can't access {uri}", "error", detail=exc.message)
                     return
             path = f.get_path()
-            if path and tab in self.tabs:
+            if path and not gone and tab in self.tabs:
                 tab.navigate(path)
         QApplication.setOverrideCursor(Qt.BusyCursor)
         self.mount_op = MountOp(self)

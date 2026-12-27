@@ -80,9 +80,9 @@ Object.assign(list, {
         const a = await T.until(() => dateMenu.menu.isOpen, 1500);
         await T.key('Super_L', 'v');
         await T.until(() => !dateMenu.menu.isOpen, 1500);
-        await T.key('Super_L', 's');
+        await T.key('Super_L', 'a');
         const b = await T.until(() => quickSettings.menu.isOpen, 1500);
-        await T.key('Super_L', 's');
+        await T.key('Super_L', 'a');
         return a && b && await T.until(() => !quickSettings.menu.isOpen, 1500) || [a, b];
     },
     'everything is closed again': async () => {

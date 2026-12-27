@@ -186,6 +186,9 @@ class Colors(Page):
         self.row("brush", "Choose your mode", "Change the colors that appear on the taskbar and in your apps", mode)
         self.bind(s, "color-scheme", lambda v: mode.set_value(v == "prefer-dark"))
         mode.chosen.connect(looks.set_dark)
+        bar = system.taskbar()
+        if bar.has("transparency") and system.taskbar_on():
+            self.switch("transparency", "Transparency effects", "Windows and surfaces appear translucent", bar, "transparency")
         self.names, now = looks.accents()
         self.swatches = {}
         if self.names:

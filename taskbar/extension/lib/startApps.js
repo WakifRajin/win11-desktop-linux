@@ -3,6 +3,7 @@ import Clutter from 'gi://Clutter';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
 
+import {glide} from './glide.js';
 import {ContextMenu, scaleFactor} from './flyout.js';
 import {lookup} from './menus.js';
 import {appTile, gridLayout, pillButton, rowButton, sectionHeader} from './startPieces.js';
@@ -227,6 +228,7 @@ class GroupOverlay {
         const rows = Math.ceil(apps.length / columns), room = Math.floor((this._start.pagesHeight / s - 110) / 82);
         const scroll = new St.ScrollView({hscrollbar_policy: St.PolicyType.NEVER, overlay_scrollbars: true,
             style: `height: ${Math.min(rows, Math.max(1, room)) * 82}px;`, child: grid.boxed()});
+        glide(scroll);
         this._card.add_child(scroll);
         this._start.keepInView(scroll);
         this.actor.show();

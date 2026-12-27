@@ -3,13 +3,14 @@ import argparse
 import os
 import signal
 import sys
+import traceback
 from urllib.parse import unquote, urlparse
 
 from PyQt5.QtCore import QCoreApplication, QEvent, QObject, Qt, QTimer
 from PyQt5.QtGui import QIcon
 from PyQt5.QtWidgets import QApplication
 
-from . import __version__, fs
+from . import __version__, fs, wayland
 from .settings import S
 from .theme import T
 from .widgets import app_stylesheet
@@ -27,16 +28,14 @@ class InputWatcher(QObject):
         return False
 
 
-def create_app(argv):
+def create_app(argv, native=True, name="win11-file-explorer"):
     QCoreApplication.setAttribute(Qt.AA_EnableHighDpiScaling)
     QCoreApplication.setAttribute(Qt.AA_UseHighDpiPixmaps)
     QApplication.setHighDpiScaleFactorRoundingPolicy(Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
     args = [argv[0]]
-    if os.environ.get("DISPLAY") and not os.environ.get("QT_QPA_PLATFORM"):
-        args += ["-platform", "xcb"]        # window shadows and snapping need X11 or XWayland
-    app = QApplication(args)
+    app = QApplication(args + wayland.platform(native))
     app.setApplicationName("File Explorer")
-    app.setDesktopFileName("win11-file-explorer")
+    app.setDesktopFileName(name)
     app.setStyle("Fusion")
     fs.init_known()
     S.load()
@@ -50,8 +49,12 @@ def create_app(argv):
         QIcon.setThemeName(T.icon_theme())      # for the icons of other programs
     QIcon.setFallbackThemeName("hicolor")
     from .jobs import Clip
+    from .screens import FollowScale
+    from .widgets import FluentWindow
+    wayland.start(app, FluentWindow)
     Clip.start()
     app.watcher = InputWatcher()
+    app.scale = FollowScale(app)
     app.installEventFilter(app.watcher)
     return app
 
@@ -100,11 +103,14 @@ def main():
     how.add_argument("--properties", action="store_true", help="the same, and open their Properties")
     how.add_argument("--make-default", action="store_true", help='open folders with File Explorer, and "Show in folder" in other apps')
     how.add_argument("--undo-default", action="store_true", help="go back to your desktop's own file manager")
+    how.add_argument("--pick", action="store_true", help=argparse.SUPPRESS)         # the Open and Save windows of other programs, see picker.py
     how.add_argument("--desktop", action="store_true", help="show the icons on the desktop")
     how.add_argument("--desktop-on", action="store_true", help="use File Explorer for the desktop icons, now and at every login")
     how.add_argument("--desktop-off", action="store_true", help="go back to your desktop's own icons")
     how.add_argument("--desktop-status", action="store_true", help="tell whether File Explorer shows the desktop icons")
+    how.add_argument("--desktop-icon-settings", action="store_true", help="choose which system icons are on the desktop")
     how.add_argument("--desktop-restart", action="store_true", help=argparse.SUPPRESS)      # after an update
+    how.add_argument("--desktop-native", action="store_true", help=argparse.SUPPRESS)       # started by the taskbar extension
     parser.add_argument("--version", action="version", version=f"File Explorer {__version__}")
     opts = parser.parse_args()
     if opts.make_default or opts.undo_default:
@@ -113,13 +119,23 @@ def main():
     if opts.desktop_on or opts.desktop_off or opts.desktop_status:
         from . import desktopmode
         return desktopmode.turn_on() if opts.desktop_on else desktopmode.turn_off() if opts.desktop_off else desktopmode.status()
+    if opts.desktop_icon_settings:
+        from . import desktopmode
+        return desktopmode.icon_settings()
     if opts.desktop_restart:
         from . import desktopmode
         return desktopmode.restart()
-    if opts.desktop:
+    if opts.desktop or opts.desktop_native:
         from .desktop import main as desktop
-        return desktop()
-    app = create_app(sys.argv)
+        return desktop(opts.desktop_native)
+    from gi.repository import GLib
+    app = create_app(["win11-file-picker"], name="win11-file-picker") if opts.pick else create_app(sys.argv)
+    # Without this an error in one action would close every window, and stop what they are copying.
+    sys.excepthook = lambda *exc: traceback.print_exception(*exc)
+    S.share()
+    if opts.pick:
+        from .picker import main as pick
+        return pick(app)
     from .window import open_window
     if opts.select or opts.properties:
         folders, items = to_items(opts.locations)
@@ -131,10 +147,11 @@ def main():
         entries = [e for e in map(fs.make_entry, items) if e]
         if entries:
             when_active(w, lambda: w.properties(entries))
-    signal.signal(signal.SIGINT, lambda *_: app.quit())
-    tick = QTimer()
-    tick.start(400)
-    tick.timeout.connect(lambda: None)      # lets Python notice Ctrl+C
+    GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGINT, lambda: app.quit() or True)
     code = app.exec_()
     S.save()
+    from .dialogs import Measure
+    for t in list(Measure.running):
+        t.stop = True
+        t.wait(1000)
     return code

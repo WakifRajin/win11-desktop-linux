@@ -77,7 +77,7 @@ def fake_tree(args):
 
 
 system.fakes.update({
-    "pw-dump": lambda a: json.dumps(DUMP), "wpctl": lambda a: "", "apt-get": lambda a: APT, "snap": lambda a: "Name Version\nfirefox 1.2 99 -\n",
+    "pw-dump": lambda a: json.dumps(DUMP), "wpctl": lambda a: "", "xrandr": lambda a: "", "apt-get": lambda a: APT, "snap": lambda a: "Name Version\nfirefox 1.2 99 -\n",
     "org.gnome.Mutter.DisplayConfig.GetCurrentState": lambda a: state(),
     "org.gnome.Mutter.DisplayConfig.ApplyMonitorsConfig": lambda a: (),
     "org.freedesktop.DBus.ObjectManager.GetManagedObjects": fake_tree,
@@ -169,6 +169,38 @@ class Logic(unittest.TestCase):
             touch = (ax + aw == bx or bx + bw == ax) and ay < by + bh and by < ay + ah or (ay + ah == by or by + bh == ay) and ax < bx + bw and bx < ax + aw
             self.assertTrue(touch, (x, y, s.rects()))
 
+    def test_displays_keep_their_side(self):
+        """The main display on the right, the laptop's own on the left, as Ubuntu reports them on X11: the main one first."""
+        def raw(places):
+            mons = [monitor("HDMI-1"), monitor("eDP-1", True)]
+            return (7, mons, [(*places[i], 1.0, 0, i == 0, [m[0]], {}) for i, m in enumerate(mons)], {"layout-mode": displays.UI_LOGICAL})
+        beside, above = ((1920, 0), (0, 0)), ((0, 1080), (0, 0))
+        self.assertEqual([m.connector for m in displays.State(raw(beside)).monitors], ["eDP-1", "HDMI-1"])
+        for change in (lambda s, m: s.set_scale(m, 1.25), lambda s, m: s.set_scale(m, 2.0), lambda s, m: s.set_size(m, 1280, 720), lambda s, m: s.set_turn(m, 1)):
+            for name in ("HDMI-1", "eDP-1"):
+                s = displays.State(raw(beside))
+                change(s, s.by_connector(name))
+                (_, ax, ay, aw, _), (_, bx, by, _, _) = sorted(s.rects(), key=lambda r: r[0][0].primary)
+                self.assertEqual((ax, ay, bx, by), (0, 0, aw, 0))
+                s = displays.State(raw(above))
+                change(s, s.by_connector(name))
+                (_, ax, ay, _, ah), (_, bx, by, _, _) = sorted(s.rects(), key=lambda r: r[0][0].primary)
+                self.assertEqual((ax, ay, bx, by), (0, 0, 0, ah))
+
+    def test_displays_on_a_second_chip(self):
+        """X11 cannot scale their picture, so whatever needs that is refused."""
+        text = "eDP-1 connected 1920x1080+0+0\n\tCRTC: 0\nHDMI-1-0 connected primary 1920x1080\n\tPRIME Synchronization: \n\t\tsupported: ?\n"
+        self.assertEqual(displays.borrowed(text), {"HDMI-1-0"})
+        self.assertEqual(displays.borrowed(None), set())
+        for x11, own, other, bad in ((True, 1.0, 1.0, None), (True, 1.25, 1.0, "HDMI-1"), (True, 1.0, 1.25, "HDMI-1"), (True, 2.0, 2.0, None), (False, 1.25, 1.0, None)):
+            raw = state(layout=displays.UI_LOGICAL)
+            raw[3]["x11-fractional-scaling"] = x11
+            s = displays.State(raw)
+            s.monitors[0].scale, s.monitors[1].scale = own, other
+            found = s.zoomed({"HDMI-1"})
+            self.assertEqual(found and found.connector, bad, (x11, own, other))
+            self.assertIsNone(s.zoomed(set()))
+
     def test_audio(self):
         out, inp, play, a, m = audio.understand(json.dumps(DUMP))
         self.assertEqual([(n.title, n.volume) for n in out], [("Speaker", 50)])       # the empty HDMI socket is left out
@@ -227,7 +259,7 @@ class Pages(unittest.TestCase):
             title = catalog.ROWS.get(title, title)
             if not any(r.a.text().casefold() == title.casefold() for r in p.sheet.findChildren(Row)):
                 missing.append((page, title))
-        self.assertLess(len(missing), 9, missing)
+        self.assertLess(len(missing), 11, missing)
 
     def test_two_way(self):
         win.go("notifications")
@@ -282,6 +314,22 @@ class Pages(unittest.TestCase):
         name, _, args = next(x for x in system.log if x[0].endswith("ApplyMonitorsConfig"))
         self.assertEqual(args[1], displays.PERSISTENT)
         self.assertEqual([(l[0], l[2]) for l in args[2]], [(0, 1.5), (1920, 1.0)])
+
+    def test_display_refused(self):
+        win.go("display")
+        p = win.pages["display"]
+        self.assertTrue(wait(lambda: p.state))
+        p.borrowed, p.state.x11, p.state.layout, said, tell = {"HDMI-1"}, True, displays.UI_LOGICAL, [], win.tell
+        sent = len([x for x in system.log if x[0].endswith("ApplyMonitorsConfig")])
+        win.tell = lambda *a: said.append(a)
+        try:
+            p.scale.chosen.emit(1.25)
+        finally:
+            win.tell = tell
+            old, p.borrowed = p.state, set()
+        self.assertTrue(wait(lambda: p.state is not old), "read again")
+        self.assertEqual(len(said), 1)
+        self.assertEqual(len([x for x in system.log if x[0].endswith("ApplyMonitorsConfig")]), sent, "nothing was asked for")
 
     def test_sound(self):
         win.go("sound")

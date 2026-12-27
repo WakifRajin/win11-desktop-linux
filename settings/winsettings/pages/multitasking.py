@@ -65,6 +65,10 @@ class Multitasking(Page):
             self.bind(m, "dynamic-workspaces", lambda v: r.setEnabled(not v))
         self.switch("", "Desktops only on the main display", "Windows on other displays stay when you switch desktops", m, "workspaces-only-on-primary", into=e)
         self.section("More")
+        if system.taskbar_on() and t.has("shake-to-minimize"):
+            self.switch("windows", "Title bar window shake", "When I grab a window's title bar and shake it, minimize all other windows", t, "shake-to-minimize")
+        if system.taskbar_on() and t.has("windows-keys"):
+            self.switch("keyboard", "Windows keyboard shortcuts", "Super + A for quick settings, N for notifications, S to search, and more", t, "windows-keys")
         self.switch("cursor", "Hot corner", "Open the overview by moving the pointer to the top left corner", G(system.INTERFACE), "enable-hot-corners")
 
     def check(self, e, text, schema, key):

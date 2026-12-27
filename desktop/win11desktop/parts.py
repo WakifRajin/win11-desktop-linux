@@ -1,4 +1,5 @@
 """The parts of the Windows 11 Desktop, and switching each on and off for the current user."""
+import functools
 import json
 import os
 import re
@@ -27,15 +28,56 @@ def run(*args):
     return done.returncode == 0, text
 
 
-def gnome_version():
-    """The major version of GNOME Shell, or None when this is not a GNOME desktop."""
-    if "GNOME" not in os.environ.get("XDG_CURRENT_DESKTOP", "").upper().split(":"):
+def desktops():
+    return [d for d in os.environ.get("XDG_CURRENT_DESKTOP", "").split(":") if d]
+
+
+@functools.lru_cache(maxsize=None)
+def gnome_release():
+    """The version of GNOME Shell as it is, such as 46.2, or None when this is not a GNOME desktop."""
+    if "GNOME" not in [d.upper() for d in desktops()]:
         return None
     try:
-        found = re.search(r"\d+", run("gnome-shell", "--version")[1])
+        found = re.search(r"\d+(\.\w+)*", run("gnome-shell", "--version")[1])
     except OSError:
         return None
-    return int(found.group()) if found else None
+    return found.group() if found else None
+
+
+def gnome_version():
+    """The major version of it."""
+    release = gnome_release()
+    return int(release.split(".")[0]) if release else None
+
+
+TESTED = "24.04"        # the Ubuntu that all is tested on
+
+
+def computer():
+    """What this runs on and how well that is supported: (name, what it is, good or not, more about it)."""
+    try:
+        system = dict(line.rstrip().split("=", 1) for line in open("/etc/os-release", encoding="utf-8") if "=" in line)
+    except OSError:
+        system = {}
+    system = {k: v.strip("\"'") for k, v in system.items()}
+    ubuntu = system.get("ID") == "ubuntu" and system.get("VERSION_ID") == TESTED
+    made_for = PARTS[0].made_for()
+    needs = f"GNOME {' or '.join(made_for)}" if made_for else "GNOME"
+    release, version = gnome_release(), gnome_version()
+    fits = bool(version) and (str(version) in made_for or not made_for)
+    session = os.environ.get("XDG_SESSION_TYPE", "").lower()
+    return (
+        ("System", system.get("PRETTY_NAME", "Linux"), ubuntu, "Tested" if ubuntu else f"Not tested, made on Ubuntu {TESTED}"),
+        ("Desktop", f"GNOME {release}" if release else next(iter(desktops()), "Unknown"), fits, "Supported" if fits else f"The taskbar needs {needs}"),
+        ("Session", {"x11": "X11", "wayland": "Wayland"}.get(session, "Unknown"), session in ("x11", "wayland"),
+         {"wayland": "Supported", "x11": "Supported, but sharper on Wayland at 125–175%"}.get(session, "Needs Wayland or X11")),
+    )
+
+
+def supports():
+    made_for = PARTS[0].made_for()
+    return (f"The taskbar needs GNOME {' or '.join(made_for) or '46'}, as in Ubuntu {TESTED}, on Wayland or X11. Newer versions, as in Ubuntu 26.04, are "
+            "not supported yet. File Explorer and Task Manager are meant for other desktops too, but untested there.")
 
 
 class Part:
@@ -48,7 +90,7 @@ class Part:
 
 class Taskbar(Part):
     id, title, icon = "taskbar", "Taskbar", "win11-desktop"
-    text = "One bar with Start, your apps, quick settings and the calendar, instead of the dock and the top bar"
+    text = "Start, apps, quick settings and calendar in one bar, plus snap layouts. Replaces the dock and top bar"
 
     def _extension(self):
         for base in (GLib.get_user_data_dir(), "/usr/share"):
@@ -56,6 +98,9 @@ class Taskbar(Part):
             if path.exists():
                 return json.loads(path.read_text())
         return None
+
+    def made_for(self):
+        return (self._extension() or {}).get("shell-version", [])
 
     def missing(self):
         version = gnome_version()
@@ -98,7 +143,7 @@ class Taskbar(Part):
 
 class Explorer(Part):
     id, title, icon = "file-explorer", "File Explorer", "win11-file-explorer"
-    text = "Opens your folders, and “Show in folder” from other apps"
+    text = "Opens your folders, and “Show in folder”, Open and Save As windows of other apps"
 
     # Only the file managers that desktops pin by themselves make way.
     REPLACES = ("org.gnome.Nautilus.desktop", "nemo.desktop")
@@ -129,7 +174,7 @@ class Explorer(Part):
 
 class DesktopIcons(Part):
     id, title, icon = "desktop-icons", "Desktop", "win11-file-explorer"
-    text = "Windows 11 style icons and right-click menu on the desktop"
+    text = "Windows 11 style icons and right-click menu"
 
     def missing(self):
         return "" if gnome_version() else "Needs the GNOME desktop, for example Ubuntu"
@@ -150,7 +195,7 @@ class DesktopIcons(Part):
 
 class TaskManager(Part):
     id, title, icon = "task-manager", "Task Manager", "win11-task-manager"
-    text = "Opens with Ctrl+Shift+Esc"
+    text = "Processes, performance and startup apps. Ctrl+Shift+Esc"
 
     def missing(self):
         return "" if leftovers.settings(leftovers.KEYS) else "Is in your apps. The shortcut Ctrl+Shift+Esc needs GNOME"

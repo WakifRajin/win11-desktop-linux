@@ -2,6 +2,7 @@
 // date button so that its calendar and notification list come along.
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
+import GObject from 'gi://GObject';
 import Pango from 'gi://Pango';
 import St from 'gi://St';
 
@@ -46,8 +47,7 @@ export class Clock {
         host.tooltips.attach(dateMenu, () => {
             if (dateMenu.menu.isOpen)
                 return '';
-            const now = GLib.DateTime.new_now_local();
-            return `${now.format('%A, %B %-d, %Y')}\n${this._timeText(now)}`;
+            return tipText(interfaceSettings);
         });
 
         this._rearrange();
@@ -55,16 +55,9 @@ export class Clock {
         this._updateBell();
     }
 
-    _timeText(now) {
-        const settings = this._host.theme.interfaceSettings;
-        const seconds = settings.get_boolean('clock-show-seconds') ? ':%S' : '';
-        return now.format(settings.get_string('clock-format') === '12h'
-            ? `%-l:%M${seconds} %p` : `%H:%M${seconds}`).trim();
-    }
-
     _update() {
         const now = GLib.DateTime.new_now_local();
-        this._time.text = this._timeText(now);
+        this._time.text = timeText(this._host.theme.interfaceSettings, now);
         this._date.text = now.format('%x');
     }
 
@@ -137,6 +130,81 @@ export class Clock {
         this.actor.destroy();
         this._original.show();
     }
+}
+
+// The clock on the other displays' bars. The calendar opens above the one that was clicked.
+export const SideClock = GObject.registerClass(
+class Win11SideClock extends St.Button {
+    _init(host) {
+        super._init({style_class: 'win11-side-clock', reactive: true, can_focus: true, track_hover: true,
+            accessible_name: 'Clock', y_expand: true});
+        const {interfaceSettings} = host.theme, {dateMenu} = Main.panel.statusArea;
+        const lines = new St.BoxLayout({vertical: true, y_align: Clutter.ActorAlign.CENTER});
+        const time = line(), date = line();
+        lines.add_child(time);
+        lines.add_child(date);
+        this.child = lines;
+        const update = () => {
+            const now = GLib.DateTime.new_now_local();
+            time.text = timeText(interfaceSettings, now);
+            date.text = now.format('%x');
+        };
+        dateMenu._clock.connectObject('notify::clock', update, this);
+        interfaceSettings.connectObject('changed::clock-format', update, this);
+        update();
+
+        const {menu} = dateMenu;
+        this.pressFromFlyout = () => {
+            if (menu.isOpen) {
+                menu.close();
+                return;
+            }
+            giveBack();
+            menu.sourceActor = this;
+            menu.open();
+        };
+        const giveBack = () => {
+            if (this._backId)
+                GLib.source_remove(this._backId);
+            this._backId = 0;
+            if (menu.sourceActor === this)
+                menu.sourceActor = dateMenu;
+        };
+        this.connect('clicked', this.pressFromFlyout);
+        menu.connectObject('open-state-changed', (_m, open) => {
+            if (open && menu.sourceActor === this) {
+                this.add_style_pseudo_class('checked');
+                dateMenu.remove_style_pseudo_class('active');
+                return;
+            }
+            this.remove_style_pseudo_class('checked');
+            // The click that closed it still has to see whose calendar it was.
+            if (menu.sourceActor === this && !this._backId) {
+                this._backId = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+                    this._backId = 0;
+                    giveBack();
+                    return GLib.SOURCE_REMOVE;
+                });
+            }
+        }, this);
+        host.tooltips.attach(this, () => menu.isOpen ? '' : tipText(interfaceSettings));
+        this.connect('destroy', () => {
+            if (menu.isOpen && menu.sourceActor === this)
+                menu.close();
+            giveBack();
+        });
+    }
+});
+
+function timeText(settings, now) {
+    const seconds = settings.get_boolean('clock-show-seconds') ? ':%S' : '';
+    return now.format(settings.get_string('clock-format') === '12h'
+        ? `%-l:%M${seconds} %p` : `%H:%M${seconds}`).trim();
+}
+
+function tipText(settings) {
+    const now = GLib.DateTime.new_now_local();
+    return `${now.format('%A, %B %-d, %Y')}\n${timeText(settings, now)}`;
 }
 
 function line() {

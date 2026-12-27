@@ -2,17 +2,18 @@
 import os
 from functools import lru_cache
 
-from PyQt5.QtCore import QEvent, QMimeData, QPoint, QRect, QRectF, QSize, Qt, QTimer, QUrl, pyqtSignal
+from PyQt5.QtCore import QEvent, QMimeData, QPoint, QRect, QRectF, QSize, Qt, QTimer, pyqtSignal
 from PyQt5.QtGui import QColor, QCursor, QDrag, QFont, QFontMetrics, QPainter, QPixmap
 from PyQt5.QtWidgets import QAbstractScrollArea, QApplication, QLineEdit, QWidget
 
-from . import fs
+from . import fs, wayland
+from .frames import Beat
 from .icons import glyph
 from .settings import S
 from .theme import T
 from .tip import Tip
 from .thumbs import Thumbs, draw_entry, thumbable
-from .widgets import FluentMenu, SmoothScroller, elide, rounded
+from .widgets import FluentMenu, Notches, SmoothScroller, elide, rounded
 
 COLUMNS = {
     "name": ("Name", 330), "mtime": ("Date modified", 160), "type": ("Type", 170), "size": ("Size", 100),
@@ -148,16 +149,24 @@ class Header(QWidget):
 class DropTip(QWidget):
     """The '→ Move to Documents' label that follows the pointer while dragging."""
 
-    def __init__(self):
-        super().__init__(None, Qt.ToolTip | Qt.FramelessWindowHint | Qt.WindowTransparentForInput)
-        self.setAttribute(Qt.WA_TranslucentBackground)
+    def __init__(self, owner=None):
+        # On Wayland a window cannot follow the pointer, so there it is a part of the one below.
+        self.host = owner.window() if owner is not None and wayland.native() else None
+        super().__init__(self.host, Qt.Widget if self.host else Qt.ToolTip | Qt.FramelessWindowHint | Qt.WindowTransparentForInput)
+        self.setAttribute(Qt.WA_TransparentForMouseEvents if self.host else Qt.WA_TranslucentBackground)
         self.parts = ("", "")
+        if self.host:
+            self.hide()         # or it would come up together with the window
 
     def tell(self, action, name, pos):
         verb, icon = {Qt.CopyAction: ("Copy to ", "add"), Qt.LinkAction: ("Create link in ", "shortcut")}.get(action, ("Move to ", "forward"))
         self.parts = (icon, verb + name)
         self.resize(QFontMetrics(T.font()).horizontalAdvance(self.parts[1]) + 38, 26)
         self.move(pos + QPoint(18, 22))
+        if self.host:
+            at, room = self.host.mapFromGlobal(self.pos()), self.host.rect()
+            self.move(max(0, min(at.x(), room.width() - self.width())), max(0, min(at.y(), room.height() - self.height())))
+            self.raise_()
         self.show()
         self.update()
 
@@ -223,6 +232,7 @@ class ItemView(QAbstractScrollArea, SmoothScroller):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.init_scrolling()
+        self.notches = Notches()
         self.setStyleSheet("ItemView { background: transparent; }")
         self.viewport().setAutoFillBackground(False)
         self.viewport().setMouseTracking(True)
@@ -232,7 +242,7 @@ class ItemView(QAbstractScrollArea, SmoothScroller):
         self.loc = ""
         self.sections, self.flat, self.index = [], [], {}
         self.columns, self.sort_key, self.sort_desc = ["name", "mtime", "type", "size"], "name", False
-        self.header_on = False
+        self.header_on, self.single = False, False
         self.message = ""
         self.sel, self.focus_i, self.anchor, self.hover = set(), -1, -1, -1
         self.hover_section = None
@@ -246,7 +256,7 @@ class ItemView(QAbstractScrollArea, SmoothScroller):
         self.typed_timer.timeout.connect(lambda: setattr(self, "typed", ""))
         self.rename_timer = QTimer(self, singleShot=True, interval=QApplication.doubleClickInterval() + 80)
         self.rename_timer.timeout.connect(self.begin_rename)
-        self.auto_scroll = QTimer(self, interval=16, timeout=self._auto_scroll)
+        self.auto_scroll = Beat(self, self._auto_scroll)
         self.editor = None
         self.content = QSize(0, 0)
         self.header = Header(self)
@@ -270,10 +280,14 @@ class ItemView(QAbstractScrollArea, SmoothScroller):
         focus = self.flat[self.focus_i].id if keep and 0 <= self.focus_i < len(self.flat) else None
         if self.editor and not keep:
             self.editor._end(ok=False)
+        i = self.press_index
+        pressed = self.flat[i].id if i is not None and 0 <= i < len(self.flat) else None
         self.sections, self.header_on, self.message = sections, header, message
         self.hover = -1
         self.sel = old_sel
         self._reflow()
+        if pressed is not None:
+            self.press_index = self.index.get(pressed)      # the button is still down on it
         self.sel &= set(self.index)
         self.focus_i = self.anchor = self.index.get(focus, -1)
         if not keep:
@@ -660,6 +674,9 @@ class ItemView(QAbstractScrollArea, SmoothScroller):
         return [e for e in self.flat if e.id in self.sel]
 
     def _set_sel(self, ids):
+        if self.single and len(ids) > 1:
+            here = self.flat[self.focus_i].id if 0 <= self.focus_i < len(self.flat) else None
+            ids = {here} if here in ids else {next(e.id for e in self.flat if e.id in ids)}
         if ids != self.sel:
             self.sel = ids
             self.viewport().update()
@@ -803,14 +820,17 @@ class ItemView(QAbstractScrollArea, SmoothScroller):
         self._set_sel(base ^ hit if QApplication.keyboardModifiers() & Qt.ControlModifier else base | hit)
         self.viewport().update()
 
-    def _auto_scroll(self):
+    def _auto_scroll(self, passed):
         if self.band is None:
             self.auto_scroll.stop()
             return
         y, h, v = self.band_to.y(), self.viewport().height(), self.verticalScrollBar()
         step = (y - 0) // 3 if y < 0 else (y - h) // 3 if y > h else 0
-        if step:
-            v.setValue(v.value() + max(-40, min(40, step)))
+        self.scrolled = getattr(self, "scrolled", 0.) + max(-40, min(40, step)) * passed / .016 if step else 0.
+        whole = int(self.scrolled)      # the rest of a pixel waits for the next picture
+        if whole:
+            self.scrolled -= whole
+            v.setValue(v.value() + whole)
             self._update_band()
 
     def mouseReleaseEvent(self, e):
@@ -878,8 +898,9 @@ class ItemView(QAbstractScrollArea, SmoothScroller):
 
     def wheelEvent(self, e):
         if e.modifiers() & Qt.ControlModifier:
-            if e.angleDelta().y():
-                self.zoomed.emit(1 if e.angleDelta().y() > 0 else -1)
+            n = self.notches(e)
+            if n:
+                self.zoomed.emit(n)
             e.accept()
             return
         self.rename_timer.stop()
@@ -1024,7 +1045,7 @@ class ItemView(QAbstractScrollArea, SmoothScroller):
         if not items:
             return
         data = QMimeData()
-        data.setUrls([QUrl.fromLocalFile(e.path) for e in items])
+        data.setUrls(fs.to_urls(e.path for e in items))
         drag = QDrag(self)
         drag.setPixmap(drag_pixmap(items, self.devicePixelRatioF()))
         drag.setHotSpot(QPoint(55, 90))
@@ -1040,7 +1061,7 @@ class ItemView(QAbstractScrollArea, SmoothScroller):
 
     def _drop_target(self, e):
         """(folder, name) the pointer is over, or (None, None)."""
-        urls = [u.toLocalFile() for u in e.mimeData().urls() if u.isLocalFile()]
+        urls = fs.from_urls(e.mimeData().urls())
         i = self.index_at(e.pos())
         self.drop_index = -1
         if i >= 0 and self.flat[i].is_dir and fs.is_path(self.flat[i].path) and self.flat[i].kind != "trash":
@@ -1068,7 +1089,7 @@ class ItemView(QAbstractScrollArea, SmoothScroller):
         else:
             e.setDropAction(action)
             e.accept()
-            self.drop_tip = self.drop_tip or DropTip()
+            self.drop_tip = self.drop_tip or DropTip(self)
             self.drop_tip.tell(action, name, self.viewport().mapToGlobal(e.pos()))
         self.viewport().update()
 

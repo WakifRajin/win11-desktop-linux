@@ -27,6 +27,9 @@ DOCKS = ("dash-to-dock@micxgx.gmail.com", "ubuntu-dock@ubuntu.com", "hidetopbar@
          "tilingshell@ferrarodomenico.com", "tiling-assistant@ubuntu.com")
 
 EXPLORER = "win11-file-explorer.desktop"
+PICKER_SERVICE = DATA / "dbus-1/services/org.freedesktop.impl.portal.desktop.win11explorer.service"
+PICKER_FOLDER = DATA / "win11-file-explorer/portals"
+PICKER_DROP_IN = Path(GLib.get_user_config_dir()) / "systemd/user/xdg-desktop-portal.service.d/win11-file-explorer.conf"
 EXPLORER_SERVICE = DATA / "dbus-1/services/org.freedesktop.FileManager1.service"
 
 KEYS = "org.gnome.settings-daemon.plugins.media-keys"
@@ -165,6 +168,22 @@ def installed():
     return Path("/usr/share/win11-desktop").exists() or home.exists()
 
 
+def drop_picker():
+    """The Open and Save windows of other apps come from the desktop again."""
+    if PICKER_SERVICE.is_symlink() and not PICKER_SERVICE.exists():
+        PICKER_SERVICE.unlink()
+    if PICKER_SERVICE.exists():
+        return          # another copy, not of the package
+    if PICKER_FOLDER.is_dir():
+        for path in PICKER_FOLDER.iterdir():
+            path.unlink()
+        PICKER_FOLDER.rmdir()
+    if PICKER_DROP_IN.exists():
+        PICKER_DROP_IN.unlink()
+        for words in (["daemon-reload"], ["try-restart", "xdg-desktop-portal.service"]):
+            subprocess.run(["systemctl", "--user", *words], check=False, timeout=20, stderr=subprocess.DEVNULL)
+
+
 def main():
     if installed():
         return 0
@@ -174,6 +193,7 @@ def main():
     unpin_explorer()
     if EXPLORER_SERVICE.is_symlink() and not EXPLORER_SERVICE.exists():
         EXPLORER_SERVICE.unlink()
+    drop_picker()
     for path in (AUTOSTART, STATE, TASKBAR_BEFORE, COPY):
         path.unlink(missing_ok=True)
     for folder in (TASKBAR_BEFORE.parent, FOLDER):

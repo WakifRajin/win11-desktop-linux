@@ -1,5 +1,6 @@
 // Alt+Tab: live pictures of the open windows, and of the groups that were snapped together.
 import Clutter from 'gi://Clutter';
+import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import Pango from 'gi://Pango';
 import St from 'gi://St';
@@ -7,9 +8,11 @@ import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {SwitcherPopup} from 'resource:///org/gnome/shell/ui/switcherPopup.js';
 
-import {scaleFactor} from './flyout.js';
+import {monitorInUse, scaleFactor} from './flyout.js';
 import {appIcon, HEADER, neighbour, PADDING, rows, usableWindows, WindowCard, WindowPicture} from './pictures.js';
 import {rectOf} from './snapLayouts.js';
+
+const DELAY = 70;       // ms before it shows, so that a quick Alt+Tab does not flash
 
 // Snapped windows as one picture, each in its place.
 export const GroupCard = GObject.registerClass(
@@ -59,16 +62,18 @@ const CardList = GObject.registerClass({
         'item-removed': {param_types: [GObject.TYPE_INT]},
     },
 }, class Win11CardList extends St.Widget {
-    _init(host, items) {
+    _init(host, items, monitor) {
         super._init({style_class: 'win11-flyout win11-switcher', reactive: true});
         this._host = host;
+        this._monitor = monitor;
         host.theme.track(this);
+        host.acrylic?.behind(this);
         this.build(items);
     }
 
     build(items) {
         const s = scaleFactor();
-        const monitor = Main.layoutManager.primaryMonitor;
+        const monitor = this._monitor;
         this.destroy_all_children();
         const inside = 16 * s, frame = [2 * PADDING * s, (HEADER + PADDING) * s];
         const {places, total} = rows(items.map(sizeOf), monitor.width * 0.86, monitor.height * 0.82,
@@ -120,9 +125,33 @@ class Win11Switcher extends SwitcherPopup {
         super._init(withGroups(host, usableWindows(workspace)));
         this.remove_style_class_name('switcher-popup');
         this._host = host;
-        this._switcherList = new CardList(host, this._items);
+        this._monitor = monitorInUse();
+        this._switcherList = new CardList(host, this._items, this._monitor);
         this._items.filter(i => i.window).forEach(({window}) =>
             window.connectObject('unmanaged', () => this._drop(window), this));
+    }
+
+    // GNOME always has it on the main display.
+    vfunc_allocate(box) {
+        this.set_allocation(box);
+        const {x, y, width, height} = this._monitor;
+        const [w, h] = [this._switcherList.get_preferred_width(-1)[1], this._switcherList.get_preferred_height(-1)[1]];
+        const child = new Clutter.ActorBox();
+        child.set_origin(x + Math.max(0, Math.floor((width - w) / 2)), y + Math.max(0, Math.floor((height - h) / 2)));
+        child.set_size(Math.min(w, width), h);
+        this._switcherList.allocate(child);
+    }
+
+    show(...args) {
+        const shown = super.show(...args);
+        if (this._initialDelayTimeoutId) {
+            GLib.source_remove(this._initialDelayTimeoutId);
+            this._initialDelayTimeoutId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, DELAY, () => {
+                this._showImmediately();
+                return GLib.SOURCE_REMOVE;
+            });
+        }
+        return shown;
     }
 
     _drop(window) {

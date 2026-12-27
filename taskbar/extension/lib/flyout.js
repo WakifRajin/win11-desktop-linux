@@ -12,6 +12,13 @@ import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
 export const scaleFactor = () => St.ThemeContext.get_for_stage(global.stage).scale_factor;
 
+// The display being worked on: that of the window in use, or else of the pointer.
+export function monitorInUse() {
+    const window = global.display.focus_window, {monitors, primaryMonitor} = Main.layoutManager;
+    const normal = window && !window.is_skip_taskbar() && !window.minimized && window.get_window_type() !== 1 /* DESKTOP */;
+    return monitors[normal ? window.get_monitor() : global.display.get_current_monitor()] ?? primaryMonitor;
+}
+
 // For switching off: whatever goes wrong in one step, the next ones still run,
 // so that the desktop always comes back whole.
 export function attempt(step) {
@@ -79,6 +86,7 @@ export class Flyout extends PopupMenu.PopupMenu {
         this.actor.style_class = 'win11-boxpointer';
         this.box.style_class = `win11-flyout ${params.styleClass ?? ''}`;
         host.theme.track(this.box);
+        host.acrylic?.behind(this.box);
         Main.uiGroup.add_child(this.actor);
         this.actor.hide();
         (params.manager ?? host.flyouts).addMenu(this);
@@ -107,6 +115,13 @@ export class ContextMenu extends Flyout {
                 return GLib.SOURCE_REMOVE;
             });
         });
+    }
+
+    destroy() {
+        if (this._gone)
+            return;
+        this._gone = true;
+        super.destroy();
     }
 
     // icon: an icon name, a Gio.Icon, or a function returning an actor

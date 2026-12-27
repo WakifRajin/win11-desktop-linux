@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
+import Meta from 'gi://Meta';
 import Clutter from 'gi://Clutter';
 import Shell from 'gi://Shell';
 
@@ -10,9 +11,13 @@ import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import {ExtensionState} from 'resource:///org/gnome/shell/misc/extensionUtils.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
+import {Acrylic} from './lib/acrylic.js';
+import {AppGlass} from './lib/appGlass.js';
 import {Borrowed} from './lib/borrow.js';
-import {attempt, FlyoutManager} from './lib/flyout.js';
+import {ContextMenu, FlyoutManager, attempt} from './lib/flyout.js';
 import {LauncherEntries} from './lib/launcherEntries.js';
+import {isNative, NativeWindows, wantsNative} from './lib/nativeWindows.js';
+import {Pickers} from './lib/pickers.js';
 import {OldApps} from './lib/oldApps.js';
 import {Snap} from './lib/snap.js';
 import {StartMenu} from './lib/startMenu.js';
@@ -21,8 +26,12 @@ import {SuperKey, Takeover} from './lib/takeover.js';
 import {Taskbar} from './lib/taskbar.js';
 import {Theme} from './lib/theme.js';
 import {Tooltips} from './lib/tooltip.js';
+import {Touches} from './lib/touches.js';
+import {Snip} from './lib/snip.js';
 import {ShowDesktop, Tray} from './lib/tray.js';
+import {WarmUp} from './lib/warmUp.js';
 
+const OURS = ['File Explorer', 'win11-settings', 'Task Manager', 'Windows 11 Desktop'];     // classes of windows
 // These arrange windows themselves, so they only have to go while snapping is on.
 const TILERS = ['tilingshell@ferrarodomenico.com', 'tiling-assistant@ubuntu.com'];
 const PARK_INTERVAL = 200;
@@ -36,15 +45,33 @@ export default class Win11TaskbarExtension extends Extension {
         this.settings = this.getSettings();
         this.borrowed = new Borrowed(this.settings);
         this._skipOverviewAtLogin();
+        this._mutter = new Gio.Settings({schema_id: 'org.gnome.mutter'});
+        this._mutter.connectObject('changed::experimental-features', () => this._syncNative(), this);
+        this._syncNative();
         if (this._conflicts().length === 0)
-            this._setUp();
+            this._start();
         else
             this._parkConflicts();
+    }
+
+    // GNOME does not switch off what failed to start, and that must not leave anyone without a bar.
+    _start() {
+        try {
+            this._setUp();
+        } catch (e) {
+            attempt(() => this._tearDown());
+            attempt(() => this.borrowed.giveBack());
+            this._bringBack(this.settings, () => true);
+            throw e;
+        }
     }
 
     _setUp() {
         this._icons = new Map();
         this.theme = new Theme();
+        attempt(() => (this.acrylic = new Acrylic(this.theme, this.settings)));
+        attempt(() => (this.pickers = new Pickers()));
+        attempt(() => (this.appGlass = this.acrylic && new AppGlass(this.acrylic)));
         this.tooltips = new Tooltips(this.theme);
         this.flyouts = new FlyoutManager(this);
         this.subFlyouts = new FlyoutManager(this);
@@ -53,6 +80,8 @@ export default class Win11TaskbarExtension extends Extension {
         this.tray = new Tray(this);
         attempt(() => (this.oldApps = new OldApps(this)));
         this.start = new StartMenu(this);
+        attempt(() => (this.touches = new Touches(this)));
+        attempt(() => (this.snip = new Snip()));
         this._bars = [];
         this._buildBars();
         this._takeover = new Takeover(this);
@@ -66,12 +95,21 @@ export default class Win11TaskbarExtension extends Extension {
             'changed::snap-windows', () => this._syncSnap(),
             'changed::all-displays', () => this._buildBars(), this);
         Main.layoutManager.connectObject('monitors-changed', () => this._buildBars(), this);
+        this._warmUp = new WarmUp(() => Main.panel.statusArea.dateMenu?.menu.actor);
+        // In a Wayland session X11 programs cannot tell where the pointer is, so ours would
+        // always open on the main display.
+        if (Meta.is_wayland_compositor())
+            global.window_manager.connectObject('map', (_w, actor) => this._toCurrentDisplay(actor.meta_window), this);
     }
 
     disable() {
         if (this._parkId)
             GLib.source_remove(this._parkId);
         this._parkId = 0;
+        this._mutter.disconnectObject(this);
+        this._mutter = null;
+        attempt(() => this.native?.destroy());
+        this.native = null;
         if (this._icons)
             this._tearDown();
         this._unparkConflicts();
@@ -79,7 +117,10 @@ export default class Win11TaskbarExtension extends Extension {
     }
 
     _tearDown() {
+        this._warmUp?.destroy();
+        this._warmUp = null;
         Main.layoutManager.disconnectObject(this);
+        global.window_manager.disconnectObject(this);
         this.settings.disconnectObject(this);
         if (this._forwardId)
             GLib.source_remove(this._forwardId);
@@ -87,25 +128,45 @@ export default class Win11TaskbarExtension extends Extension {
         this._superKey?.destroy();
         this._superKey = null;
 
+        attempt(() => Main.wm.allowKeybinding('overlay-key', Shell.ActionMode.NORMAL | Shell.ActionMode.OVERVIEW));
+        // They would lie over the lock screen.
+        for (const menus of [this.flyouts, this.subFlyouts])
+            [...menus?._menus ?? []].filter(m => m instanceof ContextMenu).forEach(m => attempt(() => m.destroy()));
+
         [
             () => this.start.close(0),
+            () => this.touches?.destroy(),
+            () => this.snip?.destroy(),
             () => this.snap?.destroy(),
             () => this.switching?.destroy(),
             () => this.oldApps?.destroy(),
             () => this.tray.release(),
-            () => this._takeover.destroy(),
+            () => this._takeover?.destroy(),
             () => this._destroyBars(),
             () => this.start.destroy(),
             () => this.tray.destroy(),
             () => this.desktop.destroy(),
             () => this.launchers.destroy(),
             () => this.tooltips.destroy(),
+            () => this.pickers?.destroy(),
+            () => this.appGlass?.destroy(),
+            () => this.acrylic?.destroy(),
             () => this.theme.destroy(),
         ].forEach(attempt);
-        this._takeover = this.snap = this.switching = this.oldApps = null;
+        this._takeover = this.acrylic = this.appGlass = this.pickers = this.touches = this.snap = this.switching = this.oldApps = null;
         this.start = this.tray = this.desktop = this.launchers = this.tooltips = this.theme = null;
         this.flyouts = this.subFlyouts = null;
         this._icons = null;
+    }
+
+    _syncNative() {
+        const on = wantsNative(this._mutter);
+        if (on && !this.native) {
+            attempt(() => (this.native = new NativeWindows()));
+        } else if (!on && this.native) {
+            this.native.destroy();
+            this.native = null;
+        }
     }
 
     // -- bars ---------------------------------------------------------------
@@ -119,6 +180,7 @@ export default class Win11TaskbarExtension extends Extension {
         this._bars = layoutManager.monitors
             .filter(m => all || m.index === layoutManager.primaryIndex)
             .map(m => new Taskbar(this, m, m.index === layoutManager.primaryIndex ? this.tray : null));
+        this._bars.forEach(bar => this.touches?.keepWhole(bar));
     }
 
     _destroyBars() {
@@ -129,6 +191,13 @@ export default class Win11TaskbarExtension extends Extension {
             bar.destroy();
         });
         this._bars = [];
+    }
+
+    _toCurrentDisplay(window) {
+        const monitor = global.display.get_current_monitor();
+        if (OURS.includes(window.get_wm_class()) && !isNative(window) && window.window_type === Meta.WindowType.NORMAL &&
+            !window.get_transient_for() && window.get_monitor() !== monitor)
+            window.move_to_monitor(monitor);
     }
 
     // The bar on the display being used.
@@ -179,7 +248,8 @@ export default class Win11TaskbarExtension extends Extension {
     // Clicking a taskbar button while something is open closes that and presses
     // the button too, instead of needing a second click.
     forwardPress(menu, event) {
-        const [x, y] = event.get_coords();
+        // The clocks of the other bars lend themselves to the calendar only while it is open.
+        const [x, y] = event.get_coords(), source = menu?.sourceActor;
         const button = event.type() === Clutter.EventType.BUTTON_PRESS ? event.get_button() : 1;
         if (this._forwardId)
             GLib.source_remove(this._forwardId);
@@ -190,13 +260,17 @@ export default class Win11TaskbarExtension extends Extension {
                 return GLib.SOURCE_REMOVE;
             for (; actor; actor = actor.get_parent()) {
                 if (actor.pressFromFlyout) {
-                    if (menu?.sourceActor !== actor && !(menu && menu === this.start && actor === menu._bar?.startButton))
+                    if (source !== actor && !(menu && menu === this.start && actor === menu._bar?.startButton))
                         actor.pressFromFlyout(button);
                     break;
                 }
                 if (actor instanceof PanelMenu.Button) {
-                    if (actor.menu !== menu)
+                    if (actor.menu !== menu) {
                         actor.menu?.toggle();
+                    } else if (source !== actor) {
+                        menu.sourceActor = actor;
+                        menu.open();
+                    }
                     break;
                 }
             }
@@ -251,7 +325,7 @@ export default class Win11TaskbarExtension extends Extension {
                 return this._parkId ? GLib.SOURCE_CONTINUE : GLib.SOURCE_REMOVE;
             }
             this._parkId = 0;
-            this._setUp();
+            this._start();
             return GLib.SOURCE_REMOVE;
         });
     }
@@ -275,16 +349,20 @@ export default class Win11TaskbarExtension extends Extension {
     _unparkConflicts() {
         const {borrowed, settings, uuid} = this;
         const off = () => !global.settings.get_strv('enabled-extensions').includes(uuid) ||
-            global.settings.get_strv('disabled-extensions').includes(uuid);
+            global.settings.get_strv('disabled-extensions').includes(uuid) || global.settings.get_boolean('disable-user-extensions');
         if (!off())
             return;
         attempt(() => borrowed.giveBack());
         if (settings.get_strv('parked').length === 0)
             return;
+        this._bringBack(settings, off);
+    }
+
+    _bringBack(settings, sure) {
         // Not while the shell is still busy switching this one off.
         GLib.timeout_add(GLib.PRIORITY_DEFAULT, PARK_INTERVAL, () => {
             const parked = settings.get_strv('parked');
-            if (off() && parked.length > 0) {
+            if (sure() && parked.length > 0) {
                 settings.set_strv('parked', []);
                 global.settings.set_strv('disabled-extensions',
                     global.settings.get_strv('disabled-extensions').filter(u => !parked.includes(u)));

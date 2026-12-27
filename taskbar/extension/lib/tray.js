@@ -321,17 +321,31 @@ export class ShowDesktop {
         global.display.connectObject('window-created', () => (this._hidden = []), this);
     }
 
-    toggle() {
-        Main.overview.hide();
+    _open() {
         const workspace = global.workspace_manager.get_active_workspace();
-        const open = global.display.sort_windows_by_stacking(
+        return global.display.sort_windows_by_stacking(
             workspace.list_windows().filter(w => !w.minimized && w.can_minimize() &&
                 !w.is_skip_taskbar() && w.get_window_type() !== Meta.WindowType.DESKTOP));
+    }
+
+    minimize() {
+        const open = this._open();
+        this._hidden = [...this._hidden.filter(w => w.get_compositor_private() && w.minimized), ...open];
+        open.forEach(w => w.minimize());
+    }
+
+    toggle() {
+        Main.overview.hide();
+        const open = this._open();
         if (open.length > 0) {
             this._hidden = open;
             open.forEach(w => w.minimize());
-            return;
+        } else {
+            this.restore();
         }
+    }
+
+    restore() {
         const back = this._hidden.filter(w => w.get_compositor_private() && w.minimized);
         this._hidden = [];
         back.forEach(w => w.unminimize());

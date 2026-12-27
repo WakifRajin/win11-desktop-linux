@@ -46,6 +46,9 @@ ln -s "../$name-update.timer" "$units/graphical-session.target.wants/$name-updat
 install -d "$share/win11-file-explorer/dbus"
 printf '[D-BUS Service]\nName=org.freedesktop.FileManager1\nExec=/usr/bin/win11-file-explorer --service\n' \
     > "$share/win11-file-explorer/dbus/org.freedesktop.FileManager1.service"
+printf '[D-BUS Service]\nName=org.freedesktop.impl.portal.desktop.win11explorer\nExec=/usr/bin/win11-file-explorer --service\n' \
+    > "$share/win11-file-explorer/dbus/org.freedesktop.impl.portal.desktop.win11explorer.service"
+install -Dm 644 "$here/file-explorer/portal/win11explorer.portal" "$share/win11-file-explorer/portal/win11explorer.portal"
 
 extension="$share/gnome-shell/extensions/win11-taskbar@azwad.local"
 mkdir -p "$extension"
@@ -92,7 +95,7 @@ Version: $version
 Architecture: all
 Maintainer: $maintainer
 Installed-Size: $(du -sk --apparent-size "$root/usr" | cut -f1)
-Depends: python3 (>= 3.9), python3-gi, python3-pyqt5, python3-pyqt5.qtsvg, python3-xlib, libx11-6, libxext6, xdg-utils, dconf-cli
+Depends: python3 (>= 3.9), python3-gi, python3-pyqt5, python3-pyqt5.qtsvg, qtwayland5, python3-xlib, libx11-6, libxext6, xdg-utils, dconf-cli
 Recommends: gnome-shell (>= 46~), gvfs, gvfs-backends, ffmpegthumbnailer, poppler-utils, fonts-open-sans, wireplumber, pipewire-bin, network-manager, bluez, power-profiles-daemon, pkexec, packagekit-tools, update-manager, gnome-control-center, pciutils, gir1.2-gnomedesktop-4.0
 Provides: win11-file-explorer (= $explorer_version)
 Conflicts: win11-file-explorer
@@ -142,6 +145,7 @@ else
 fi
 if [ "\$1" = remove ]; then
     echo "Windows 11 Desktop: log out and in again to get the old dock and top bar back."
+    echo "If the old desktop icons stay away, run: gnome-extensions enable ding@rastersoft.com"
 fi
 EOF
 chmod 755 "$root/DEBIAN/postinst" "$root/DEBIAN/prerm"

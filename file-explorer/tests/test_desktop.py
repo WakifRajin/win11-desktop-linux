@@ -23,6 +23,7 @@ sys.path.insert(0, ROOT)
 from PyQt5.QtCore import QEventLoop, QMimeData, QPoint, Qt, QUrl  # noqa: E402
 from PyQt5.QtGui import QDragMoveEvent, QDropEvent  # noqa: E402
 from PyQt5.QtTest import QTest  # noqa: E402
+from PyQt5.QtWidgets import QApplication  # noqa: E402
 
 from explorer import desktopgrid as grid  # noqa: E402
 from explorer import desktopmode as mode  # noqa: E402
@@ -33,7 +34,7 @@ app = create_app(["test"])
 from explorer import desktop, launch  # noqa: E402
 from explorer.jobs import Clip  # noqa: E402
 from explorer.settings import CONFIG, S, Settings  # noqa: E402
-from explorer.widgets import FluentDialog  # noqa: E402
+from explorer.widgets import FluentDialog, PushButton  # noqa: E402
 
 errors, DESK = [], HOME + "/Desktop"
 sys.excepthook = lambda *a: (errors.append(a[1]), sys.__excepthook__(*a))
@@ -125,7 +126,7 @@ class Desktop(unittest.TestCase):
         for p in d.panes:
             p.hide()
             p.deleteLater()
-        d.token = -1
+        d.panes, d.token = [], -1        # what still changes later is no concern of this one
         d.pool.waitForDone()
         until(lambda: False, 30)
         self.assertEqual(errors, [])
@@ -350,6 +351,53 @@ class Desktop(unittest.TestCase):
         self.d.show_items()
         self.assertEqual([e.id for e in self.d.flat[:4]], ["thispc:", HOME, "network:", "trash:"])
         self.assertEqual(self.d.at["trash:"][1:], (0, 0))
+
+    def test_submenus_lie_beside_their_menu(self):
+        room = QApplication.primaryScreen().availableGeometry()
+        for x, right in ((room.left() + 40, True), (room.right() - 60, False)):
+            menu = self.d.blank_menu()
+            menu.open_at(QPoint(x, room.top() + 40))
+            sub = menu.actions()[0].menu()
+            menu.setActiveAction(sub.menuAction())
+            QTest.keyClick(menu, Qt.Key_Right)
+            QTest.qWait(50)
+            self.assertTrue(sub.isVisible())
+            seen = [w.geometry().adjusted(w.MARGIN, w.MARGIN, -w.MARGIN, -w.MARGIN) for w in (menu, sub)]
+            self.assertEqual(seen[1].left() - seen[0].right() if right else seen[0].left() - seen[1].right(), 1)
+            menu.close()
+
+    def test_desktop_icon_settings(self):
+        self.d.icon_settings()
+        first = self.d.icon_dialog
+        self.d.icon_settings()
+        self.assertIs(self.d.icon_dialog, first)        # not a second one
+        self.assertEqual([b.text() for b in first.boxes.values()], ["This PC", "User's Files", "Network", "Recycle Bin", "Control Panel"])
+        apply = next(b for b in first.findChildren(PushButton) if b.text() == "Apply")
+        self.assertFalse(apply.isEnabled())
+        first.boxes["thispc:"].setChecked(True)
+        first.boxes["control:"].setChecked(True)
+        first.boxes["trash:"].setChecked(False)
+        self.assertTrue(apply.isEnabled())
+        apply.click()
+        self.assertEqual([e.id for e in self.d.flat if e.kind == "special"], ["thispc:", "control:"])
+        self.assertFalse(apply.isEnabled())
+        first.boxes["thispc:"].setChecked(False)
+        first.reject()                                  # keeps what was applied, not what came after
+        self.assertEqual(self.d.prefs["special"], ["thispc:", "control:"])
+        self.assertIsNone(self.d.icon_dialog)
+        self.d.icon_settings()
+        box = self.d.icon_dialog.boxes["trash:"]
+        box.setChecked(True)
+        QTest.keyClick(box, Qt.Key_Return)
+        self.assertEqual(self.d.prefs["special"], ["thispc:", "trash:", "control:"])
+        ran = []
+        old, launch.spawn = launch.spawn, lambda cmd, *_: ran.append(cmd)
+        try:
+            self.d.activate([e for e in self.d.flat if e.id == "control:"])
+        finally:
+            launch.spawn = old
+        self.assertEqual(len(ran), 1)
+        self.assertRegex(ran[0][0], "win11-settings|settings/settings|gnome-control-center")
 
 
 class SharedSettings(unittest.TestCase):

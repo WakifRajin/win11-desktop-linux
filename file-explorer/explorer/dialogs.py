@@ -338,9 +338,12 @@ def ask_no_trash(parent, q):
 # ------------------------------------------------------------------- properties
 class Measure(QThread):
     result = pyqtSignal(object)
+    running = set()         # not a child of its window: that may be gone before a slow disk has answered
 
-    def __init__(self, paths, parent):
-        super().__init__(parent)
+    def __init__(self, paths):
+        super().__init__()
+        self.running.add(self)
+        self.finished.connect(lambda: self.running.discard(self))
         self.paths, self.stop = paths, False
 
     def run(self):
@@ -536,8 +539,9 @@ class PropertiesDialog(FluentDialog):
         self.size = self._row(g, "Size:", "Calculating...")
         self.disk = self._row(g, "Size on disk:", "Calculating...")
         self.contains = self._row(g, "Contains:", "") if e.is_dir or self.multi else None
-        self.thread = Measure(paths, self)
+        self.thread = Measure(paths)
         self.thread.result.connect(self._measured)
+        self.destroyed.connect(lambda _=None, t=self.thread: setattr(t, "stop", True))
         self.thread.start()
         if not self.multi:
             self._line(g)
@@ -700,7 +704,6 @@ class PropertiesDialog(FluentDialog):
     def closeEvent(self, e):
         if self.thread:
             self.thread.stop = True
-            self.thread.wait(3000)
         super().closeEvent(e)
 
 
@@ -793,14 +796,14 @@ def open_with(parent, path, set_only=False):
 
 # ------------------------------------------------------------------------ share
 def share(parent, paths):
-    from PyQt5.QtCore import QMimeData, QUrl
+    from PyQt5.QtCore import QMimeData
     from PyQt5.QtWidgets import QApplication
     d = FluentDialog("Share", parent, None, width=380, footer=False)
     d.text(os.path.basename(paths[0]) if len(paths) == 1 else plural(len(paths)), 16, QFont.DemiBold)
 
     def copy_files():
         data = QMimeData()
-        data.setUrls([QUrl.fromLocalFile(p) for p in paths])
+        data.setUrls(fs.to_urls(paths))
         QApplication.clipboard().setMimeData(data)
     rows = [("copy", "Copy to clipboard", "Paste it into a chat or an email", copy_files)]
     files_only = all(os.path.isfile(p) for p in paths)

@@ -9,6 +9,7 @@
 """
 # SPDX-License-Identifier: GPL-3.0-or-later
 import json
+import os
 import shutil
 import sys
 import time
@@ -39,7 +40,11 @@ def own_settings():
 
 
 def before_install():
-    return json.loads(BEFORE.read_text()) if BEFORE.exists() else {}
+    try:
+        noted = json.loads(BEFORE.read_text())
+    except (OSError, ValueError):       # none, or cut off by a crash: switching off has to work all the same
+        return {}
+    return noted if isinstance(noted, dict) else {}
 
 
 def extensions_were_on():
@@ -54,7 +59,9 @@ def remember():
     # A crash sets this too, so what was noted first stays.
     now["disable-user-extensions"] = before_install().get("disable-user-extensions", shell.get_boolean("disable-user-extensions"))
     BEFORE.parent.mkdir(parents=True, exist_ok=True)
-    BEFORE.write_text(json.dumps(now, indent=2))
+    new = BEFORE.with_suffix(".new")
+    new.write_text(json.dumps(now, indent=2))
+    os.replace(new, BEFORE)
 
 
 def set_list(key, values):

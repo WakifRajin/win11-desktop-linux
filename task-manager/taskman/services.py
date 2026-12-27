@@ -58,7 +58,7 @@ class Service:
     @property
     def critical(self):
         base = self.name.removesuffix(".service")
-        return base in CRITICAL or base.startswith(("systemd-", "user@", "org.gnome.Shell"))
+        return base in CRITICAL or base.startswith(("systemd-", "user@", "org.gnome.Shell", "gnome-session"))
 
 
 class Manager:

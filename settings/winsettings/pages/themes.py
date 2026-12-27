@@ -1,6 +1,10 @@
 """Personalization > Themes."""
 import os
+import shutil
+import subprocess
+from pathlib import Path
 
+from gi.repository import Gio, GLib
 from PyQt5.QtCore import QRectF, Qt
 from PyQt5.QtGui import QColor, QFont, QImage, QPainter, QPixmap
 from PyQt5.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
@@ -58,6 +62,21 @@ def pointer_picture(images):
     return draw
 
 
+def icons_are_ours():
+    """Whether File Explorer is showing the desktop icons."""
+    try:
+        return Gio.bus_get_sync(Gio.BusType.SESSION).call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "NameHasOwner",
+                                                               GLib.Variant("(s)", ("io.github.WakifRajin.Win11DesktopIcons",)), None, 0, 1000, None).unpack()[0]
+    except GLib.Error:
+        return False
+
+
+def our_tool(name, folder):
+    """The command in PATH, or the one beside this program."""
+    beside = Path(__file__).resolve().parents[3] / folder
+    return shutil.which(name) or shutil.which(name, path=os.path.expanduser("~/.local/bin")) or (str(beside) if beside.is_file() else None)
+
+
 def read_icons():
     themes = looks.icon_themes()
     return [(key, name, looks.icon_files(key, SAMPLES, themes)) for key, (name, _) in themes.items()]
@@ -106,6 +125,7 @@ class Themes(Page):
         self.pointers = self.expander("cursor", "Mouse cursor theme", "")
         self.icon_cards, self.pointer_cards = self.picker(self.icons), self.picker(self.pointers)
         self.section("Related settings")
+        self.desktop_icons = self.link("apps", "Desktop icon settings", "", self.choose_icons)
         self.link("picture", "Background", "Background image, color", "background")
         self.link("palette", "Colors", "Accent color, light and dark mode", "colors")
         self.link("sound", "Sounds", "Alert sounds of the system", "sound", where="Alert sounds")
@@ -123,7 +143,18 @@ class Themes(Page):
         card.add(r)
         return cards
 
+    def choose_icons(self):
+        """The icons belong to File Explorer. Where it does not show them, the window that switches it on helps."""
+        tool = ("win11-file-explorer", "file-explorer/file-explorer") if icons_are_ours() else ("win11-desktop", "desktop/win11-desktop")
+        command = our_tool(*tool)
+        if not command:
+            self.win.complain("File Explorer from Windows 11 Desktop is not installed.", "The desktop icons cannot be changed.")
+            return
+        subprocess.Popen([command] + ["--desktop-icon-settings"] * icons_are_ours(), start_new_session=True, stdin=subprocess.DEVNULL)
+
     def opened(self):
+        self.desktop_icons.set_text("This PC, user's files, Network, Recycle Bin and Control Panel" if icons_are_ours()
+                                    else "Turn on Desktop in Windows 11 Desktop first")
         self.cards.load()
         self.saved()
         work(read_icons, lambda v, e: self.fill("icon-theme", self.icon_cards, icon_picture, v or []))

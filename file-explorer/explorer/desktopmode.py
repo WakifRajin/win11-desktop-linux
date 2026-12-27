@@ -65,6 +65,16 @@ def stop():
     return _wait(False, 5)
 
 
+def icon_settings():
+    """Opens the window to choose which system icons are on the desktop."""
+    try:
+        _call(NAME, PATH, NAME, "IconSettings")
+        return 0
+    except GLib.Error:
+        print("File Explorer does not show the desktop icons. Turn them on with --desktop-on.", file=sys.stderr)
+        return 1
+
+
 def restart():
     """So that the icons run the version that was just installed."""
     return 0 if not is_running() or stop() and start() else 1

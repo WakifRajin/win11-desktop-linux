@@ -80,6 +80,13 @@ One bar at the bottom instead of both the Ubuntu dock and the top bar.
 
 [More about the taskbar](taskbar/README.md)
 
+### Acrylic
+
+The taskbar, Start, quick settings, notifications, Alt+Tab, previews and the menus of File Explorer, Settings and Task
+Manager are made of acrylic: the colors of what lies behind them shine through, blurred. Each takes one small picture as
+it opens, so it costs nothing while it is open, and texts stay readable over anything. Switch it off under
+**Settings > Personalization > Colors > Transparency effects**; with GNOME's high contrast it is off by itself.
+
 ### Snap layouts
 
 Rest the pointer on a window's maximize button, drag a window to the top of the screen, or press
@@ -115,7 +122,8 @@ them anywhere, or to and from folders, apps and the Recycle Bin.
 ### File Explorer
 
 A full file manager with tabs, Home, Gallery, This PC, previews, search, undo, a Recycle Bin and copy progress with a
-speed graph. When it is on, folders and "Show in folder" from other apps open with it.
+speed graph. When it is on, folders and "Show in folder" from other apps open with it,
+and other apps ask for files with its Open and Save As windows.
 
 | Home | Right-click menu |
 |---|---|
@@ -216,7 +224,15 @@ If you forget the first line, your old desktop returns the next time you log in.
 | Keys | Action |
 |---|---|
 | <kbd>Super</kbd> | Start; type to search |
+| <kbd>Super</kbd>+<kbd>S</kbd> or <kbd>Super</kbd>+<kbd>Q</kbd> | Search |
 | <kbd>Super</kbd>+<kbd>X</kbd> | System tools menu |
+| <kbd>Super</kbd>+<kbd>A</kbd> | Quick settings |
+| <kbd>Super</kbd>+<kbd>N</kbd> | Notifications and the calendar |
+| <kbd>Super</kbd>+<kbd>R</kbd> | Run a command |
+| <kbd>Super</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> | Take a screenshot of a part of the screen |
+| <kbd>Super</kbd>+<kbd>D</kbd> | Show the desktop, and back |
+| <kbd>Super</kbd>+<kbd>M</kbd> / <kbd>Super</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd> | Minimize all windows / bring them back |
+| <kbd>Super</kbd>+<kbd>Home</kbd> | Minimize all windows but this one; or shake it by its title bar |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd> | Task Manager |
 | <kbd>Super</kbd>+<kbd>←</kbd> / <kbd>→</kbd> | Snap the window left or right |
 | <kbd>Super</kbd>+<kbd>↑</kbd> / <kbd>↓</kbd> | Snap up or maximize; snap down or minimize |
@@ -238,8 +254,12 @@ The apps have their own: [File Explorer](file-explorer/README.md#keyboard-shortc
 | Part | Needs |
 |---|---|
 | Taskbar | GNOME Shell 46, which comes with Ubuntu 24.04, on Wayland or X11 |
+| Sharp windows and icons at 125%, 150% and 175% | A Wayland session with the taskbar switched on, and `qtwayland5` |
 | Desktop icons | GNOME, and what File Explorer needs |
 | File Explorer, Task Manager, Settings | Python 3.9 or newer and PyQt5; `apt` installs these. Meant for other desktops too, but untested there |
+
+Tested on Ubuntu 24.04 with GNOME 46, on Wayland and X11. Newer versions, such as GNOME 50 in Ubuntu 26.04, are not supported
+yet. **Windows 11 Desktop** in your apps shows what your computer has and whether that is supported.
 
 On a computer without GNOME 46 you can still install the package and use File Explorer and Task Manager. Settings is made
 for GNOME 46.
@@ -249,7 +269,7 @@ for GNOME 46.
 No root needed for `install.sh`; it only changes your own account.
 
 ```bash
-sudo apt install git python3-pyqt5 python3-pyqt5.qtsvg python3-gi python3-xlib libglib2.0-bin
+sudo apt install git python3-pyqt5 python3-pyqt5.qtsvg qtwayland5 python3-gi python3-xlib libglib2.0-bin
 git clone https://github.com/WakifRajin/win11-desktop-linux.git
 cd win11-desktop-linux
 ./install.sh
@@ -317,6 +337,9 @@ python3 file-explorer/tests/test_ops.py
 python3 file-explorer/tests/test_ui.py
 python3 file-explorer/tests/test_desktop.py
 dbus-run-session -- python3 file-explorer/tests/test_service.py
+python3 file-explorer/tests/test_picker.py
+python3 file-explorer/tests/test_frames.py
+python3 desktop/tests/test_leftovers.py
 settings/tests/run.sh
 task-manager/tests/run.sh
 taskbar/tests/run.sh bar start tray system settings snap snapmore taskview update

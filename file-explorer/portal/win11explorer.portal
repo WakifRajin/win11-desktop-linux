@@ -1,0 +1,4 @@
+[portal]
+DBusName=org.freedesktop.impl.portal.desktop.win11explorer
+Interfaces=org.freedesktop.impl.portal.FileChooser;
+UseIn=gnome;ubuntu;unity;kde;cinnamon;x-cinnamon;mate;xfce;budgie;pantheon;cosmic;lxqt;lxde;

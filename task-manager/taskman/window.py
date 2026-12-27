@@ -3,10 +3,10 @@ import os
 from urllib.parse import quote_plus
 
 from PyQt5.QtCore import QEvent, QRect, QRectF, Qt, QTimer, pyqtSignal
-from PyQt5.QtGui import QFont, QGuiApplication, QKeySequence, QPainter, QPen
+from PyQt5.QtGui import QFont, QKeySequence, QPainter, QPen
 from PyQt5.QtWidgets import QApplication, QFileDialog, QHBoxLayout, QLineEdit, QShortcut, QStackedWidget, QVBoxLayout, QWidget
 
-from . import actions, pages
+from . import actions, pages, screens, wayland
 from .icons import art, glyph
 from .sampler import Sampler, in_background
 from .settings import S, SPEEDS
@@ -214,13 +214,15 @@ class TaskManager(FluentWindow):
         self._place()
         if S["topmost"]:
             self.setWindowFlag(Qt.WindowStaysOnTopHint, True)
+            if wayland.native():
+                wayland.keep_above(True)
         start = page or S["start"]
         self.go(start if start in self.MAKERS else "processes")
         self.ask()
         QTimer.singleShot(250, self.ask)        # rates need two readings; the second comes soon
 
     def _place(self):
-        area = QGuiApplication.primaryScreen().availableGeometry()
+        area = screens.room()
         size = S["geometry"]
         w, h = size if isinstance(size, list) and len(size) == 2 and all(isinstance(n, int) for n in size) else (980, 660)
         w, h, m = min(w, area.width() - 20), min(h, area.height() - 20), self.SHADOW
@@ -255,7 +257,7 @@ class TaskManager(FluentWindow):
         path = self.body_path(r, False, True)
         # Its left corners: rounded at the top, straight at the bottom.
         cut = self.body_path(r.adjusted(0, 0, 20, 20), True, False)
-        path = path.intersected(cut) if self.shadow else path
+        path = path.intersected(cut) if self.floating else path
         p.fillPath(path, T.layer)
         p.setPen(QPen(T.layer_border, 1))
         p.setBrush(Qt.NoBrush)
@@ -268,6 +270,7 @@ class TaskManager(FluentWindow):
     def changeEvent(self, e):
         super().changeEvent(e)
         if e.type() == QEvent.WindowStateChange:
+            self._speed()
             big = bool(self.windowState() & Qt.WindowMaximized)
             self.title.max_b.set_glyph("win_restore" if big else "win_max")
             self.title.max_b.setAccessibleName("Restore Down" if big else "Maximize")
@@ -343,6 +346,8 @@ class TaskManager(FluentWindow):
 
     def _speed(self):
         ms = SPEEDS.get(S["speed"], 1000)
+        if ms and self.isMinimized():
+            ms = max(ms, 4000)      # only the app history needs it then
         self.timer.start(ms) if ms else self.timer.stop()
 
     def _setting(self, key):
@@ -359,6 +364,8 @@ class TaskManager(FluentWindow):
         if shown and QApplication.platformName() == "xcb":
             from .x11 import set_above
             set_above(self, on)
+        elif wayland.native():
+            wayland.keep_above(on)
 
     def closeEvent(self, e):
         if self.server:
@@ -379,6 +386,7 @@ class TaskManager(FluentWindow):
         self.show()
         self.raise_()
         self.activateWindow()
+        wayland.bring_up(self)
 
     # -- questions -------------------------------------------------------------------
     def tell(self, title, text, detail=""):

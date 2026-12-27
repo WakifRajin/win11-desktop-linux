@@ -6,6 +6,7 @@ import re
 import shlex
 import time
 
+from . import wayland
 from .procfs import ME
 
 DATA_DIRS = [os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")] + \
@@ -152,7 +153,7 @@ def scope_app(cgroup):
 
 # -------------------------------------------------------------------------- windows
 class Windows:
-    """Open windows, from the window manager's own list (X11 and XWayland)."""
+    """Open windows, from the taskbar extension in a Wayland session, else from the window manager's own list (X11 and XWayland)."""
 
     def __init__(self):
         self.ok = False
@@ -179,6 +180,14 @@ class Windows:
         return p.value if p else None
 
     def update(self):
+        answer = wayland.ask("Windows") if os.environ.get("WAYLAND_DISPLAY") and wayland.native() else None
+        self.partial = bool(os.environ.get("WAYLAND_DISPLAY")) and answer is None
+        if answer:
+            self.ok, self.list, self.classes = True, {}, {}
+            for pid, title, cls in answer[0]:
+                self.list.setdefault(pid, []).append(title)
+                self.classes.setdefault(pid, (cls,))
+            return
         if not self.ok:
             return
         try:

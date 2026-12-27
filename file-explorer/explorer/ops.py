@@ -6,6 +6,7 @@ Safety rules kept throughout:
  * nothing existing is overwritten unless the user chose Replace for that exact file;
  * symbolic links are copied and deleted as links, never followed.
 """
+import ctypes
 import errno
 import os
 import shutil
@@ -31,18 +32,47 @@ class OpError(Exception):
     """A failure worth showing to the user as is."""
 
 
-def unique_name(folder, name, is_dir=False, style="copy"):
+def flush(folder):
+    """Have the disk that holds folder write down everything it was given."""
+    try:
+        fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY)
+    except OSError:
+        return
+    try:
+        ctypes.CDLL(None).syncfs(fd)
+    except AttributeError:
+        os.sync()
+    finally:
+        os.close(fd)
+
+
+def unique_name(folder, name, is_dir=False, style="copy", taken=()):
     """'a.txt' -> 'a - Copy.txt', 'a - Copy (2).txt'...  or 'a (2).txt' for style='number'."""
-    if not os.path.lexists(os.path.join(folder, name)):
+    def used(n):
+        path = os.path.join(folder, n)
+        return path in taken or os.path.lexists(path)
+    if not used(name):
         return name
     stem, ext = (name, "") if is_dir else split_name(name)
     base = f"{stem} - Copy" if style == "copy" else stem
-    if style == "copy" and not os.path.lexists(os.path.join(folder, base + ext)):
+    if style == "copy" and not used(base + ext):
         return base + ext
     n = 2
-    while os.path.lexists(os.path.join(folder, f"{base} ({n}){ext}")):
+    while used(f"{base} ({n}){ext}"):
         n += 1
     return f"{base} ({n}){ext}"
+
+
+def part_name(path):
+    """For a file that is still being written, next to where it will be."""
+    return os.path.join(os.path.dirname(path), f".~copy-{os.getpid()}-{time.monotonic_ns():x}")
+
+
+def same_disk(path, folder):
+    try:
+        return os.lstat(path).st_dev == os.stat(folder).st_dev
+    except OSError:
+        return False
 
 
 def split_name(name):
@@ -99,6 +129,8 @@ class Job(QThread):
         self._resume.set()
         self._decisions, self._last_emit = {}, 0
         self._skip_all_errors = False
+        self.untold = []                        # of the errors, those that nobody was asked about
+        self._late, self._quick = [], set()
 
     # -- control, called from the UI thread ---------------------------------
     def cancel(self):
@@ -193,7 +225,14 @@ class Job(QThread):
     # -- copy and move -------------------------------------------------------------
     def _plan(self):
         if self.pairs is not None:
-            return list(self.pairs)
+            plan, claimed = [], set()
+            for src, dst in self.pairs:         # two deleted files can come from the same place
+                if dst in claimed:
+                    folder, name = os.path.split(dst)
+                    dst = os.path.join(folder, unique_name(folder, name, is_real_dir(src), "number", claimed))
+                claimed.add(dst)
+                plan.append((src, dst))
+            return plan
         if not os.path.isdir(self.dest):
             raise OpError("The destination folder is no longer there.")
         plan, claimed = [], set()
@@ -203,9 +242,9 @@ class Job(QThread):
             if os.path.dirname(src.rstrip("/")) == self.dest.rstrip("/") or os.path.realpath(os.path.dirname(src)) == os.path.realpath(self.dest):
                 if self.kind == "move":
                     continue
-                dst = os.path.join(self.dest, unique_name(self.dest, name, is_real_dir(src)))
+                dst = os.path.join(self.dest, unique_name(self.dest, name, is_real_dir(src), taken=claimed))
             elif dst in claimed:
-                dst = os.path.join(self.dest, unique_name(self.dest, name, is_real_dir(src), "number"))
+                dst = os.path.join(self.dest, unique_name(self.dest, name, is_real_dir(src), "number", claimed))
             claimed.add(dst)
             plan.append((src, dst))
         return plan
@@ -236,6 +275,7 @@ class Job(QThread):
             if self.pairs is not None:          # undoing: the original folder may be gone
                 os.makedirs(os.path.dirname(dst), exist_ok=True)
             if not os.path.lexists(src):
+                self._tell(src, "This item is no longer there.")
                 continue
             real_src, real_dst = os.path.realpath(src), os.path.realpath(os.path.dirname(dst))
             if is_real_dir(src) and (real_dst + "/").startswith(real_src + "/"):
@@ -246,11 +286,41 @@ class Job(QThread):
         if conflicts:
             answer = self._ask(type="conflict", conflicts=conflicts, move=move)
             self._decisions = answer        # {dst: "replace" | "skip" | "both"}
-        for src, _ in plan:
-            self._measure(src)
-        self._tick(True)
         for src, dst in plan:
-            self._transfer(src, dst, move)
+            if move and not os.path.lexists(dst) and same_disk(src, os.path.dirname(dst)):
+                self._quick.add(src)            # only gets another name, however much is in it
+                self.total_items += 1
+            else:
+                self._measure(src)
+        self._tick(True)
+        try:
+            for src, dst in plan:
+                self._transfer(src, dst, move)
+        finally:
+            self._clear_sources()
+
+    def _tell(self, path, why):
+        self.errors.append((path, why))
+        self.untold.append((path, why))
+
+    def _clear_sources(self):
+        """What was moved to another disk goes from the old one only once the other has it for good: until then a stick that is
+        pulled out, or a power cut, would take the only copy."""
+        late, self._late = self._late, []
+        disks = {}
+        for folder in {folder for _, folder in late if folder}:
+            try:
+                disks[os.stat(folder).st_dev] = folder
+            except OSError:
+                pass
+        for folder in disks.values():
+            flush(folder)
+        for src, _ in late:
+            try:
+                os.rmdir(src) if is_real_dir(src) else os.unlink(src)
+            except OSError as exc:
+                if exc.errno != errno.ENOTEMPTY:
+                    self._tell(src, f"It was copied, but could not be removed here. {explain(exc)}")
 
     def _transfer(self, src, dst, move):
         """True when src was completely transferred."""
@@ -263,7 +333,7 @@ class Job(QThread):
                 return self._merge(src, dst, move)
             choice = self._decisions.get(dst)
             if choice is None:                  # it appeared after we asked; never guess
-                self.errors.append((src, "An item with this name appeared in the destination while copying."))
+                self._tell(src, "An item with this name appeared in the destination while copying.")
             if choice == "both":
                 folder, name = os.path.split(dst)
                 dst = os.path.join(folder, unique_name(folder, name, is_real_dir(src), "number"))
@@ -276,7 +346,7 @@ class Job(QThread):
                 replace = True
             else:
                 if choice == "replace":
-                    self.errors.append((src, "A folder and a file with the same name can't replace each other."))
+                    self._tell(src, "A folder and a file with the same name can't replace each other.")
                 return self._skip(src)
         ok = False
 
@@ -291,14 +361,22 @@ class Job(QThread):
                 if exc.errno != errno.EXDEV:
                     raise
 
-        before = (self.total_items, self.total_bytes)
         if move:
             if not self._guard(src, rename):
                 return self._skip(src)
             if ok:
-                self._advance_tree(dst)
+                if src in self._quick:
+                    self.done_items += 1
+                    self._tick()
+                else:
+                    self._advance_tree(dst)
                 self.moved.append((src, dst, replace))
                 return True
+            if src in self._quick:              # not the same disk after all
+                self._quick.discard(src)
+                self.total_items -= 1
+                self._measure(src)
+        before = (self.total_items, self.total_bytes)
         ok = self._copy_item(src, dst, replace, move)
         if os.path.lexists(dst):
             if move and ok:
@@ -309,7 +387,10 @@ class Job(QThread):
         return ok
 
     def _skip(self, src):
-        self._advance_tree(src)
+        if src in self._quick:
+            self.done_items += 1
+        else:
+            self._advance_tree(src)
         return False
 
     def _advance_tree(self, path):
@@ -343,10 +424,7 @@ class Job(QThread):
             ok = self._transfer(os.path.join(src, n), os.path.join(dst, n), move) and ok
         self.done_items += 1
         if move and ok:
-            try:
-                os.rmdir(src)
-            except OSError:
-                ok = False
+            self._late.append((src, None))
         return ok
 
     def _copy_item(self, src, dst, replace, remove_source):
@@ -376,16 +454,23 @@ class Job(QThread):
                 pass
             self.done_items += 1
             if remove_source and ok:
-                ok = self._guard(src, lambda: os.rmdir(src))
+                self._late.append((src, dst))
             return ok
         start = self.done_bytes
 
         def one():
             self.done_bytes = start
             if stat.S_ISLNK(mode):
-                if replace:
-                    os.unlink(dst)
-                os.symlink(os.readlink(src), dst)
+                if not replace:
+                    os.symlink(os.readlink(src), dst)
+                    return
+                tmp = part_name(dst)            # not every disk can hold links
+                os.symlink(os.readlink(src), tmp)
+                try:
+                    os.replace(tmp, dst)
+                except OSError:
+                    os.unlink(tmp)
+                    raise
             elif stat.S_ISREG(mode):
                 self._copy_file(src, dst, replace)
             else:
@@ -396,11 +481,11 @@ class Job(QThread):
         self.done_items += 1
         self._tick()
         if remove_source:
-            return self._guard(src, lambda: os.unlink(src))
+            self._late.append((src, os.path.dirname(dst)))
         return True
 
     def _copy_file(self, src, dst, replace):
-        tmp = os.path.join(os.path.dirname(dst), f".~copy-{os.getpid()}-{time.monotonic_ns():x}")
+        tmp = part_name(dst)
         try:
             with open(src, "rb", buffering=0) as fi, open(tmp, "xb", buffering=0) as fo:
                 fast = True
@@ -526,7 +611,7 @@ class Job(QThread):
         for p in self.sources:
             self._measure(p)
         fmt = self.options.get("format", "zip")
-        tmp = f"{self.dest}.~part"
+        tmp = part_name(self.dest)
         try:
             if fmt == "zip":
                 with zipfile.ZipFile(tmp, "x", zipfile.ZIP_DEFLATED, allowZip64=True, strict_timestamps=False) as z:
@@ -618,11 +703,16 @@ class Job(QThread):
         def write(reader, path, mode=0, mtime=None):
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path, "xb") as fo:
-                while chunk := reader.read(1 << 20):
-                    self._check()
-                    fo.write(chunk)
-                    self.done_bytes += len(chunk)
-                    self._tick()
+                try:
+                    while chunk := reader.read(1 << 20):
+                        self._check()
+                        fo.write(chunk)
+                        self.done_bytes += len(chunk)
+                        self._tick()
+                    fo.flush()
+                except BaseException:           # half a file must not look like a whole one
+                    os.unlink(path)
+                    raise
             if mode & 0o777:
                 os.chmod(path, mode & 0o777 | 0o600)
             if mtime:

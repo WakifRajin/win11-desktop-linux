@@ -186,7 +186,85 @@ class Move(Base):
         self.assertEqual(tree(self.a), {"f": "1"})
 
 
+    def test_same_names_from_two_folders(self):
+        two = [self.put("a/one/x.txt", "1"), self.put("a/two/x.txt", "2")]
+        for kind in ("copy", "move"):
+            to = os.path.dirname(self.put(f"b/{kind}/other", "0"))
+            job = self.run_job(kind, two, to)
+            self.assertEqual((job.errors, job.failed), ([], None))
+            self.assertEqual(tree(to), {"other": "0", "x.txt": "1", "x (2).txt": "2"})
+
+    def test_missing_source_is_told(self):
+        job = self.run_job("copy", [self.a + "/gone", self.put("a/f", "1")], self.b)
+        self.assertEqual((tree(self.b), len(job.untold)), ({"f": "1"}, 1))
+
+    def test_rename_does_not_count_what_is_inside(self):
+        for n in range(20):
+            self.put(f"a/x/{n}")
+        job = self.run_job("move", [self.a + "/x"], self.b)
+        self.assertEqual((job.done_items, job.total_items, len(tree(self.b))), (1, 1, 21))
+
+
+@unittest.skipUnless(os.access("/dev/shm", os.W_OK) and os.stat("/dev/shm").st_dev != os.stat(ROOT).st_dev, "needs a second disk")
+class OtherDisk(Base):
+    def setUp(self):
+        super().setUp()
+        self.b = tempfile.mkdtemp(prefix="explorer-test-", dir="/dev/shm")
+        self.addCleanup(__import__("shutil").rmtree, self.b)
+
+    def test_move_and_back(self):
+        self.put("a/x/f", "1")
+        self.put("a/x/in/g", "2")
+        os.symlink("f", self.a + "/x/link")
+        was, order, real = tree(self.a), [], ops.flush
+        ops.flush = lambda folder: (order.append(os.path.exists(self.a + "/x/f")), real(folder))
+        try:
+            job = self.run_job("move", [self.a + "/x"], self.b)
+        finally:
+            ops.flush = real
+        self.assertEqual((tree(self.a), tree(self.b), job.errors), ({}, was, []))
+        self.assertEqual(order, [True])                     # written down before the first is removed, and only once
+        self.assertEqual((job.done_items, job.done_bytes), (job.total_items, job.total_bytes))
+        self.undo(job)
+        self.assertEqual((tree(self.a), tree(self.b)), (was, {}))
+
+    def test_what_failed_stays(self):
+        self.put("a/x/ok", "1")
+        os.mkfifo(self.a + "/x/pipe")
+        self.run_job("move", [self.a + "/x"], self.b, answer="skip")
+        self.assertEqual(os.listdir(self.a + "/x"), ["pipe"])
+        self.assertEqual(tree(self.b), {"x": None, "x/ok": "1"})
+
+    def test_cancelled_loses_nothing(self):
+        for n in range(6):
+            self.put(f"a/x/{n}", str(n))
+        job = ops.Job("move", [self.a + "/x"], self.b)
+        job._tick = lambda force=False: job.cancel() if job.done_items > 2 else None
+        job.run()
+        here, there = tree(self.a), tree(self.b)
+        self.assertEqual({os.path.basename(k) for k in (*here, *there)}, {"x", *map(str, range(6))})
+        self.assertFalse([k for k in there if ".~" in k])
+
+
 class Trash(Base):
+    def test_two_from_one_place(self):
+        f = self.put("a/f.txt", "1")
+        self.run_job("trash", [f])
+        self.run_job("trash", [self.put("a/f.txt", "2")])
+        pairs = [(e.path, e.extra["origin"]) for e in fs.list_trash() if e.extra.get("origin") == f]
+        self.assertEqual(len(pairs), 2)
+        self.run_job("restore", pairs=pairs)
+        self.assertEqual(sorted(tree(self.a).values()), ["1", "2"])
+
+    def test_stick_cannot_say_where(self):
+        for path, expect in (("in/f", "/media/s/in/f"), ("../../home/me/.config/x", "/media/s/x"), ("/home/me/.bashrc", "/media/s/.bashrc"), ("/media/s/a", "/media/s/a")):
+            info = self.put("i.trashinfo", f"[Trash Info]\nPath={path}\nDeletionDate=2026-01-01T00:00:00\n")
+            self.assertEqual(fs.read_trash_info(info, "/media/s")[0], expect)
+
+    def test_names_that_are_not_utf8(self):
+        p = os.fsdecode(b"/tmp/caf\xe9 #1%.txt")
+        self.assertEqual(fs.from_urls(fs.to_urls([p])), [p])
+
     def test_trash_restore_and_empty(self):
         f, g = self.put("a/f.txt", "1"), self.put("a/dir/g", "2")
         job = self.run_job("trash", [f, os.path.dirname(g)])

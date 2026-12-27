@@ -40,6 +40,16 @@ export default class TestDriver {
                 pointer.notify_button(now(), button, Clutter.ButtonState.RELEASED);
                 await wait(350);
             },
+            async double(x, y) {
+                await T.move(x, y);
+                for (let i = 0; i < 2; i++) {
+                    pointer.notify_button(now(), 1, Clutter.ButtonState.PRESSED);
+                    await wait(40);
+                    pointer.notify_button(now(), 1, Clutter.ButtonState.RELEASED);
+                    await wait(60);
+                }
+                await wait(400);
+            },
             async drag(x1, y1, x2, y2) {
                 await T.move(x1, y1);
                 pointer.notify_button(now(), 1, Clutter.ButtonState.PRESSED);
@@ -58,6 +68,15 @@ export default class TestDriver {
                     await wait(20);
                 }
                 await wait(400);
+            },
+            // Two fingers on a touchpad: one movement for each [dx, dy], and then they are lifted.
+            async swipe(moves, gap = 8) {
+                for (const [dx, dy] of moves) {
+                    pointer.notify_scroll_continuous(now(), dx, dy, Clutter.ScrollSource.FINGER, Clutter.ScrollFinishFlags.NONE);
+                    await wait(gap);
+                }
+                pointer.notify_scroll_continuous(now(), 0, 0, Clutter.ScrollSource.FINGER,
+                    Clutter.ScrollFinishFlags.HORIZONTAL | Clutter.ScrollFinishFlags.VERTICAL);
             },
             async key(...syms) {
                 for (const s of syms)

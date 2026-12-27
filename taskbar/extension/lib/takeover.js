@@ -29,6 +29,15 @@ export class Takeover {
         this._adopted = new Map();
         this._syncId = 0;
 
+        try {
+            this._begin();
+        } catch (e) {
+            attempt(() => this.destroy());
+            throw e;
+        }
+    }
+
+    _begin() {
         this._hidePanel();
         this._hideDash();
         this._setUpBanners();
@@ -111,6 +120,9 @@ export class Takeover {
         Main.sessionMode.connectObject('updated', apply, this);
         this._host.theme.track(tray._bannerBin);
         tray._bannerBin.add_style_class_name('win11-banners');
+        // They come in from the edge of the display.
+        tray._bannerBin.connectObject('child-added', (bin, banner) =>
+            this._host.acrylic?.behind(banner, {away: () => bin.y}), this);
         apply();
     }
 
@@ -119,6 +131,7 @@ export class Takeover {
         this._host.settings.disconnectObject(this);
         Main.sessionMode.disconnectObject(this);
         this._host.theme.untrack(tray._bannerBin);
+        tray._bannerBin.disconnectObject(this);
         tray._bannerBin.remove_style_class_name('win11-banners');
         [tray.bannerAlignment, tray._bannerBin.y_align] = this._bannerState;
         tray.bannerBlocked = false;
@@ -205,6 +218,9 @@ export class Takeover {
         }
         this._host.theme.track(actor);
         actor.add_style_class_name('win11-native');
+        const inside = [menu.box, menu._boxPointer?.bin.get_child()].find(a => a?.has_style_class_name('popup-menu-content'));
+        if (inside)
+            this._host.acrylic?.behind(inside);
         if (indicator === Main.panel.statusArea.quickSettings && menu._grid)
             attempt(() => (menu._win11Quick = new QuickPanel(this._host, indicator)));
         actor.connectObject('captured-event', (_a, event) => {

@@ -1,8 +1,10 @@
 """Runs file jobs for the windows: progress dialogs, questions, results, undo, and the clipboard."""
+import os
+
 from PyQt5.QtCore import QMimeData, QObject, QTimer, QUrl, pyqtSignal
 from PyQt5.QtWidgets import QApplication
 
-from . import dialogs, ops
+from . import dialogs, fs, ops
 from .widgets import message
 
 
@@ -70,9 +72,9 @@ class _Jobs(QObject):
                 ops.Undo.push(entry)
         if job.failed:
             message(info["window"], {"extract": "Extract", "compress": "Compress"}.get(job.kind, "File Explorer"), job.failed, "error")
-        elif job.errors and job.kind in ("extract", "compress"):
-            first = "\n".join(f"{p}: {why}" for p, why in job.errors[:5])
-            message(info["window"], "Some items were skipped", f"{dialogs.plural(len(job.errors))} could not be processed.", "warning", detail=first)
+        elif not job.cancelled and (errors := job.errors if job.kind in ("extract", "compress") else job.untold):
+            first = "\n".join(f"{p}: {why}" for p, why in errors[:5])
+            message(info["window"], "Some items were skipped", f"{dialogs.plural(len(errors))} could not be processed.", "warning", detail=first)
         if info["done"]:
             info["done"](job)
         self.finished.emit(job)
@@ -105,9 +107,9 @@ class _Clip(QObject):
 
     def put(self, paths, cut):
         data = QMimeData()
-        urls = [QUrl.fromLocalFile(p) for p in paths]
+        urls = fs.to_urls(paths)
         data.setUrls(urls)
-        data.setText("\n".join(paths))
+        data.setText("\n".join(os.fsencode(p).decode("utf-8", "replace") for p in paths))
         lines = ["cut" if cut else "copy"] + [bytes(u.toEncoded()).decode() for u in urls]
         data.setData("x-special/gnome-copied-files", "\n".join(lines).encode())
         data.setData("application/x-kde-cutselection", b"1" if cut else b"0")
@@ -120,10 +122,8 @@ class _Clip(QObject):
             return [], False
         if m.hasFormat("x-special/gnome-copied-files"):
             verb, *urls = bytes(m.data("x-special/gnome-copied-files")).decode("utf-8", "replace").strip("\0\n ").split("\n")
-            paths = [QUrl(u.strip()).toLocalFile() for u in urls]
-            return [p for p in paths if p], verb.strip() == "cut"
-        paths = [u.toLocalFile() for u in m.urls() if u.isLocalFile()] if m.hasUrls() else []
-        return paths, bytes(m.data("application/x-kde-cutselection")) == b"1"
+            return fs.from_urls(QUrl(u.strip()) for u in urls), verb.strip() == "cut"
+        return fs.from_urls(m.urls()) if m.hasUrls() else [], bytes(m.data("application/x-kde-cutselection")) == b"1"
 
 
 Clip = _Clip()

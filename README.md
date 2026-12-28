@@ -135,6 +135,9 @@ them anywhere, or to and from folders, apps and the Recycle Bin.
 
 ![Icons on the desktop with the right-click menu open](docs/screenshots/desktop/desktop-icons.png)
 
+Drag an app, a recent file or a search result from Start to the desktop to make a shortcut to it, or an app to the
+taskbar to pin it. A link dragged out of a browser becomes a shortcut as well.
+
 [More about desktop icons](file-explorer/README.md#desktop-icons)
 
 ### File Explorer

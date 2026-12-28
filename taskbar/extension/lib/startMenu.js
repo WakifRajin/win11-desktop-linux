@@ -13,6 +13,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as SystemActions from 'resource:///org/gnome/shell/misc/systemActions.js';
 import * as UserWidget from 'resource:///org/gnome/shell/ui/userWidget.js';
 
+import {dragOut} from './dragOut.js';
 import {ContextMenu, Flyout, riseBehind, scaleFactor} from './flyout.js';
 import {glide} from './glide.js';
 import {addPowerItems, lookup, openApp, openSettings, pageOf, SETTINGS, settingsApp, showAppMenu, taskManager} from './menus.js';
@@ -289,6 +290,7 @@ export class StartMenu extends Flyout {
             else
                 this.launch(app, which === Clutter.BUTTON_MIDDLE);
         });
+        dragOut(button, this, {app, icon: size => app.create_icon_texture(size)});
     }
 
     // -- recent files -------------------------------------------------------------------
@@ -328,6 +330,7 @@ export class StartMenu extends Flyout {
                 this.close();
                 openUri(file.get_uri());
             });
+            dragOut(button, this, {uri: file.get_uri(), icon: size => new St.Icon({gicon: Gio.content_type_get_icon(mime), icon_size: size})});
             const columns = this.wide ? 3 : 2;
             layout.attach(button, i % columns, Math.floor(i / columns), 1, 1);
         });
@@ -565,6 +568,7 @@ class SearchPage {
         const instead = this._instead(provider);
         const kind = provider.isRemoteProvider ? (instead ?? provider.appInfo).get_name() : 'System';
         return {
+            uri: provider.isRemoteProvider && meta.id?.startsWith?.('file://') ? meta.id : null,
             title: meta.name ?? '', subtitle: (meta.description ?? '').split('\n')[0], kind,
             icon: size => meta.createIcon?.(size) ?? (provider.appInfo
                 ? new St.Icon({gicon: provider.appInfo.get_icon(), icon_size: size}) : null),
@@ -649,6 +653,8 @@ class SearchPage {
                 this._activate(result);
         });
         button.connect('key-focus-in', () => this._select(row));
+        if (result.app || result.uri)
+            dragOut(button, this._start, result);
         this._rows.push(row);
         this._list.add_child(button);
     }

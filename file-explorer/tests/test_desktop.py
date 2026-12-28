@@ -24,6 +24,7 @@ from PyQt5.QtCore import QEventLoop, QMimeData, QPoint, Qt, QUrl  # noqa: E402
 from PyQt5.QtGui import QDragMoveEvent, QDropEvent  # noqa: E402
 from PyQt5.QtTest import QTest  # noqa: E402
 from PyQt5.QtWidgets import QApplication  # noqa: E402
+from gi.repository import Gio  # noqa: E402
 
 from explorer import desktopgrid as grid  # noqa: E402
 from explorer import desktopmode as mode  # noqa: E402
@@ -31,7 +32,7 @@ from explorer import ops  # noqa: E402
 from explorer.app import create_app  # noqa: E402
 
 app = create_app(["test"])
-from explorer import desktop, launch  # noqa: E402
+from explorer import desktop, launch, shortcuts  # noqa: E402
 from explorer.jobs import Clip  # noqa: E402
 from explorer.settings import CONFIG, S, Settings  # noqa: E402
 from explorer.widgets import FluentDialog, PushButton  # noqa: E402
@@ -333,6 +334,106 @@ class Desktop(unittest.TestCase):
             self.assertEqual(ran, [path])
         finally:
             desktop.trusted = real
+
+    def app_entry(self, name="Some App", more=""):
+        folder = os.environ["XDG_DATA_HOME"] + "/applications"
+        os.makedirs(folder, exist_ok=True)
+        return write(folder + "/some.app.desktop", f"[Desktop Entry]\nType=Application\nName={name}\nExec=true\nIcon=folder\n{more}")
+
+    def spot(self, col, row):
+        s = self.d.cell
+        return self.p.origin + QPoint(s.width() * col + s.width() // 2, s.height() * row + s.height() // 2)
+
+    def from_start(self, path, pos):
+        return self.d.drop_from_start(self.p.name, pos.x() / self.p.width(), pos.y() / self.p.height(), [QUrl.fromLocalFile(path).toString()])
+
+    def test_an_app_from_start(self):
+        app_ = self.app_entry(more="DBusActivatable=true\n")
+        self.assertTrue(self.from_start(app_, self.spot(4, 2)))
+        new = self.id("Some App.desktop")
+        self.assertTrue(until(lambda: new in self.d.index))
+        self.assertEqual(self.d.at[new][1:], (4, 2))
+        self.assertTrue(os.access(new, os.X_OK) and os.path.exists(app_))
+        with open(new) as f:
+            self.assertNotIn("DBusActivatable", f.read())
+        self.assertTrue(self.from_start(app_, self.spot(5, 2)))
+        self.assertTrue(until(lambda: self.id("Some App (2).desktop") in self.d.index))
+        self.assertTrue(self.from_start(app_, self.centre("folder")))
+        self.assertTrue(until(lambda: os.path.exists(DESK + "/folder/Some App.desktop")))
+        self.assertFalse(self.d.drop_from_start("no such display", .5, .5, ["file://" + app_]))
+        self.assertFalse(self.from_start(app_ + ".gone", self.spot(4, 3)))
+        ops.Undo.undo.clear()
+
+    def test_a_name_with_a_slash(self):
+        self.from_start(self.app_entry("A/B: ..C"), self.spot(4, 2))
+        self.assertTrue(until(lambda: self.id("A B ..C.desktop") in self.d.index))
+        ops.Undo.undo.clear()
+
+    def test_a_file_from_start(self):
+        doc = write(HOME + "/Documents/report.txt")
+        self.assertTrue(self.from_start(doc, self.spot(6, 1)))
+        new = self.id("report.txt - Shortcut")
+        self.assertTrue(until(lambda: new in self.d.index))
+        self.assertEqual((os.readlink(new), self.d.at[new][1:]), (doc, (6, 1)))
+        ops.Undo.undo.clear()
+
+    def test_an_app_from_a_dock_is_not_moved(self):
+        app_ = self.app_entry()
+        self.drop([app_], self.spot(4, 3))
+        self.assertTrue(until(lambda: self.id("Some App.desktop") in self.d.index))
+        self.assertTrue(os.path.exists(app_))
+        ops.Undo.undo.clear()
+
+    def test_a_strange_entry_is_not_trusted_by_copying(self):
+        path = write(self.id("strange.desktop"), "[Desktop Entry]\nType=Application\nName=Strange\nExec=true\n")
+        self.d.make_links([path], self.d.loc)
+        self.assertTrue(until(lambda: os.path.islink(self.id("strange.desktop - Shortcut"))))
+        ops.Undo.undo.clear()
+
+    def web(self, pos, acts=Qt.CopyAction | Qt.LinkAction, **formats):
+        data = QMimeData()
+        if "url" in formats:
+            data.setUrls([QUrl(formats["url"])])
+        for kind, content in formats.get("data", {}).items():
+            data.setData(kind, content)
+        move = QDragMoveEvent(pos, acts, data, Qt.LeftButton, Qt.NoModifier)
+        self.p.dragMoveEvent(move)
+        self.p.dropEvent(QDropEvent(pos, acts, data, Qt.LeftButton, Qt.NoModifier))
+        return move
+
+    def test_a_link_from_a_browser(self):
+        url = "https://www.example.org/a%20page?x=1"
+        self.web(self.spot(4, 1), url=url, data={"text/x-moz-url": f"{url}\nA page: the best".encode("utf-16-le")})
+        new = self.id("A page the best.url")
+        self.assertTrue(until(lambda: new in self.d.index))
+        self.assertEqual(self.d.at[new][1:], (4, 1))
+        self.assertEqual(shortcuts.target(new), url)
+        self.assertEqual(self.d.title(self.d.flat[self.d.index[new]]), "A page the best")
+        opened, old = [], Gio.AppInfo.launch_default_for_uri
+        Gio.AppInfo.launch_default_for_uri = lambda u, _c: opened.append(u)
+        try:
+            self.d.open_file(new)
+        finally:
+            Gio.AppInfo.launch_default_for_uri = old
+        self.assertEqual(opened, [url])
+        self.web(self.centre("folder"), url="https://www.example.org/")
+        self.assertTrue(os.path.exists(DESK + "/folder/example.org.url"))
+        ops.Undo.undo.clear()
+
+    def test_an_address_that_is_none(self):
+        for text in ("URL=file:///usr/bin/true", "URL=javascript:x", "nothing"):
+            self.assertIsNone(shortcuts.target(write(HOME + "/Documents/bad.url", f"[InternetShortcut]\n{text}\n")))
+
+    def test_a_picture_from_a_browser(self):
+        self.web(self.spot(4, 1), url="https://example.org/pics/cat.jpg?w=5", data={"image/jpeg": b"jpeg data"})
+        self.assertTrue(until(lambda: self.id("cat.jpg") in self.d.index))
+        with open(self.id("cat.jpg"), "rb") as f:
+            self.assertEqual(f.read(), b"jpeg data")
+        ops.Undo.undo.clear()
+
+    def test_text_is_not_taken(self):
+        self.assertFalse(self.web(self.spot(4, 1), data={"text/plain": b"some words"}).isAccepted())
+        self.assertEqual(len(self.d.flat), 5)
 
     def test_folders_open_in_explorer(self):
         ran = []

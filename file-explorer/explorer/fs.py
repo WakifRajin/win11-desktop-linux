@@ -6,6 +6,7 @@ import stat
 import time
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta
+from functools import lru_cache
 from urllib.parse import quote, unquote, urlparse
 
 import gi
@@ -157,7 +158,17 @@ def make_entry(path, name=None, dirent=None):
         e.type = "Shortcut"         # the link's own mode says executable, so it read as an application
     if e.ext == "desktop":
         _read_desktop(e)
+    elif e.ext == "url":
+        icon = _browser()
+        if icon:
+            e.extra["theme_icon"] = icon
     return e
+
+
+@lru_cache(maxsize=1)
+def _browser():
+    from .shortcuts import browser_icon
+    return browser_icon()
 
 
 def _read_desktop(e):

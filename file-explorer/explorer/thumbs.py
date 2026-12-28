@@ -229,7 +229,7 @@ def draw_entry(p, e, rect, dpr, thumbs=True):
         p.restore()
     else:
         p.drawPixmap(rect.topLeft(), pm)
-    if e.is_link or e.extra.get("launcher"):
+    if e.is_link or e.extra.get("launcher") or e.ext == "url":
         s = max(10, min(32, rect.width() // 3))
         box = QRectF(rect.x(), rect.bottom() + 1 - s, s, s)
         p.save()

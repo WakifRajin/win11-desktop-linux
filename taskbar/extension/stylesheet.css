@@ -99,6 +99,8 @@
 .win11-tooltip.win11-dark { background-color: #2c2c2c; border-color: #454545; color: #ffffff; }
 .win11-tooltip.win11-light { background-color: #f9f9f9; border-color: #d0d0d0; color: #1a1a1a; }
 
+.win11-drag-tip { spacing: 7px; }
+
 .win11-overflow { padding: 6px; }
 
 /* -- menus -- */

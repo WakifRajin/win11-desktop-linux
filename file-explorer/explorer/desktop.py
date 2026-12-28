@@ -11,13 +11,13 @@ import sys
 import traceback
 from functools import lru_cache
 
-from PyQt5.QtCore import QEasingCurve, QEvent, QMimeData, QObject, QPoint, QPointF, QRect, QSize, Qt, QThreadPool, QTimer
+from PyQt5.QtCore import QEasingCurve, QEvent, QMimeData, QObject, QPoint, QPointF, QRect, QSize, Qt, QThreadPool, QTimer, QUrl
 from PyQt5.QtGui import QColor, QDrag, QFont, QFontMetrics, QGuiApplication, QImage, QPainter, QPixmap, QTextCursor, QTextOption
 from PyQt5.QtWidgets import QApplication, QGridLayout, QLabel, QTextEdit, QWidget
 from gi.repository import Gio, GLib
 
 from . import desktopgrid as grid
-from . import desktopmode, fs, launch, ops, settings, wayland
+from . import desktopmode, fs, launch, ops, settings, shortcuts, wayland
 from .frames import Move
 from .icons import art
 from .itemview import DropTip, ItemView, drag_pixmap, drop_action, wrap_name
@@ -110,8 +110,29 @@ def trust(path):
     Gio.File.new_for_path(path).set_attribute_string("metadata::trusted", "true", Gio.FileQueryInfoFlags.NONE, None)
 
 
+def add_launcher(path, folder):
+    """A shortcut to an app: a copy of its entry, so that it keeps its name and icon."""
+    info = Gio.DesktopAppInfo.new_from_filename(path)
+    with open(path, encoding="utf-8", errors="surrogateescape") as f:
+        text = f.read()
+    # Started through the bus it would have to have the name of the original.
+    text = "".join(line for line in text.splitlines(True) if not line.startswith("DBusActivatable"))
+    name = shortcuts.safe_name(info.get_display_name(), "Shortcut")
+    new = shortcuts.save(name + ".desktop", text.encode("utf-8", "surrogateescape"), folder)
+    try:
+        trust(new)
+        stem = os.path.basename(new)[:-len(".desktop")]
+        if stem != name:            # there is one of this name already
+            rename_launcher(new, stem)
+    except (OSError, GLib.Error, ops.OpError):
+        pass        # it is there, but asks before it runs
+    return new
+
+
 def read_launcher(e):
     """Shows a trusted launcher as the program it starts; any other stays visibly a file."""
+    if e.ext == "url" and not e.is_dir:
+        e.extra["title"] = e.name[:-4]
     if e.ext != "desktop" or e.is_dir:
         return
     try:
@@ -251,8 +272,8 @@ class Pane(QWidget):
         self.desk, self.on, self.name = desk, screen, screen.name()
         for flag in (Qt.WA_X11NetWmWindowTypeDesktop, Qt.WA_TranslucentBackground, Qt.WA_ShowWithoutActivating, Qt.WA_NoSystemBackground):
             self.setAttribute(flag)
-        # The taskbar extension goes by this name, see nativeWindows.js.
-        self.setWindowTitle(f"Desktop on {self.name}" if wayland.native() else "Desktop")
+        # The taskbar extension goes by this name, see nativeWindows.js and dragOut.js.
+        self.setWindowTitle(f"Desktop on {self.name}")
         self.setAccessibleName("Desktop")
         self.setAttribute(Qt.WA_AlwaysShowToolTips)     # also while a program has the focus
         self.setMouseTracking(True)
@@ -315,6 +336,10 @@ class Pane(QWidget):
         """The grid position under a point, in cells."""
         s = self.desk.cell
         return self.name, (pos.x() - self.origin.x()) / s.width(), (pos.y() - self.origin.y()) / s.height()
+
+    def expect(self, pos):
+        """What is made next goes here."""
+        self.desk.spot = self.place_at(pos - QPoint(self.desk.cell.width() // 2, self.desk.cell.height() // 2))
 
     # -- painting
     def paintEvent(self, ev):
@@ -518,11 +543,18 @@ class Pane(QWidget):
                 return None, None, "", urls
             return action, None, "Desktop", urls
         if not urls:
-            return False, None, "", urls
+            what = shortcuts.offers(e.mimeData())
+            if not what or hit and (hit.path == "trash:" or hit.extra.get("launcher")):
+                return False, None, "", urls
+            on = hit if hit and hit.is_dir and fs.is_path(hit.path) else None
+            wanted = Qt.CopyAction if what == "picture" else Qt.LinkAction
+            return wanted, on, self.desk.title(on) if on else "Desktop", urls
+        if not e.keyboardModifiers() and all(map(shortcuts.is_app, urls)):
+            return Qt.LinkAction, None, "Desktop", urls         # an app from a dock or menu is not to be moved out of it
         return drop_action(urls, self.desk.loc, e.keyboardModifiers()), None, "Desktop", urls
 
     def dragEnterEvent(self, e):
-        if e.mimeData().hasUrls() or e.mimeData().hasFormat(MINE):
+        if e.mimeData().hasUrls() or e.mimeData().hasFormat(MINE) or shortcuts.offers(e.mimeData()):
             e.accept()
 
     def dragMoveEvent(self, e):
@@ -535,13 +567,18 @@ class Pane(QWidget):
         if action is False:
             e.ignore()
         else:
-            e.setDropAction(action or Qt.MoveAction)
+            e.setDropAction(self._allowed(e, action or Qt.MoveAction))
             e.accept()
         if action:
             verb = "Open with " if on and on.extra.get("launcher") else ""
             self.drop_tip.tell(action, name, self.mapToGlobal(e.pos()), verb)
         else:
             self.drop_tip.hide()
+
+    @staticmethod
+    def _allowed(e, action):
+        """Browsers do not allow all of them, and take another one for a refusal."""
+        return next((a for a in (action, Qt.CopyAction, Qt.LinkAction, Qt.MoveAction) if e.possibleActions() & a), action)
 
     def dragLeaveEvent(self, _):
         self.drag_done()
@@ -556,10 +593,13 @@ class Pane(QWidget):
             e.setDropAction(Qt.MoveAction)
             e.accept()
         elif action is not False:
-            e.setDropAction(Qt.CopyAction)      # we do the work; the source must not delete anything itself
+            e.setDropAction(self._allowed(e, Qt.CopyAction))        # we do the work; the source must not delete anything itself
             e.accept()
             if on is None:
-                desk.spot = self.place_at(pos - QPoint(desk.cell.width() // 2, desk.cell.height() // 2))
+                self.expect(pos)
+            if not urls:
+                desk.take(shortcuts.fetch(e.mimeData()), on.path if on else desk.loc)
+                return self.drag_done()
             QTimer.singleShot(0, lambda: desk.launch_with(on, urls) if on and on.extra.get("launcher") else desk._dropped(urls, on.path if on else desk.loc, action))
         self.drag_done()
 
@@ -579,7 +619,7 @@ class Desk(QWidget):
     It stands in for an Explorer window with one tab, so that the file commands and menus are the same code.
     """
     has_tabs = False
-    for _name in ("cut", "copy", "copy_path", "paste", "paste_links", "transfer", "make_links", "_created", "_dropped", "new_item", "new_shortcut", "rename",
+    for _name in ("cut", "copy", "copy_path", "paste", "paste_links", "transfer", "_created", "_dropped", "new_item", "new_shortcut", "rename",
                   "delete", "recycle", "_delete_forever", "empty_bin", "share", "compress", "extract", "set_background", "properties", "pin", "favorite",
                   "selected_paths", "open_terminal", "_new_menu", "_undo_items", "_open_with_menu", "_open_in"):
         locals()[_name] = getattr(ExplorerWindow, _name)
@@ -1081,6 +1121,44 @@ class Desk(QWidget):
         self._keep_place(names)
         ExplorerWindow._follow_renames(names)
 
+    # -- shortcuts
+    def make_links(self, paths, dest):
+        # Any other entry of an app stays what it is, a file that asks before it runs.
+        apps = [p for p in paths if p.endswith(".desktop") and (shortcuts.is_app(p) or trusted(p))]
+        made = []
+        try:
+            for p in apps:
+                made.append(add_launcher(p, dest))
+        except (OSError, TypeError, GLib.Error) as exc:
+            message(self, "Create Shortcut", ops.explain(exc), "error")
+        self._created(made, "Create Shortcut")
+        rest = [p for p in paths if p not in apps]
+        if rest:
+            ExplorerWindow.make_links(self, rest, dest)
+
+    def take(self, found, dest):
+        """A link or a picture from a browser."""
+        if not found:
+            return
+        try:
+            self._created([shortcuts.save(*found, dest)], "New")
+        except OSError as exc:
+            message(self, "Desktop", ops.explain(exc), "error")
+
+    def drop_from_start(self, display, x, y, uris):
+        """Dragged out of Start, which tells where on a display it was dropped, from 0 to 1."""
+        pane = next((p for p in self.panes if p.name == display), None)
+        paths = [p for p in fs.from_urls(map(QUrl, uris)) if os.path.lexists(p)]
+        if not pane or not paths:
+            return False
+        pos = QPoint(int(x * pane.width()), int(y * pane.height()))
+        hit = pane.at_pos(pos)
+        folder = hit.path if hit and hit.is_dir and fs.is_path(hit.path) else None
+        if not folder:
+            pane.expect(pos)
+        QTimer.singleShot(0, lambda: self.make_links(paths, folder or self.loc))
+        return True
+
     # -- opening
     def explorer(self, *args):
         launch.spawn([sys.executable, desktopmode.LAUNCHER, *args], fs.HOME)
@@ -1259,17 +1337,21 @@ class Desk(QWidget):
 
 
 # ------------------------------------------------------------------ start-up
-XML = f"<node><interface name='{desktopmode.NAME}'><method name='Quit'/><method name='IconSettings'/></interface></node>"
+XML = f"<node><interface name='{desktopmode.NAME}'><method name='Quit'/><method name='IconSettings'/>" \
+      "<method name='Drop'><arg type='s' direction='in'/><arg type='d' direction='in'/><arg type='d' direction='in'/>" \
+      "<arg type='as' direction='in'/><arg type='b' direction='out'/></method></interface></node>"
 
 
-def claim(quit_, icon_settings=None):
+def claim(quit_, icon_settings=None, drop=None):
     """Become the one that shows the icons; False when another process already does."""
     try:
         bus = Gio.bus_get_sync(Gio.BusType.SESSION)
     except GLib.Error:
         return True
 
-    def called(_c, _s, _p, _i, method, _a, call):
+    def called(_c, _s, _p, _i, method, args, call):
+        if method == "Drop":
+            return call.return_value(GLib.Variant("(b)", (bool(drop and drop(*args.unpack())),)))
         call.return_value(None)
         if method == "Quit":
             quit_()
@@ -1317,7 +1399,8 @@ def main(native=False):
     if not native and not desktopmode.is_running() and wayland.host_desktop(desktopmode.LAUNCHER):
         return 0        # the extension has started another one, which takes over
     app = create_app(["win11-file-explorer"], native=native)
-    if not claim(lambda: leave(app), lambda: getattr(app, "desk", None) and app.desk.icon_settings()):
+    if not claim(lambda: leave(app), lambda: getattr(app, "desk", None) and app.desk.icon_settings(),
+                 lambda *a: getattr(app, "desk", None) and app.desk.drop_from_start(*a)):
         return 0
     # An error in one action must not take the whole desktop away.
     sys.excepthook = lambda *exc: traceback.print_exception(*exc)

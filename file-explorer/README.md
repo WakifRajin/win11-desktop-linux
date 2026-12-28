@@ -98,6 +98,8 @@ Type an address such as `smb://server/share` or `sftp://host/path` in the addres
 - Icons fill the desktop in columns, can be dragged anywhere, and keep their places for each display arrangement
 - The Windows 11 right-click menu: View, Sort by, Refresh, New, Display settings, Personalize, Open in Terminal
 - Drag to and from folders, the Recycle Bin, apps and File Explorer windows
+- Drag an app, a recent file or a search result out of Start for a shortcut (with the taskbar of this project)
+- Drag a link out of a browser for an Internet Shortcut, or a picture to save it where the browser hands over the picture
 - Rename in place, type to find, <kbd>Ctrl</kbd>+wheel to resize, undo, and the other shortcuts below
 - Works on several displays, and leaves room for panels and the taskbar
 - *Desktop icon settings* chooses among This PC, your own folder, Network, Recycle Bin and Control Panel; it is in Settings under
@@ -184,6 +186,7 @@ There is nothing to build. Edit the code and run `./file-explorer`.
 | `explorer/navpane.py`, `addressbar.py`, `sidepane.py`, `dialogs.py` | The parts around it |
 | `explorer/ops.py`, `jobs.py` | File operations and undo; progress, conflicts and clipboard |
 | `explorer/fs.py`, `thumbs.py`, `launch.py`, `settings.py` | Listing, drives, recycle bin, search; thumbnails; opening files; settings |
+| `explorer/shortcuts.py` | Shortcuts to apps and web pages, and what browsers hand over |
 | `explorer/desktop.py`, `desktopgrid.py`, `workarea.py`, `desktopmode.py` | Desktop icons; which cell each is in; space left by panels; switching them on and off |
 | `explorer/picker.py`, `portal.py` | The Open and Save As windows for other programs; the backend of xdg-desktop-portal that shows them |
 | `explorer/service.py`, `defaults.py` | "Show in folder" for other programs, over D-Bus; becoming the default app |

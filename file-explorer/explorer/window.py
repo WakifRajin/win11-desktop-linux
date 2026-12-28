@@ -8,7 +8,7 @@ from PyQt5.QtGui import QFontMetrics, QKeySequence, QPainter
 from PyQt5.QtWidgets import QApplication, QHBoxLayout, QLineEdit, QPlainTextEdit, QShortcut, QStackedWidget, QVBoxLayout, QWidget
 from gi.repository import Gio, GLib
 
-from . import dialogs, fs, launch, ops, screens
+from . import dialogs, fs, launch, ops, screens, shortcuts
 from .addressbar import AddressBar, SearchBox
 from .icons import art
 from .itemview import MODE_ORDER
@@ -639,6 +639,8 @@ class ExplorerWindow(FluentWindow):
         if os.path.islink(path) and not os.path.exists(path):
             return message(self, "Missing Shortcut", f"The item “{os.path.basename(path)}” refers to has been moved or deleted, so this shortcut will no longer work.", "error", detail=os.readlink(path))
         try:
+            if path.lower().endswith(".url"):
+                return shortcuts.open_address(path)
             if launch.is_program(path):
                 if message(self, "Open File", "Do you want to run this file?", "warning", (("Run", True, True), ("Cancel", False, False)), f"Name: {os.path.basename(path)}\nLocation: {os.path.dirname(path)}\n\nOnly run programs you trust."):
                     launch.run_program(path)

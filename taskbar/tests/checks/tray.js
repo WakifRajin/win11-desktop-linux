@@ -71,7 +71,7 @@ Object.assign(list, {
         await T.clickActor(dateMenu);
         await T.wait(400);
         const list = T.box(dateMenu._messageList), cal = T.box(dateMenu._calendar);
-        const ok = list[1] < cal[1] && !dateMenu._messageList._sectionList.empty;
+        const ok = list[1] < cal[1] && !dateMenu._messageList._placeholder.visible;
         await T.key('Escape');
         return ok || [list, cal];
     },

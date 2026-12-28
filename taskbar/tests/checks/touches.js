@@ -1,6 +1,6 @@
 // Shaking a window, the combinations with the Windows key, quick minimizing, and Alt+Tab on the display in use.
-const keys = Clutter.get_default_backend().get_default_seat().create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
-const mouse = Clutter.get_default_backend().get_default_seat().create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);
+const keys = T.seat.create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
+const mouse = T.seat.create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);
 const now = () => GLib.get_monotonic_time(), {PRESSED, RELEASED} = Clutter.KeyState;
 const press = async (...names) => {
     const syms = names.map(n => Clutter[`KEY_${n}`]);

@@ -3,6 +3,8 @@ import os
 import subprocess
 import time
 
+from .manager import M
+
 HOME = os.path.expanduser("~")
 CACHE = os.environ.get("XDG_CACHE_HOME") or HOME + "/.cache"
 DATA = os.environ.get("XDG_DATA_HOME") or HOME + "/.local/share"
@@ -68,7 +70,7 @@ CATEGORIES = [      # key, icon, title, what it is, folders
     ("videos", "video", "Videos", "", lambda: [user_folder("VIDEOS")]),
     ("downloads", "download", "Downloads", "", lambda: [user_folder("DOWNLOAD")]),
     ("desktop", "display", "Desktop", "", lambda: [user_folder("DESKTOP")]),
-    ("temp", "delete", "Temporary files", "Caches, trash and leftovers", lambda: [CACHE, TRASH, "/var/cache/apt/archives", "/var/crash"]),
+    ("temp", "delete", "Temporary files", "Caches, trash and leftovers", lambda: [CACHE, TRASH, *M.cache, "/var/crash"]),
 ]
 
 
@@ -93,7 +95,7 @@ def old_downloads(days=30):
 CLEAN = [       # key, title, text, chosen at first, folders
     ("trash", "Trash", "Files you have deleted. They cannot be restored after this.", False, [TRASH]),
     ("thumbnails", "Thumbnails", "Small pictures of your files. They are made again when needed.", True, [CACHE + "/thumbnails"]),
-    ("apt", "Downloaded update packages", "Already installed; they are only kept for installing them again. Asks for the password.", True, ["/var/cache/apt/archives"]),
+    ("packages", "Downloaded update packages", "Already installed; they are only kept for installing them again. Asks for the password.", M.name != "pacman", list(M.cache)),
     ("crash", "Error reports", "Reports of crashed programs that were kept for sending. Asks for the password.", True, ["/var/crash"]),
     ("downloads", "Downloads that have not been opened for 30 days", "These files are moved to the trash, so check that you do not need them.", False, None),
 ]

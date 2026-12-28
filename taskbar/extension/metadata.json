@@ -3,7 +3,7 @@
   "name": "Windows 11 Taskbar",
   "description": "One Windows 11 style taskbar at the bottom of the screen that replaces both the Ubuntu dock and the top bar.",
   "version-name": "1.0",
-  "shell-version": ["46"],
+  "shell-version": ["46", "47", "48", "49", "50", "51"],
   "settings-schema": "org.gnome.shell.extensions.win11-taskbar",
   "session-modes": ["user"]
 }

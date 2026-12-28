@@ -3,8 +3,10 @@ import Clutter from 'gi://Clutter';
 import Pango from 'gi://Pango';
 import St from 'gi://St';
 
+import {VERTICAL} from './versions.js';
+
 export function boxed(child) {
-    const box = new St.BoxLayout({vertical: true, x_expand: true});
+    const box = new St.BoxLayout({...VERTICAL, x_expand: true});
     box.add_child(child);
     return box;
 }
@@ -32,7 +34,7 @@ export function rowButton(icon, title, subtitle = '') {
         icon.y_align = Clutter.ActorAlign.CENTER;
         box.add_child(icon);
     }
-    const lines = new St.BoxLayout({vertical: true, x_expand: true, y_align: Clutter.ActorAlign.CENTER});
+    const lines = new St.BoxLayout({...VERTICAL, x_expand: true, y_align: Clutter.ActorAlign.CENTER});
     for (const [text, style] of [[title, 'win11-row-title'], [subtitle, 'win11-row-subtitle']]) {
         if (!text)
             continue;
@@ -56,7 +58,7 @@ export function appTile(app) {
     const tile = new St.Button({style_class: 'win11-tile', can_focus: true, track_hover: true,
         x_align: Clutter.ActorAlign.CENTER, x_expand: true,
         button_mask: St.ButtonMask.ONE | St.ButtonMask.TWO | St.ButtonMask.THREE, accessible_name: app.get_name()});
-    const box = new St.BoxLayout({vertical: true, x_expand: true, y_align: Clutter.ActorAlign.CENTER});
+    const box = new St.BoxLayout({...VERTICAL, x_expand: true, y_align: Clutter.ActorAlign.CENTER});
     const icon = app.create_icon_texture(32);
     icon.x_align = Clutter.ActorAlign.CENTER;
     box.add_child(icon);

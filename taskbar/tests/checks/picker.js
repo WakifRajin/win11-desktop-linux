@@ -6,10 +6,19 @@ const spawn = (env, ...a) => { const l = Gio.SubprocessLauncher.new(0); Object.e
 const run = (...a) => new Promise(done => spawn({}, ...a).wait_async(null, done));
 const all = () => global.get_window_actors().map(a => a.meta_window).filter(w => [0, 3, 4].includes(w.window_type)), find = re => all().find(w => re.test(w.title));
 const has = name => Gio.DBus.session.call_sync('org.freedesktop.DBus', '/', 'org.freedesktop.DBus', 'NameHasOwner', new GLib.Variant('(s)', [name]), null, 0, 2000, null).deepUnpack()[0];
-await run('bash', '-c', `cd "${home}"; mkdir -p Pick/Folder; echo x > Pick/one.txt; echo y > Pick/two.md; mkdir -p ~/.local/share/applications; cp "${root}file-explorer/win11-file-explorer.desktop" ~/.local/share/applications/; mkdir -p ~/.local/bin; ln -sf "${P}" ~/.local/bin/win11-file-explorer; export PATH="$HOME/.local/bin:$PATH"; python3 "${P}" --make-default > ~/default.txt 2>&1`);
+await run('bash', '-c', `cd "${home}"; mkdir -p Pick/Folder; echo x > Pick/one.txt; echo y > Pick/two.md; mkdir -p ~/.local/share/applications; cp "${root}file-explorer/win11-file-explorer.desktop" "${root}settings/win11-settings.desktop" ~/.local/share/applications/; mkdir -p ~/.local/bin; ln -sf "${P}" ~/.local/bin/win11-file-explorer; export PATH="$HOME/.local/bin:$PATH"; python3 "${P}" --make-default > ~/default.txt 2>&1`);
+await T.until(() => Shell.AppSystem.get_default().lookup_app('win11-settings.desktop'), 12000);
 await T.until(() => has('org.freedesktop.impl.portal.desktop.win11explorer'), 9000);
 const portal = spawn({XDG_DESKTOP_PORTAL_DIR: `${home}/.local/share/win11-file-explorer/portals`, XDG_CURRENT_DESKTOP: 'ubuntu:GNOME'}, '/usr/libexec/xdg-desktop-portal', '-r');
-await T.wait(1500);
+// It first starts other helpers, which can take long.
+let offered = false;
+const look = () => Gio.DBus.session.call('org.freedesktop.portal.Desktop', '/org/freedesktop/portal/desktop', 'org.freedesktop.DBus.Introspectable', 'Introspect', null, null, 2, 2000, null, (b, r) => {
+    try { offered = b.call_finish(r).deepUnpack()[0].includes('portal.FileChooser'); } catch { /* not there yet */ }
+});
+for (let i = 0; i < 40 && (i < 3 || !offered); i++) {
+    look();
+    await T.wait(500);
+}
 let n = 0;
 const ask = (method, options) => new Promise((done, fail) => {
     const token = `t${++n}`, bus = Gio.DBus.session, path = `/org/freedesktop/portal/desktop/request/${bus.get_unique_name().slice(1).replaceAll('.', '_')}/${token}`;

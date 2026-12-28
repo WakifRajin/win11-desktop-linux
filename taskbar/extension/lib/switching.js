@@ -22,13 +22,14 @@ export class Switching {
         const {settings} = host;
         this.taskView = new TaskView(host);
         for (const name of TAB_KEYS) {
-            Main.wm.setCustomKeybindingHandler(name, Shell.ActionMode.NORMAL, (display, window, binding) => {
+            Main.wm.setCustomKeybindingHandler(name, Shell.ActionMode.NORMAL, (...args) => {
+                const binding = args.at(-1);        // since 48 the event comes before it
                 if (binding.get_mask() & SUPER && settings.get_boolean('task-view'))
                     this.taskView.toggle();
                 else if (!(binding.get_mask() & SUPER) && settings.get_boolean('alt-tab'))
                     this._switchWindows(binding);
                 else
-                    Main.wm._startSwitcher(display, window, binding);
+                    Main.wm._startSwitcher(...args);
             });
         }
         this._keys = {

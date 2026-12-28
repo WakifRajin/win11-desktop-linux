@@ -15,6 +15,7 @@ import {createExtraTiles} from './extraTiles.js';
 import {settingsApp} from './menus.js';
 import {QuickEdit} from './quickEdit.js';
 import {Redraw} from './redraw.js';
+import {VERTICAL} from './versions.js';
 
 const WIDTH = 360, PADDING = 24, COLUMNS = 3, COLUMN_GAP = 12, ROW_GAP = 14, SLIDER_GAP = 4;
 
@@ -341,6 +342,9 @@ export class QuickPanel {
         this._set(toggle._title.get_parent(), {visible: false}, undo);
         this._set(toggle._icon, {x_expand: true, x_align: CENTER}, undo);
 
+        // Its name since GNOME 47.
+        if (item._menuButton && !item._menuButton.has_style_class_name('quick-toggle-arrow'))
+            this._addClass(item._menuButton, 'quick-toggle-arrow', undo);
         // GNOME brightens the arrow's half; in Windows both halves look the same.
         item._menuButton?.get_effects().forEach(e => this._set(e, {enabled: false}, undo));
 
@@ -364,7 +368,7 @@ export class QuickPanel {
         });
         face.add_child(badge);
         const column = new St.BoxLayout({
-            vertical: true, x_expand: true, y_expand: true, y_align: Clutter.ActorAlign.START, style_class: 'win11-quick-column',
+            ...VERTICAL, x_expand: true, y_expand: true, y_align: Clutter.ActorAlign.START, style_class: 'win11-quick-column',
         });
         column.add_child(face);
         column.add_child(label);
@@ -507,6 +511,7 @@ export class QuickPanel {
             style_class: 'win11-quick-switch', can_focus: true, y_align: Clutter.ActorAlign.CENTER,
             child: new PopupMenu.Switch(item.checked), accessible_name: item.title ?? '',
         });
+        button.child.reactive = false;      // since 48 it can be dragged, and would keep the click
         // It follows the real state rather than the click, which can fail.
         item.connectObject('notify::checked', () => (button.child.state = item.checked), this);
         button.connect('clicked', () => item._win11Switch ? item._win11Switch() : item.emit('clicked', Clutter.BUTTON_PRIMARY));

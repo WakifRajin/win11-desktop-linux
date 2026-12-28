@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Installs the Windows 11 Desktop from this folder for the current user. No root needed.
-# On Ubuntu 24.04 the .deb package is easier: see README.md.
+# The installer from the releases is easier: see README.md.
 #   ./install.sh            install everything and switch it on
 #   ./install.sh --off      install everything, and switch nothing on yet
 #   ./install.sh --remove   go back to the desktop from before and remove it
@@ -58,8 +58,11 @@ case "${1:-}" in
 esac
 
 if ! /usr/bin/python3 -c 'import gi, Xlib, PyQt5.QtSvg, PyQt5.QtNetwork' 2>/dev/null; then
-    echo "Missing packages. On Ubuntu and Debian, install them with:" >&2
-    echo "  sudo apt install python3-pyqt5 python3-pyqt5.qtsvg qtwayland5 python3-gi python3-xlib" >&2
+    echo "Missing packages. Install them with:" >&2
+    echo "  Ubuntu, Debian:  sudo apt install python3-pyqt5 python3-pyqt5.qtsvg qtwayland5 python3-gi python3-xlib" >&2
+    echo "  Fedora:          sudo dnf install python3-gobject python3-qt5 qt5-qtsvg qt5-qtwayland python3-xlib" >&2
+    echo "  Arch:            sudo pacman -S --needed python-gobject python-pyqt5 qt5-svg qt5-wayland python-xlib" >&2
+    echo "  openSUSE:        sudo zypper install python3-gobject python3-qt5 libQt5Svg5 libqt5-qtwayland python3-python-xlib" >&2
     exit 1
 fi
 for app in "${apps[@]}"; do
@@ -97,7 +100,12 @@ if command -v gnome-shell >/dev/null; then
     trap 'rm -rf "${new:?}"' EXIT
     cp -r "$here/taskbar/extension/." "$new/"
     cp "$here/LICENSE" "$new/"
-    "${compile:?glib-compile-schemas is missing}" --strict "$new/schemas"
+    if [[ -n "$compile" ]]; then
+        "$compile" --strict "$new/schemas"
+    elif [[ ! -e "$new/schemas/gschemas.compiled" ]]; then
+        echo "glib-compile-schemas is missing. It comes with the development files of GLib." >&2
+        exit 1
+    fi
     chmod 755 "$new"
     rm -rf "${extension:?}"
     mv "$new" "$extension"

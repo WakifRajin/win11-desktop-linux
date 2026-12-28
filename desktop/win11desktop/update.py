@@ -31,6 +31,7 @@ FILES = os.environ.get("WIN11_UPDATE_FILES") or RELEASES + "/download/"
 HELPER = "/usr/share/win11-desktop/install-update"
 NOTES = Path(GLib.get_user_config_dir()) / "win11-desktop/update.json"
 FOLDER = Path(GLib.get_user_cache_dir()) / "win11-desktop"
+INSTALLER = "win11-desktop-installer.run"
 MOST = 200 * 1024 * 1024
 DAY = 24 * 3600
 
@@ -93,7 +94,14 @@ def kind():
     """How this copy was installed, which decides how it is updated."""
     if parts.PACKAGED:
         return "package"
+    if (parts.ROOT / "BUNDLE").exists():
+        return "bundle"
     return "folder" if (parts.ROOT / ".git").exists() and shutil.which("git") else "copy"
+
+
+def file_of(release):
+    """What this copy is updated with: url, size and sha256, or nothing."""
+    return {"package": release, "bundle": release.get("installer") or {}}.get(kind(), {})
 
 
 # -- looking ------------------------------------------------------------------------
@@ -116,10 +124,14 @@ def understand(data):
         raise Trouble("GitHub's answer was not understood. Try again later.")
     found = {"version": tag.lstrip("v"), "tag": tag, "notes": str(data.get("body") or "")[:20000]}
     for a in data.get("assets") or []:
+        digest, url = str(a.get("digest") or ""), str(a.get("browser_download_url") or "")
+        if not (re.fullmatch(r"sha256:[0-9a-f]{64}", digest) and url.startswith(FILES) and 0 < int(a.get("size") or 0) <= MOST):
+            continue
+        file = {"url": url, "size": int(a["size"]), "sha256": digest[7:]}
         if a.get("name") == f"win11-desktop_{found['version']}_all.deb":
-            digest, url = str(a.get("digest") or ""), str(a.get("browser_download_url") or "")
-            if re.fullmatch(r"sha256:[0-9a-f]{64}", digest) and url.startswith(FILES) and 0 < int(a.get("size") or 0) <= MOST:
-                found.update(url=url, size=int(a["size"]), sha256=digest[7:])
+            found.update(file)
+        elif a.get("name") == INSTALLER:
+            found["installer"] = file
     return found
 
 
@@ -138,12 +150,13 @@ def look():
 
 # -- installing ---------------------------------------------------------------------
 def download(release, progress=lambda part: None, stopped=lambda: False):
-    """Returns the path of the package, once it is proven to be the right one."""
+    """Returns the path of the package or the installer, once it is proven to be the right one."""
+    version, bundle, release = release["version"], kind() == "bundle", file_of(release)
     if not release.get("url"):
         raise Trouble("This release has no package to install by itself. Install it from its page on GitHub.")
     FOLDER.mkdir(parents=True, exist_ok=True)
     clean()
-    path = FOLDER / f"win11-desktop_{release['version']}_all.deb"
+    path = FOLDER / f"win11-desktop_{version}{'.run' if bundle else '_all.deb'}"
     part, seen, total = Path(str(path) + ".part"), hashlib.sha256(), 0
     try:
         with _open(release["url"], 30) as answer, open(part, "wb") as f:
@@ -195,6 +208,14 @@ def install_package(path, release):
     clean()
 
 
+def install_bundle(path):
+    """The copy in the home folder that the installer made. It needs no password."""
+    code, text = _run(["bash", str(path), "--update"])
+    if code:
+        raise Trouble("The update was not installed.\n" + "\n".join(text.splitlines()[-3:]))
+    clean()
+
+
 def install_folder(release):
     """A copy of the project made with git. Changes of one's own in it are never touched."""
     git = ["git", "-C", str(parts.ROOT)]
@@ -224,6 +245,10 @@ def install(release, progress=lambda part: None, stopped=lambda: False, ready=la
         path = download(release, progress, stopped)
         ready()
         install_package(path, release)
+    elif how == "bundle":
+        path = download(release, progress, stopped)
+        ready()
+        install_bundle(path)
     else:
         ready()
         install_folder(release)

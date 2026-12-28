@@ -19,27 +19,44 @@ Install one package, log in again, click one button. One click brings your old d
 
 ## Install
 
-For **Ubuntu 24.04** with its standard GNOME desktop.
+One download for every system with **GNOME 46 to 51**: Ubuntu 24.04 and 26.04, Debian 13, Fedora, Arch Linux and
+[others](#requirements). It looks at your system and does what fits.
 
-1. Add the repository, once. It is shared with the separate File Explorer, hence its name:
-
-   ```bash
-   sudo wget -qO /usr/share/keyrings/win11-file-explorer.gpg https://wakifrajin.github.io/win11-file-explorer-linux/win11-file-explorer.gpg
-   echo "deb [signed-by=/usr/share/keyrings/win11-file-explorer.gpg] https://wakifrajin.github.io/win11-file-explorer-linux stable main" | sudo tee /etc/apt/sources.list.d/win11-file-explorer.list
-   ```
-
-2. Install it:
+1. Get the installer and start it, without `sudo`:
 
    ```bash
-   sudo apt update && sudo apt install win11-desktop
+   wget -O /tmp/win11-desktop-installer.run https://github.com/WakifRajin/win11-desktop-linux/releases/latest/download/win11-desktop-installer.run
+   bash /tmp/win11-desktop-installer.run
    ```
 
-   Or without the repository: download the `.deb` from the
-   [latest release](https://github.com/WakifRajin/win11-desktop-linux/releases/latest) and run
-   `sudo apt install ./win11-desktop_*_all.deb` in the folder it was saved in.
+   It asks for your password only if your system needs more packages, and shows which ones first.
 
-3. Log out and in again. GNOME only finds a new taskbar when you log in.
-4. A window opens by itself. Click **Turn everything on**.
+2. Log out and in again. GNOME only finds a new taskbar when you log in.
+3. If a part is still off, open **Windows 11 Desktop** from your apps and click **Turn everything on**.
+
+What it does depends on the system:
+
+| System | How it is installed |
+|---|---|
+| Ubuntu, Debian and their relatives | As a normal package (`.deb`) |
+| Fedora, Arch Linux, openSUSE and their relatives | A copy in your home folder; your package manager adds what it needs |
+| Fedora Silverblue and others that cannot be changed while they run | The same, but it tells you what to add yourself |
+
+<details>
+<summary>With apt instead, so that new versions arrive with your system updates (Ubuntu and Debian)</summary>
+
+Add the repository, once. It is shared with the separate File Explorer, hence its name:
+
+```bash
+sudo wget -qO /usr/share/keyrings/win11-file-explorer.gpg https://wakifrajin.github.io/win11-file-explorer-linux/win11-file-explorer.gpg
+echo "deb [signed-by=/usr/share/keyrings/win11-file-explorer.gpg] https://wakifrajin.github.io/win11-file-explorer-linux stable main" | sudo tee /etc/apt/sources.list.d/win11-file-explorer.list
+sudo apt update && sudo apt install win11-desktop
+```
+
+Or download the `.deb` from the [latest release](https://github.com/WakifRajin/win11-desktop-linux/releases/latest) and
+run `sudo apt install ./win11-desktop_*_all.deb` in the folder it was saved in.
+
+</details>
 
 <p align="center">
   <picture>
@@ -54,7 +71,8 @@ You can also switch on only the parts you want. The window stays in your apps as
 Each person who uses the computer decides for themselves; nothing changes for the others.
 
 > [!NOTE]
-> This is a new project, developed and tested on one computer with Ubuntu 24.04. See
+> This is a new project, developed on one computer with Ubuntu 24.04. The other systems were tested without a real
+> screen, not in daily use. See
 > [what has not been tested](#not-tested-yet). If something goes wrong, please open an
 > [issue](https://github.com/WakifRajin/win11-desktop-linux/issues).
 
@@ -206,14 +224,14 @@ The Settings app is not a part to switch. While the taskbar is on, it opens wher
 leaves out GNOME's Settings and Files. They stay installed; **Hide GNOME's Settings and Files in Start** in the taskbar
 settings shows them again.
 
-To uninstall:
+To uninstall, start the installer again:
 
 ```bash
-win11-desktop off
-sudo apt remove win11-desktop
+bash /tmp/win11-desktop-installer.run --remove
 ```
 
-If you forget the first line, your old desktop returns the next time you log in.
+On Ubuntu and Debian, `win11-desktop off` and then `sudo apt remove win11-desktop` does the same. If you forget the first
+of the two, your old desktop returns the next time you log in.
 
 > [!TIP]
 > If the desktop itself ever stops responding, press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>F3</kbd>, log in, run
@@ -253,23 +271,32 @@ The apps have their own: [File Explorer](file-explorer/README.md#keyboard-shortc
 
 | Part | Needs |
 |---|---|
-| Taskbar | GNOME Shell 46, which comes with Ubuntu 24.04, on Wayland or X11 |
-| Sharp windows and icons at 125%, 150% and 175% | A Wayland session with the taskbar switched on, and `qtwayland5` |
+| Taskbar | GNOME Shell 46 to 51, on Wayland or X11 (GNOME itself has no X11 session since 50) |
+| Sharp windows and icons at 125%, 150% and 175% | A Wayland session with the taskbar switched on, and Qt 5's Wayland part, which the installer adds |
 | Desktop icons | GNOME, and what File Explorer needs |
-| File Explorer, Task Manager, Settings | Python 3.9 or newer and PyQt5; `apt` installs these. Meant for other desktops too, but untested there |
+| File Explorer, Task Manager, Settings | Python 3.9 or newer and PyQt5, which the installer adds. Meant for other desktops too, but untested there |
 
-Tested on Ubuntu 24.04 with GNOME 46, on Wayland and X11. Newer versions, such as GNOME 50 in Ubuntu 26.04, are not supported
-yet. **Windows 11 Desktop** in your apps shows what your computer has and whether that is supported.
+| Tested on | GNOME | |
+|---|---|---|
+| Ubuntu 24.04 | 46 | Wayland and X11, in daily use |
+| Debian 13 | 48 | Wayland |
+| Ubuntu 26.04 | 50 | Wayland |
+| Fedora 45, Arch Linux | 51 | Wayland |
 
-On a computer without GNOME 46 you can still install the package and use File Explorer and Task Manager. Settings is made
-for GNOME 46.
+Others with GNOME 46 to 51 should work as well. **Windows 11 Desktop** in your apps shows what your computer has and
+whether that is supported. On a computer without GNOME you can still use File Explorer and Task Manager.
+
+Icons that apps put in the tray need an extension that GNOME itself does not have. Ubuntu comes with it; elsewhere install
+[AppIndicator Support](https://extensions.gnome.org/extension/615/appindicator-support/), and the taskbar shows them.
 
 ### From source
 
 No root needed for `install.sh`; it only changes your own account.
 
+The packages are named as on Ubuntu and Debian; `install.sh` tells what is missing on other systems.
+
 ```bash
-sudo apt install git python3-pyqt5 python3-pyqt5.qtsvg qtwayland5 python3-gi python3-xlib libglib2.0-bin
+sudo apt install git python3-pyqt5 python3-pyqt5.qtsvg qtwayland5 python3-gi python3-xlib xdg-utils libglib2.0-bin
 git clone https://github.com/WakifRajin/win11-desktop-linux.git
 cd win11-desktop-linux
 ./install.sh
@@ -281,7 +308,8 @@ takes priority over the package.
 
 ## Not tested yet
 
-- A computer other than the developer's, and other distributions
+- A computer other than the developer's. The other systems were tested in a sandbox, without a real screen or graphics card
+- openSUSE, and systems that cannot be changed while they run, such as Fedora Silverblue
 - Shutting down, restarting, suspending and logging out from the taskbar's menus
 - The mobile hotspot tile
 - Mounting and ejecting drives, and connecting to network folders
@@ -313,7 +341,7 @@ This package includes it and takes its place. Your File Explorer settings are ke
 
 **How do I update?**
 Click **Update now** in the notification about a new version; see [Updates](#updates). `sudo apt upgrade` does it
-too if you added the repository, and so does installing a newer `.deb` over the old one.
+too if you added the repository, and so does starting a newer installer.
 
 **Is this made by Microsoft?**
 No. This is an independent project, not affiliated with or endorsed by Microsoft. Windows is a trademark of
@@ -328,7 +356,7 @@ Microsoft. It contains no Microsoft code, fonts or icon files.
 | [`task-manager/`](task-manager) | Task Manager, in Python and PyQt5 |
 | [`settings/`](settings) | Settings, in Python and PyQt5 |
 | [`desktop/`](desktop) | The window and command that switch the parts on and off, and the updater |
-| [`packaging/`](packaging) | `build-deb.sh` builds the package into `dist/`; the version is in `VERSION` |
+| [`packaging/`](packaging) | `build-deb.sh` builds the package into `dist/`, and `build-installer.sh` the installer with it inside; the version is in `VERSION` |
 | [`tests/`](tests) | `package.sh` installs the package for an invented new user, switches it on, and removes it |
 
 ```bash
@@ -346,8 +374,8 @@ taskbar/tests/run.sh bar start tray system settings snap snapmore taskview updat
 packaging/build-deb.sh && tests/package.sh
 ```
 
-To release a version, change `VERSION`, build, and publish a GitHub release with the tag `v` + version and the `.deb`
-attached: that is what the updater looks for. Then add the same `.deb` to the apt repository with
+To release a version, change `VERSION`, run `packaging/build-installer.sh`, and publish a GitHub release with the tag `v` + version
+and both files attached, the `.deb` and `win11-desktop-installer.run`: the updater looks for them. Then add the same `.deb` to the apt repository with
 `packaging/build-apt-repo.sh --publish FILE.deb` of
 [win11-file-explorer-linux](https://github.com/WakifRajin/win11-file-explorer-linux). The text above its first "Install" heading is shown as what is new.
 

@@ -53,8 +53,26 @@ export class FlyoutManager extends PopupMenu.PopupMenuManager {
     constructor(host) {
         super(Main.layoutManager.dummyCursor);
         this._host = host;
+        onPressOutside(this, (menu, event) => host.forwardPress(menu, event));
     }
 
+    // Since 51 there are controllers instead of the events further below.
+    _checkHoveredMenu() {
+    }
+
+    _keyPress() {
+        const [, symbol] = this._keyController.get_key(), [, pressed] = this._keyController.get_state();
+        const menu = this.activeMenu;
+        if (symbol === Clutter.KEY_Escape && menu.onEscape?.())
+            return Clutter.EVENT_STOP;
+        if (symbol === Clutter.KEY_F4 && pressed & Clutter.ModifierType.MOD1_MASK) {
+            menu.close();
+            return Clutter.EVENT_STOP;
+        }
+        return super._keyPress();
+    }
+
+    // Until 50.
     _onCapturedEvent(actor, event) {
         const type = event.type();
         if (type === Clutter.EventType.ENTER)
@@ -82,6 +100,33 @@ export function isPressOutside(actor, event) {
         !actor.contains(global.stage.get_event_actor(event));
 }
 
+// Calls back with the menu and the event when a press elsewhere closes one of a manager's menus. Only since 51, where
+// such a press no longer comes by the menu itself; returns a function that ends it.
+export function onPressOutside(manager, callback) {
+    const gesture = manager._clickGesture;
+    if (!gesture)
+        return () => {};
+    // Once the menu is closed the gesture has forgotten them both.
+    let menu = null, event = null;
+    const ids = [
+        gesture.connect('may-recognize', () => {       // answers just what GNOME's own does
+            menu = manager.activeMenu;
+            event = gesture.get_point_event(0);
+            return !menu.actor.contains(global.stage.get_event_actor(event));
+        }),
+        gesture.connect('recognize', () => {
+            if (menu && event)
+                callback(menu, event);
+            menu = event = null;
+        }),
+    ];
+    return () => ids.forEach(id => gesture.disconnect(id));
+}
+
+// How a menu fades: a number until 50, words since 51.
+export const NAMED = !!PopupMenu.PopupMenu.prototype._getPopupAnimationFromParams;
+const FADE = NAMED ? {fadeOnly: true} : BoxPointer.PopupAnimation.FADE;
+
 export class Flyout extends PopupMenu.PopupMenu {
     constructor(host, sourceActor, params = {}) {
         super(null, params.alignment ?? 0.5, params.side ?? St.Side.BOTTOM);
@@ -100,13 +145,13 @@ export class Flyout extends PopupMenu.PopupMenu {
     open() {
         if (this.isOpen)
             return;
-        super.open(BoxPointer.PopupAnimation.FADE);
+        super.open(FADE);
         if (this.isOpen && this._slide)
             slideIn(this.box, this._slide);
     }
 
-    close(animate = BoxPointer.PopupAnimation.FADE) {
-        super.close(animate);
+    close(animate = FADE) {
+        super.close(animate === 0 && NAMED ? {animate: false} : animate);
     }
 }
 

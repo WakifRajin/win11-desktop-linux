@@ -12,10 +12,11 @@ const open = async () => { await T.clickActor(dateMenu); await T.until(() => dat
 const close = async () => { await T.key('Escape'); await T.until(() => !dateMenu.menu.isOpen); await T.wait(300); };
 const middle = actor => { const [x, , w] = T.box(actor); return x + w / 2; };
 // Every text and switch in the flyout that is on screen, and which of them overlap.
+// Since GNOME 48 the notifications of one program are a pile, so that counts as one. Since 49 Do Not Disturb is elsewhere.
 const pieces = (actor, found = []) => {
     if (!actor.mapped)
         return found;
-    if (actor instanceof St.Label ? actor.text : actor === list._dndButton || actor === list._clearButton || actor === list._placeholder._icon)
+    if (list._messageView && actor.get_parent() === list._messageView || (actor instanceof St.Label ? actor.text : list._dndButton && actor === list._dndButton || actor === list._clearButton || actor === list._placeholder._icon))
         found.push(actor);
     else
         actor.get_children().forEach(c => pieces(c, found));
@@ -51,7 +52,7 @@ return T.checks({
         return Math.abs((left + right) / 2 - middle(dateMenu.menu.box)) <= 2 * scale || [left, right, T.box(dateMenu.menu.box)];
     },
     'with larger text neither': async () => {
-        const labels = [list._placeholder._label, list._dndButton.get_parent().get_first_child()];
+        const labels = [list._placeholder._label, ...list._dndButton ? [list._dndButton.get_parent().get_first_child()] : []];
         const small = labels.map(l => T.box(l)[3]);
         labels.forEach(l => (l.style = 'font-size: 24px;'));
         await T.wait(600);
@@ -75,7 +76,7 @@ return T.checks({
             Main.notify(`Number ${i}`, 'One of many');
         await T.wait(400);
         await open();
-        const [, y, , h] = T.box(list._scrollView), [, dy] = T.box(list._dndButton);
+        const [, y, , h] = T.box(list._scrollView), [, dy] = T.box(list._dndButton ?? list._clearButton);
         const result = inside() && y + h <= dy + 1 || [T.box(dateMenu.menu.box), y + h, dy];
         await T.shot(`calendar-many-${label}`);
         await close();

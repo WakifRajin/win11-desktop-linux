@@ -75,10 +75,10 @@ return T.checks({
     },
     'a maximized window stops above the bar': async () => {
         const window = T.app(files).get_windows()[0];
-        window.maximize(3);
+        T.maximize(window);
         await T.wait(600);
         const {y, height} = window.get_frame_rect();
-        window.unmaximize(3);
+        T.unmaximize(window);
         return y + height === T.box(bar())[1] && y === 0 || [y, height, T.box(bar())];
     },
     'locking gives the lock screen its top bar': async () => {
@@ -96,7 +96,7 @@ return T.checks({
     'reloading ten times leaves nothing behind': async () => {
         const count = () => [Main.uiGroup.get_n_children(), Main.layoutManager._trackedActors.length,
             Main.panel._rightBox.get_n_children() + Main.panel._leftBox.get_n_children() + Main.panel._centerBox.get_n_children()];
-        await T.wait(500);
+        await T.wait(3000);     // it has only just come back from the lock screen
         const before = count(), e = T.ext(uuid).stateObj, parked = e.settings.get_strv('parked');
         const orders = new Set();
         for (let i = 0; i < 10; i++) {
@@ -110,7 +110,7 @@ return T.checks({
         }
         e.settings.set_strv('parked', parked);
         await T.wait(500);
-        const after = count();
-        return after.every((n, i) => n <= before[i]) && orders.size === 1 || [before, after, [...orders]];
+        const after = count();      // one more at most: GNOME's own dock makes a label again; what stays behind comes ten times
+        return after.every((n, i) => n <= before[i] + 1) && orders.size === 1 || [before, after, [...orders]];
     },
 });

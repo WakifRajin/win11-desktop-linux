@@ -12,6 +12,8 @@ import Mtk from 'gi://Mtk';
 import St from 'gi://St';
 
 import {scaleFactor} from './flyout.js';
+import {withPicture} from './theme.js';
+import {backend, Color, stagePicture} from './versions.js';
 
 const SMALL = 4;                // the picture has a 4th of the size of the screen
 const BLUR = 30;                // pixels
@@ -68,7 +70,7 @@ const Glass = GObject.registerClass({Implements: [Clutter.Content]}, class Win11
 
     vfunc_paint_content(actor, node, _context) {
         const o = actor.get_paint_opacity(), n = this._around, {width, height} = actor;
-        const picture = Clutter.TextureNode.new(this._texture, new Clutter.Color({red: o, green: o, blue: o, alpha: o}),
+        const picture = Clutter.TextureNode.new(this._texture, new Color({red: o, green: o, blue: o, alpha: o}),
             Clutter.ScalingFilter.LINEAR, Clutter.ScalingFilter.LINEAR);
         picture.add_rectangle(new Clutter.ActorBox({x1: -n, y1: -n, x2: width + n, y2: height + n}));
         node.add_child(picture);
@@ -178,7 +180,7 @@ export class Acrylic {
             const fresh = !glass.behind;
             const began = GLib.get_monotonic_time();
             this._try(() => {
-                glass.behind ??= this._screen(glass.within);
+                glass.behind ??= this._screen(glass.within, glass.screens ??= []);
                 this._put(widget, glass);
             });
             if (fresh)
@@ -196,13 +198,13 @@ export class Acrylic {
     }
 
     // The screen without this widget. Clipped to nothing: setting its opacity would end the animation it appears with.
-    _screen(widget) {
+    _screen(widget, again) {
         const {width, height} = global.stage, clip = widget.has_clip ? widget.get_clip() : null;
         widget.set_clip(0, 0, 0, 0);
         try {
             const all = new Mtk.Rectangle({x: 0, y: 0, width, height});
-            const picture = global.stage.paint_to_content(all, 1 / SMALL, Clutter.PaintFlag.NO_CURSORS).get_texture();
-            return {texture: this._blurred(picture), x: 0, y: 0, width, height};
+            const picture = stagePicture(all, 1 / SMALL, Clutter.PaintFlag.NO_CURSORS).get_texture();
+            return {texture: this._blurred(picture, again), x: 0, y: 0, width, height};
         } finally {
             if (clip)
                 widget.set_clip(...clip);
@@ -228,9 +230,9 @@ export class Acrylic {
         if (glass.place === place)
             return;
         glass.place = place;
-        const cut = this._cut(glass.behind, {x, y, width, height}, this._theme.dark ? LOOKS.dark : LOOKS.light,
-            glass.radius * scaleFactor(), glass.shadow);
-        widget.set_content(new Glass(cut, glass.shadow ? AROUND * scaleFactor() : 0));
+        glass.cut = this._cut(glass.behind, {x, y, width, height}, this._theme.dark ? LOOKS.dark : LOOKS.light,
+            glass.radius * scaleFactor(), glass.shadow, glass.cut);
+        widget.set_content(new Glass(glass.cut, glass.shadow ? AROUND * scaleFactor() : 0));
     }
 
     // -- the taskbar --------------------------------------------------------------------
@@ -281,8 +283,7 @@ export class Acrylic {
                 return null;        // no picture, or another one by now
             }
         };
-        const from = Gio.File.new_for_uri(file.uri);
-        from.read_async(GLib.PRIORITY_LOW, cancellable, (_f, r) => {
+        withPicture(file.uri, cancellable, from => from.read_async(GLib.PRIORITY_LOW, cancellable, (_f, r) => {
             const stream = give(from, r, x => from.read_finish(x));
             if (!stream)
                 return;
@@ -298,17 +299,20 @@ export class Acrylic {
                 });
                 this._bars.forEach(bar => this._paintBar(bar));
             });
-        });
+        }));
     }
 
     // -- drawing ------------------------------------------------------------------------
 
     _context() {
-        return Clutter.get_default_backend().get_cogl_context();
+        return backend().get_cogl_context();
     }
 
-    _draw(width, height, pipeline, [s1, t1, s2, t2]) {
-        const texture = Cogl.Texture2D.new_with_size(this._context(), width, height);
+    // again: a picture that is no longer needed. Drawn on anew if it has the right size, because it would keep its
+    // memory until GNOME cleans up, which can take hundreds of others.
+    _draw(width, height, pipeline, [s1, t1, s2, t2], again = null) {
+        const texture = again?.get_width() === width && again.get_height() === height ? again
+            : Cogl.Texture2D.new_with_size(this._context(), width, height);
         const target = Cogl.Offscreen.new_with_texture(texture);
         target.orthographic(0, 0, width, height, 0, 1);
         target.clear4f(Cogl.BufferBit.COLOR, 0, 0, 0, 0);
@@ -326,7 +330,8 @@ export class Acrylic {
         return pipeline;
     }
 
-    _blurred(picture) {
+    // again: a list that keeps the pictures for the next time.
+    _blurred(picture, again = []) {
         const [width, height] = [picture.get_width(), picture.get_height()];
         const pipeline = this._pipeline('blur', p => {
             const snippet = Cogl.Snippet.new(Cogl.SnippetHook.TEXTURE_LOOKUP, 'uniform float step_x, step_y, sigma;', null);
@@ -335,16 +340,16 @@ export class Acrylic {
             p.set_layer_wrap_mode(0, Cogl.PipelineWrapMode.CLAMP_TO_EDGE);
             return p;
         });
-        for (const [step_x, step_y] of [[1 / width, 0], [0, 1 / height]]) {
+        for (const [i, [step_x, step_y]] of [[1 / width, 0], [0, 1 / height]].entries()) {
             pipeline.set_layer_texture(0, picture);
             pipeline.set({step_x, step_y, sigma: BLUR / SMALL});
-            picture = this._draw(width, height, pipeline, [0, 0, 1, 1]);
+            picture = again[i] = this._draw(width, height, pipeline, [0, 0, 1, 1], again[i]);
         }
         return picture;
     }
 
     // The part of a blurred picture that lies behind a place, as glass.
-    _cut(behind, at, look, radius, shadow = true) {
+    _cut(behind, at, look, radius, shadow = true, again = null) {
         const scale = Math.max(1, ...global.stage.peek_stage_views().map(v => v.get_scale()));
         const [width, height] = [at.width * scale, at.height * scale];
         const pipeline = this._pipeline('glass', p => {
@@ -361,7 +366,7 @@ export class Acrylic {
             width, height, radius: radius * scale, unit: scale * scaleFactor(), left, top_: top, wide, high});
         const n = radius && shadow ? AROUND * scaleFactor() : 0, [nx, ny] = [n / at.width * wide, n / at.height * high];
         return this._draw(Math.ceil((at.width + 2 * n) * scale), Math.ceil((at.height + 2 * n) * scale), pipeline,
-            [left - nx, top - ny, left + wide + nx, top + high + ny]);
+            [left - nx, top - ny, left + wide + nx, top + high + ny], again);
     }
 
     destroy() {

@@ -1,7 +1,7 @@
 /* Windows 11 Taskbar. Colours are the File Explorer's light and dark tokens. */
 
 .win11-taskbar, .win11-flyout, .win11-tooltip, .win11-native {
-  font-family: Segoe UI Variable Text, Segoe UI, Selawik, Open Sans, Noto Sans, sans-serif;
+  font-family: Segoe UI Variable Text, Segoe UI, Selawik, Open Sans, Noto Sans, Adwaita Sans, sans-serif;
   font-size: 12px; font-weight: normal;
 }
 .win11-taskbar { border-top: 1px solid; }
@@ -352,6 +352,23 @@
 .win11-dark.win11-native .acrylic .message { background-color: rgba(255,255,255,0.055) !important; border-color: rgba(255,255,255,0.06) !important; }
 .win11-light.win11-native .acrylic .message { background-color: rgba(255,255,255,0.70) !important; border-color: rgba(0,0,0,0.07) !important; }
 
+/* Some themes put these on pills. */
+.win11-native .calendar-month-label, .win11-native .calendar .pager-button { background-color: transparent !important; border: none !important; box-shadow: none !important; font-weight: normal; }
+.win11-native .calendar .pager-button { border-radius: 5px !important; }
+.win11-dark.win11-native .calendar-month-label, .win11-dark.win11-native .calendar .pager-button, .win11-dark.win11-native .datemenu-today-button StLabel { color: #ffffff !important; }
+.win11-light.win11-native .calendar-month-label, .win11-light.win11-native .calendar .pager-button, .win11-light.win11-native .datemenu-today-button StLabel { color: #1a1a1a !important; }
+.win11-dark.win11-native .calendar .pager-button:hover, .win11-dark.win11-native .calendar .pager-button:focus { background-color: rgba(255,255,255,0.08) !important; }
+.win11-light.win11-native .calendar .pager-button:hover, .win11-light.win11-native .calendar .pager-button:focus { background-color: rgba(0,0,0,0.05) !important; }
+.win11-native .message-list-clear-button { border-radius: 5px !important; font-weight: normal; }
+.win11-dark.win11-native .message-list-clear-button { background-color: rgba(255,255,255,0.08) !important; color: #ffffff !important; }
+.win11-light.win11-native .message-list-clear-button { background-color: rgba(255,255,255,0.75) !important; color: #1a1a1a !important; }
+.win11-dark.win11-native .message-list-clear-button:hover, .win11-dark.win11-native .message-list-clear-button:focus { background-color: rgba(255,255,255,0.13) !important; }
+.win11-light.win11-native .message-list-clear-button:hover, .win11-light.win11-native .message-list-clear-button:focus { background-color: #ffffff !important; }
+
+/* Since GNOME 48 those of one program lie on a pile, where the lower ones must not shine through. */
+.win11-dark.win11-native .acrylic .message-notification-group .message { background-color: #343639 !important; border-color: #45474b !important; }
+.win11-light.win11-native .acrylic .message-notification-group .message { background-color: #fafbfc !important; border-color: #dfe3e8 !important; }
+
 /* -- pictures of windows: Alt+Tab, Task View and the snap suggestions -- */
 .win11-card { padding: 0 8px 8px 8px; border-radius: 8px; border: none; box-shadow: none; background-color: transparent; font-weight: normal; transition-duration: 80ms; }
 .win11-card-header { height: 34px; spacing: 8px; }
@@ -391,7 +408,7 @@
 .win11-snap-assist.win11-light { background-color: rgba(243,243,243,0.96); }
 
 /* -- Task View -- */
-.win11-taskview { font-family: Segoe UI Variable Text, Segoe UI, Selawik, Open Sans, Noto Sans, sans-serif; font-size: 12px; }
+.win11-taskview { font-family: Segoe UI Variable Text, Segoe UI, Selawik, Open Sans, Noto Sans, Adwaita Sans, sans-serif; font-size: 12px; }
 .win11-dark .win11-taskview-shade { background-color: rgba(26,26,26,0.62); }
 .win11-light .win11-taskview-shade { background-color: rgba(243,243,243,0.66); }
 .win11-taskview-empty { font-size: 14px; }

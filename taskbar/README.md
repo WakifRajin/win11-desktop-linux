@@ -1,8 +1,8 @@
 # Windows 11 Taskbar
 
 One taskbar along the bottom of the screen, in the style of Windows 11, instead
-of both the Ubuntu dock and the GNOME top bar. A GNOME Shell 46 extension
-(Ubuntu 24.04), and part of [Windows 11 Desktop for Linux](../README.md).
+of both the Ubuntu dock and the GNOME top bar. An extension for
+GNOME Shell 46 to 51, and part of [Windows 11 Desktop for Linux](../README.md).
 
 ![The taskbar with Start open](../docs/screenshots/taskbar/start-dark.png)
 

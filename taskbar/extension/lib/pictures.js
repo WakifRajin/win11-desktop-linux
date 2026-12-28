@@ -1,6 +1,7 @@
 // Live pictures of windows with rounded corners, and rows of them that fill a
 // space evenly, for Snap, Alt+Tab and Task View.
 import Clutter from 'gi://Clutter';
+import Cogl from 'gi://Cogl';
 import GObject from 'gi://GObject';
 import Meta from 'gi://Meta';
 import Pango from 'gi://Pango';
@@ -9,6 +10,7 @@ import St from 'gi://St';
 
 import {scaleFactor} from './flyout.js';
 import {isPicker} from './pickers.js';
+import {VERTICAL} from './versions.js';
 
 const CORNERS_DECLARATIONS = `
 uniform vec2 size;
@@ -20,18 +22,21 @@ float corners(vec2 p) {
 // The picture is premultiplied, so everything fades together.
 const CORNERS_CODE = 'cogl_color_out *= 1.0 - smoothstep(-0.5, 0.5, corners(cogl_tex_coord_in[0].xy * size));';
 
-// Clones have square corners, and St cannot cut them.
-export const RoundedCorners = GObject.registerClass(
-class Win11RoundedCorners extends Shell.GLSLEffect {
+// Clones have square corners, and St cannot cut them. GNOME 51 has another class for programs of the graphics card, which
+// wants the program in another way and calls the numbers it is given by name.
+const Effect = Shell.GLSLEffect ?? Clutter.ShaderEffect;
+
+class Win11RoundedCorners extends Effect {
     _init(radius) {
         super._init();
         this._radius = radius;
-        this._sizeAt = this.get_uniform_location('size');
-        this._radiusAt = this.get_uniform_location('radius');
     }
 
-    vfunc_build_pipeline() {
-        this.add_glsl_snippet(Shell.SnippetHook.FRAGMENT, CORNERS_DECLARATIONS, CORNERS_CODE, false);
+    _give(name, ...numbers) {
+        if (Shell.GLSLEffect)
+            this.set_uniform_float((this._places ??= {})[name] ??= this.get_uniform_location(name), numbers.length, numbers);
+        else
+            this.set_uniform_float(name, numbers.length, numbers);
     }
 
     vfunc_set_actor(actor) {
@@ -45,11 +50,19 @@ class Win11RoundedCorners extends Shell.GLSLEffect {
     _sync() {
         if (!this._actor)
             return;
-        this.set_uniform_float(this._sizeAt, 2, [Math.max(1, this._actor.width), Math.max(1, this._actor.height)]);
-        this.set_uniform_float(this._radiusAt, 1, [this._radius]);
+        this._give('size', Math.max(1, this._actor.width), Math.max(1, this._actor.height));
+        this._give('radius', this._radius);
         this.queue_repaint();
     }
-});
+}
+
+// Each class knows only its own way, and refuses the other. (Defined, because assigning would ask the class it comes from.)
+const {FRAGMENT} = Shell.SnippetHook ?? Cogl.SnippetHook;
+const [name, value] = Shell.GLSLEffect ? ['vfunc_build_pipeline', function () {
+    this.add_glsl_snippet(FRAGMENT, CORNERS_DECLARATIONS, CORNERS_CODE, false);
+}] : ['vfunc_get_static_snippet', () => Cogl.Snippet.new(FRAGMENT, CORNERS_DECLARATIONS, CORNERS_CODE)];
+Object.defineProperty(Win11RoundedCorners.prototype, name, {value, writable: true, configurable: true});
+export const RoundedCorners = GObject.registerClass(Win11RoundedCorners);
 
 export const appOf = window => Shell.WindowTracker.get_default().get_window_app(window);
 
@@ -109,7 +122,7 @@ export const WindowCard = GObject.registerClass({
             button_mask: St.ButtonMask.ONE | St.ButtonMask.TWO | St.ButtonMask.THREE,
             accessible_name: window.title ?? ''});
         this.window = window;
-        const box = new St.BoxLayout({vertical: true});
+        const box = new St.BoxLayout({...VERTICAL});
         this.child = box;
         const header = new St.BoxLayout({style_class: 'win11-card-header'});
         header.width = width;

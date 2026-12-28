@@ -15,7 +15,7 @@ const of = kind => grid.get_children().filter(c => c.visible && c._win11Kind ===
 const panel = () => menu._win11Quick, edit = () => panel().edit, {settings} = T.bar;
 const id = t => panel()._idOf(t), ids = () => panel().tiles().map(id), tile = name => panel().tiles().find(t => id(t) === name);
 const labels = m => m.box.get_children().map(c => c.label?.text).filter(Boolean);
-const pointer = Clutter.get_default_backend().get_default_seat().create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);
+const pointer = T.seat.create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);
 const now = () => GLib.get_monotonic_time();
 const drag = async (from, to, midway = null) => {
     pointer.notify_absolute_motion(now(), ...from);

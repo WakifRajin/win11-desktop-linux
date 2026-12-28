@@ -8,6 +8,7 @@ from PyQt5.QtWidgets import QHBoxLayout, QVBoxLayout
 from .. import system, updates
 from ..controls import Bar, InfoBar, Label, Page, Switch
 from ..icons import art
+from ..manager import M
 from ..ourselves import update as ours
 from ..updates import U
 from ..widgets import PushButton
@@ -77,7 +78,7 @@ class Update(Page):
         self.sync()
 
     def main(self):
-        if U.list and U.known:
+        if U.list and U.known or not U.can_look():
             self.install()
         else:
             U.look(True)
@@ -86,11 +87,11 @@ class Update(Page):
         """The system's own updater does it, with its password window and its safety checks."""
         apt, snaps = [u for u in U.list if u.source == "System"], [u for u in U.list if u.source == "Snap"]
         if apt or not snaps:
-            for name in ("update-manager", "gnome-software", "plasma-discover"):
-                if system.has(name):
-                    system.start([name])
+            for command in M.updaters:
+                if system.has(command[0]):
+                    system.start(command)
                     return
-            self.win.tell("System Update", "No updater was found. Install the updates in a terminal with: sudo apt upgrade")
+            self.win.tell("System Update", "No updater was found. " + (f"Install the updates in a terminal with: {M.upgrade}" if M.upgrade else "Install the updates as your system describes it."))
             return
         self.go.setEnabled(False)
         self.line.setText("Installing updates of Snap apps")
@@ -106,11 +107,11 @@ class Update(Page):
         n = len(U.list)
         self.bar.setVisible(U.busy)
         self.go.setEnabled(not U.busy)
-        self.go.setText("Download & install" if n and U.known and not U.busy else "Check for updates")
+        self.go.setText("Download & install" if n and U.known and not U.busy else "Check for updates" if U.can_look() else "Open updater")
         self.go.updateGeometry()
         self.look.setVisible(bool(n) and not U.busy)
-        self.title.setText("Checking for updates..." if U.busy else f"{n} update{'s' * (n != 1)} available" if n else "You're up to date" if U.known else "System Update")
-        self.line.setText("" if U.busy else "Last checked: " + updates.ago(U.stamp()))
+        self.title.setText("Checking for updates..." if U.busy else f"{n} update{'s' * (n != 1)} available" if n else "You're up to date" if U.known and U.can_look() else "System Update")
+        self.line.setText("" if U.busy else "Last checked: " + updates.ago(U.stamp()) if U.can_look() else "This system has an updater of its own")
         self.line.setVisible(not U.busy)
         self.trouble.say(U.error, "caution")
         self.again.setVisible(U.restart_needed())

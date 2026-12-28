@@ -9,13 +9,14 @@ import Shell from 'gi://Shell';
 import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
-import {getPointerWatcher} from 'resource:///org/gnome/shell/ui/pointerWatcher.js';
 
 import {isNative} from './nativeWindows.js';
 import {isPicker} from './pickers.js';
 import {scaleFactor} from './flyout.js';
 import {usableWindows} from './pictures.js';
+import {accelerator} from './borrow.js';
 import {SnapAssist} from './snapAssist.js';
+import {beginGrab, maximize, maximizedIn, PointerWatch, unmaximize} from './versions.js';
 import {BOTTOM, contains, HALVES, LayoutsPanel, LEFT, maximizeButton, overlap, QUARTERS, rectOf, RIGHT, same,
     STACKED, TOP} from './snapLayouts.js';
 
@@ -34,11 +35,19 @@ const SIDES = new Map([
     [Meta.GrabOp.RESIZING_SW, [1, 0, 0, 1]], [Meta.GrabOp.RESIZING_SE, [0, 0, 1, 1]],
 ]);
 
-const isMaximized = w => w.get_maximized() === Meta.MaximizeFlags.BOTH;
+const isMaximized = w => maximizedIn(w) === Meta.MaximizeFlags.BOTH;
 // While a window is maximized, GNOME says that it has a fixed size.
 export const hasSizes = w => isMaximized(w) ? w.can_maximize() : w.allows_resize();
 const canSnap = w => w && w.get_window_type() === Meta.WindowType.NORMAL && w.allows_move() && hasSizes(w) &&
     !w.is_fullscreen() && !w.skip_taskbar && !isPicker(w) && !w.is_attached_dialog() && !(isNative(w) && w.get_transient_for());
+
+// GNOME's own shortcuts for what the snap keys do. They would be left out while Start or a menu is open.
+const GNOME_KEYS = {
+    'org.gnome.mutter.keybindings': ['toggle-tiled-left', 'toggle-tiled-right'],
+    'org.gnome.desktop.wm.keybindings': ['maximize', 'unmaximize'],
+};
+export const BORROWS = ['org.gnome.mutter edge-tiling',
+    ...Object.entries(GNOME_KEYS).flatMap(([schema, names]) => names.map(name => `${schema} ${name}`))];
 
 export class Snap {
     constructor(host) {
@@ -59,7 +68,7 @@ export class Snap {
             'notify::focus-window', () => this._modalPanel || this._opening || this._closePanel(), this);
         Main.layoutManager.connectObject('monitors-changed', () => this._refit(true), this);
         global.display.connectObject('workareas-changed', () => this._refit(), this);
-        this._watch = getPointerWatcher().addWatch(60, (x, y) => this._onPointer(x, y));
+        this._watch = new PointerWatch(60, (x, y) => this._onPointer(x, y));
     }
 
     // -- places -----------------------------------------------------------------
@@ -90,9 +99,9 @@ export class Snap {
             Main.wm.skipNextEffect(window.get_compositor_private());
             window.unminimize();
         }
-        if (window.get_maximized()) {
+        if (maximizedIn(window)) {
             Main.wm.skipNextEffect(window.get_compositor_private());
-            window.unmaximize(Meta.MaximizeFlags.BOTH);
+            unmaximize(window);
         }
         const free = window.get_frame_rect();
         const rect = rectOf(zone, this._area(monitor));
@@ -311,6 +320,21 @@ export class Snap {
         };
         for (const [name, fn] of Object.entries(this._taken))
             Main.wm.setCustomKeybindingHandler(name, mode, fn);
+        const {borrowed} = this._host, mine = new Set(this._keys.flatMap(name => this._settings.get_strv(name)).map(accelerator));
+        this._gnomeKeys = Object.entries(GNOME_KEYS).map(([schema, names]) => {
+            const keys = new Gio.Settings({schema_id: schema});
+            for (const name of names) {
+                borrowed.takeKeys(schema, name, mine);
+                // A tiling extension that steps aside puts them back a moment later.
+                const id = keys.connect(`changed::${name}`, () => {
+                    if (!keys.get_strv(name).some(k => mine.has(accelerator(k))))
+                        return;
+                    keys.disconnect(id);
+                    borrowed.takeKeys(schema, name, mine);
+                });
+            }
+            return keys;
+        });
     }
 
     _half(zone) {
@@ -329,9 +353,9 @@ export class Snap {
         const state = isMaximized(window) ? null : this._states.get(window);
         if (dy && !state) {
             if (dy < 0 && !isMaximized(window) && window.can_maximize())
-                window.maximize(Meta.MaximizeFlags.BOTH);
+                maximize(window);
             else if (dy > 0 && isMaximized(window))
-                window.unmaximize(Meta.MaximizeFlags.BOTH);
+                unmaximize(window);
             else if (dy > 0 && window.can_minimize())
                 window.minimize();
             return;
@@ -385,7 +409,7 @@ export class Snap {
             Main.wm.skipNextEffect(window.get_compositor_private());
             window.move_resize_frame(true, before.x, before.y, before.width, before.height);
         }
-        window.maximize(Meta.MaximizeFlags.BOTH);
+        maximize(window);
     }
 
     // -- the panel at the maximize button ----------------------------------------------------
@@ -440,7 +464,7 @@ export class Snap {
                 this._closePanel();
                 this.snap(window, zone, layout);
             }});
-        Main.layoutManager.addTopChrome(this._panel.actor, {affectsInputRegion: true});
+        Main.layoutManager.addTopChrome(this._panel.actor);
         this._panel.show(spot.x + spot.width / 2, spot.y + spot.height + 2 * scaleFactor(), monitor);
         this._size = window.connect('size-changed', () => this._closePanel());
         this._panelWindow = window;
@@ -556,8 +580,7 @@ export class Snap {
         const {window, op} = drag;
         change();
         this._again = true;
-        const seat = Clutter.get_default_backend().get_default_seat();
-        window.begin_grab_op(op, seat.get_pointer(), null, global.get_current_time(), null);
+        beginGrab(window, op);
         this._again = false;
     }
 
@@ -681,7 +704,7 @@ export class Snap {
             if (target.zone === MAXIMIZE) {
                 if (window.get_monitor() !== target.monitor)
                     window.move_to_monitor(target.monitor);
-                window.maximize(Meta.MaximizeFlags.BOTH);
+                maximize(window);
             } else {
                 this.snap(window, target.zone, target.layout, {monitor: target.monitor});
                 const state = this._states.get(window);
@@ -783,6 +806,8 @@ export class Snap {
         this._preview(null);
         this._timers.forEach(name => this._cancel(name));
         this._watch.remove();
+        this._gnomeKeys.forEach(keys => keys.run_dispose());
+        this._gnomeKeys = [];
         this._keys.forEach(name => Main.wm.removeKeybinding(name));
         Object.keys(this._taken).forEach(name => Meta.keybindings_set_custom_handler(name, null));
         global.display.disconnectObject(this);

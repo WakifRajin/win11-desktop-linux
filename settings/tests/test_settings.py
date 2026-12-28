@@ -1,6 +1,7 @@
 """Checks without a screen and without changing anything: settings are in memory, commands are only noted down."""
 import json
 import os
+import shutil
 import sys
 import tempfile
 import time
@@ -15,7 +16,7 @@ from PyQt5.QtCore import QEvent, QObject, QPoint, Qt
 from PyQt5.QtTest import QTest
 from PyQt5.QtWidgets import QWidget
 
-from winsettings import audio, catalog, displays, looks, net, packages, startup, system, updates
+from winsettings import audio, catalog, displays, looks, manager, net, packages, startup, system, updates
 from winsettings.app import create_app
 from winsettings.controls import DropButton, Row, Slider, Switch
 from winsettings.system import BACKGROUND, INTERFACE, NOTIFICATIONS, POWER, SCREENSAVER, G
@@ -187,6 +188,17 @@ class Logic(unittest.TestCase):
                 (_, ax, ay, _, ah), (_, bx, by, _, _) = sorted(s.rects(), key=lambda r: r[0][0].primary)
                 self.assertEqual((ax, ay, bx, by), (0, 0, 0, ah))
 
+    def test_two_main_displays(self):
+        """GNOME 50 calls the one before main as well; asking the taskbar tells which it is."""
+        serial, mons, logical, p = state()
+        raw = (serial, mons, [(*spot[:4], True, *spot[5:]) for spot in logical], p)
+        real = displays.wayland.main_of
+        displays.wayland.main_of = lambda names: names[1]
+        try:
+            self.assertEqual([m.primary for m in displays.State(raw).monitors], [False, True])
+        finally:
+            displays.wayland.main_of = real
+
     def test_displays_on_a_second_chip(self):
         """X11 cannot scale their picture, so whatever needs that is refused."""
         text = "eDP-1 connected 1920x1080+0+0\n\tCRTC: 0\nHDMI-1-0 connected primary 1920x1080\n\tPRIME Synchronization: \n\t\tsupported: ?\n"
@@ -206,16 +218,50 @@ class Logic(unittest.TestCase):
         self.assertEqual([(n.title, n.volume) for n in out], [("Speaker", 50)])       # the empty HDMI socket is left out
         self.assertEqual((len(inp), play[0].app, a, m), (1, "Player", "a", "m"))
 
+    def test_wallpapers_of_other_systems(self):
+        """Debian's is a list of sizes, Fedora's a format that Qt does not read."""
+        from winsettings.theme import T, foreign_image
+        picture = os.path.join(HOME, "blue.ppm")
+        with open(picture, "wb") as f:
+            f.write(b"P6 40 20 255\n" + b"\x10\x20\xf0" * 800)
+        listed = os.path.join(HOME, "list.xml")
+        with open(listed, "w") as f:
+            f.write(f'<background><static><file>\n<size width="9" height="16">/tall</size>\n<size width="1920" height="1080">{picture}</size></file></static></background>')
+        s, was = G(BACKGROUND), [G(BACKGROUND).get(k) for k in ("picture-uri", "picture-uri-dark")]
+        for k in ("picture-uri", "picture-uri-dark"):
+            s.set(k, "file://" + listed)
+        self.assertEqual(T._wallpaper_path(), picture)
+        for k, v in zip(("picture-uri", "picture-uri-dark"), was):
+            s.set(k, v)
+        image = foreign_image(picture, 20)
+        self.assertEqual((image.width(), image.height(), image.pixelColor(5, 5).blue()), (20, 10, 240))
+        self.assertTrue(foreign_image(listed, 20).isNull())
+
     def test_updates(self):
-        u = updates.parse_apt(APT)
-        self.assertEqual([(x.name, x.old, x.new, x.security) for x in u], [("libfoo", "1.0-1", "1.0-2", False), ("openssl", "3.0-1", "3.0-2", True)])
+        self.assertEqual(manager.Apt().updates(APT), [("libfoo", "1.0-1", "1.0-2", False), ("openssl", "3.0-1", "3.0-2", True)])
 
     def test_removal_is_safe(self):
-        gone = packages.removal("Remv gnome-shell [46] \nRemv foo [1]\nInst x")
+        gone = manager.Apt.removal("Remv gnome-shell [46] \nRemv foo [1]\nInst x")
         self.assertEqual(gone, ["gnome-shell", "foo"])
         self.assertEqual(packages.vital(gone), ["gnome-shell"])
         self.assertEqual(packages.vital(["linux-image-6.8", "libmutter-14-0", "python3"]), ["linux-image-6.8", "libmutter-14-0", "python3"])
-        self.assertEqual(packages.vital(["gnome-mines", "firefox"]), [])
+        self.assertEqual(packages.vital(["gnome-mines", "firefox", "linux-firmware-marvell", "python3-foo", "base-devel"]), [])
+        others = ["linux", "kernel-core", "NetworkManager", "python-gobject", "python3-qt5-base", "glibc", "gdm", "pacman", "dnf5"]
+        self.assertEqual(packages.vital(others), others)
+
+    def test_other_package_managers(self):
+        p, d, z = manager.Pacman(), manager.Dnf(), manager.Zypper()
+        self.assertEqual(p.updates("bash 5.2-1 -> 5.3-1\nvim 1:9-1 -> 1:10-1 [ignored]\n"), [("bash", "5.2-1", "5.3-1", False)])
+        self.assertEqual(d.updates("\nbash.x86_64   5.3-1.fc45   updates\nperl-libs.noarch 4:5-1 updates\nObsoleting Packages\nold.noarch 1 updates\n"),
+                         [("bash", "", "5.3-1.fc45", False), ("perl-libs", "", "4:5-1", False)])
+        self.assertEqual(z.updates("Loading\nS | Repository | Name | Current Version | Available Version | Arch\n--+--\nv | Main | bash | 5.2-1 | 5.3-1 | x86_64\n"),
+                         [("bash", "5.2-1", "5.3-1", False)])
+        self.assertEqual(manager.Rpm.needed_by("error: Failed dependencies:\n\tlibfoo.so()(64bit) is needed by (installed) gnome-foo-1.2-3.fc45.x86_64\n"), ["gnome-foo"])
+        log = ("[2026-12-27T22:56:12+0000] [ALPM] transaction started\n[2026-12-27T22:56:13+0000] [ALPM] upgraded bash (5.2-1 -> 5.3-1)\n"
+               "[2026-12-27T22:56:13+0000] [ALPM] installed vim (9-1)\n[2026-12-27T22:56:14+0000] [ALPM] transaction completed\n[2026-12-27T22:56:57+0000] [ALPM] running 'x'\n")
+        self.assertEqual([(said, names) for _, said, names in p.log(log)], [("Installed", [("vim", "9-1")]), ("Updated", [("bash", "5.3-1")])])
+        self.assertEqual(manager.Rpm.days("100\ta\t1\n160\tb\t2\n9000\tc\t3\n"), [(9000, "Updated", [("c", "3")]), (100, "Updated", [("a", "1"), ("b", "2")])])
+        self.assertEqual((manager.Manager().check(True), manager.Manager().updates(""), manager.Manager().goes_with("x")), (None, [], []))
 
     def test_wifi_keys(self):
         self.assertTrue(net.bad_password("short"))
@@ -356,11 +402,12 @@ class Pages(unittest.TestCase):
         self.assertIn(["nmcli", "connection", "modify", "uuid", "u-1", "connection.autoconnect", "no"], system.log)
 
     def test_updates_page(self):
+        updates.M = manager.Apt()
         win.go("update")
         updates.U.look()
         self.assertTrue(wait(lambda: updates.U.known and not updates.U.busy))
         pump()
-        self.assertEqual(win.pages["update"].title.text(), "3 updates available")
+        self.assertEqual(win.pages["update"].title.text(), f"{3 if shutil.which('snap') else 2} updates available")
         self.assertEqual(updates.U.list[0].name, "openssl", "security updates come first")
 
     def test_mouse_reaches_everything(self):
@@ -610,7 +657,6 @@ if __name__ == "__main__":
     ok = result.wasSuccessful() and not errors
     if errors:
         print("errors outside the tests:", errors, file=sys.stderr)
-    import shutil
     shutil.rmtree(HOME, ignore_errors=True)
     sys.stderr.flush()
     os._exit(0 if ok else 1)

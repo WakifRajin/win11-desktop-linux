@@ -107,7 +107,7 @@ Description: Windows 11 style taskbar, File Explorer, Settings and Task Manager
  Makes the desktop look and work like Windows 11:
  .
   * a taskbar with Start, search, window previews, tray, quick settings and
-    calendar, instead of the dock and the top bar (needs GNOME 46)
+    calendar, instead of the dock and the top bar (needs GNOME 46 to 51)
   * snap layouts, Alt+Tab and Task View
   * File Explorer, a file manager with tabs, Home, Gallery and This PC
   * desktop icons and the desktop right-click menu

@@ -1,6 +1,7 @@
 // Puts the GNOME top bar and dash away while the taskbar is on, lends their
 // indicators to the taskbar, and puts every piece back afterwards.
 import Clutter from 'gi://Clutter';
+import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import St from 'gi://St';
@@ -9,8 +10,9 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import {InjectionManager} from 'resource:///org/gnome/shell/extensions/extension.js';
 
-import {attempt, isPressOutside, riseBehind, scaleFactor, slideIn} from './flyout.js';
+import {attempt, isPressOutside, NAMED, onPressOutside, riseBehind, scaleFactor, slideIn} from './flyout.js';
 import {QuickPanel} from './quickPanel.js';
+import {VERTICAL} from './versions.js';
 
 // These stay in the hidden top bar: Task view and the app icons replace them.
 const LEFT_BEHIND = ['activities', 'appMenu'];
@@ -40,10 +42,23 @@ export class Takeover {
     _begin() {
         this._hidePanel();
         this._hideDash();
+        // Windows has nothing in the top left corner. Ubuntu has this off, but not everyone does.
+        const {borrowed} = this._host;
+        borrowed.set('org.gnome.desktop.interface', 'enable-hot-corners', new GLib.Variant('b', false));
+        // GNOME by itself puts nothing but a cross on windows. Ubuntu's have all three buttons, and stay as they are.
+        const preferences = 'org.gnome.desktop.wm.preferences';
+        const buttons = new Gio.Settings({schema_id: preferences}).get_string('button-layout');
+        if (!/minimize/.test(buttons) || !/maximize/.test(buttons))
+            borrowed.set(preferences, 'button-layout', new GLib.Variant('s', 'appmenu:minimize,maximize,close'));
+        // Nor has it a key that shows the desktop.
+        const keys = 'org.gnome.desktop.wm.keybindings', now = new Gio.Settings({schema_id: keys}).get_strv('show-desktop');
+        if (!now.some(k => /^<Super>d$/i.test(k)))
+            borrowed.set(keys, 'show-desktop', new GLib.Variant('as', [...now, '<Super>d']));
         this._setUpBanners();
 
         // Moving the pointer along the bar must not flip between open menus.
         this._injections.overrideMethod(Main.panel.menuManager, '_changeMenu', () => function () {});
+        this._endPresses = onPressOutside(Main.panel.menuManager, (menu, event) => this._host.forwardPress(menu, event));
 
         this._boxes.forEach(box => box.connectObject('child-added', (_b, child) => {
             const order = this._order.get(box);
@@ -228,15 +243,26 @@ export class Takeover {
                 this._host.forwardPress(menu, event);
             return Clutter.EVENT_PROPAGATE;
         }, this);
+        const arrange = () => {
+            // Opened from a keyboard shortcut while tucked away: use the arrow.
+            if (!indicator.mapped)
+                menu._boxPointer?.setPosition(this._host.tray.anchor, 0.5);
+            this._fit(menu);
+            riseBehind(this._host.currentBar(), menu.actor);
+            slideIn(menu.box);
+        };
+        // Since 51 a menu tells that it is open before it is put in its place.
+        if (NAMED) {
+            this._injections.overrideMethod(menu, 'open', open => function (...args) {
+                const opened = open.apply(this, args);
+                if (opened)
+                    arrange();
+                return opened;
+            });
+        }
         menu.connectObject('open-state-changed', (_m, open) => {
-            if (open) {
-                // Opened from a keyboard shortcut while tucked away: use the arrow.
-                if (!indicator.mapped)
-                    menu._boxPointer?.setPosition(this._host.tray.anchor, 0.5);
-                this._fit(menu);
-                riseBehind(this._host.currentBar(), menu.actor);
-                slideIn(menu.box);
-            }
+            if (open && !NAMED)
+                arrange();
             Main.messageTray.bannerBlocked = open;
             this._host.tray.onMenuToggled(indicator, open);
         }, this);
@@ -247,6 +273,8 @@ export class Takeover {
         if (!menu.isOpen || menu._win11Scroll || menu.box.get_parent() !== menu._boxPointer?.bin)
             return;
         const pointer = menu._boxPointer;
+        if (!pointer._sourceActor)      // being opened for the first time; this is called again at the end
+            return;
         const [, top] = pointer._sourceActor.get_transformed_position();
         const area = Main.layoutManager.getWorkAreaForMonitor(Main.layoutManager.findIndexForActor(pointer._sourceActor));
         const room = top - area.y - pointer.getArrowHeight() - 4 * scaleFactor();
@@ -263,7 +291,7 @@ export class Takeover {
                 return GLib.SOURCE_REMOVE;
             pointer.bin.child = null;
             // GNOME does not redraw the padding of what scrolls, so the menu goes in a box without any.
-            scroll.child = new St.BoxLayout({vertical: true, x_expand: true});
+            scroll.child = new St.BoxLayout({...VERTICAL, x_expand: true});
             scroll.child.add_child(menu.box);
             pointer.bin.child = scroll;
             return GLib.SOURCE_REMOVE;
@@ -334,7 +362,8 @@ export class Takeover {
         this._adopted.clear();
 
         attempt(() => this._injections.clear());
-        attempt(() => this._restoreBanners());
+        attempt(() => this._endPresses?.());
+        attempt(() => this._bannerState && this._restoreBanners());
         attempt(() => this._showDash());
         this._showPanel();
     }

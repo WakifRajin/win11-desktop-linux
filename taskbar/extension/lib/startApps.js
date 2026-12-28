@@ -7,6 +7,7 @@ import {glide} from './glide.js';
 import {ContextMenu, scaleFactor} from './flyout.js';
 import {lookup} from './menus.js';
 import {appTile, gridLayout, pillButton, rowButton, sectionHeader} from './startPieces.js';
+import {VERTICAL} from './versions.js';
 
 const VIEWS = [['category', 'Category'], ['grid', 'Grid'], ['list', 'List']];
 const ANY_BUTTON = St.ButtonMask.ONE | St.ButtonMask.TWO | St.ButtonMask.THREE;
@@ -50,11 +51,11 @@ export class StartApps {
         this._start = start;
         this._host = start.host;
         this._stale = true;
-        this.actor = new St.BoxLayout({vertical: true, x_expand: true});
+        this.actor = new St.BoxLayout({...VERTICAL, x_expand: true});
         this._viewButton = pillButton('', this._host.icon('chevron-down-symbolic'));
         this._viewButton.connect('clicked', () => this._chooseView());
         this.actor.add_child(sectionHeader('All', this._viewButton));
-        this.content = new St.BoxLayout({vertical: true, x_expand: true, style_class: 'win11-all'});
+        this.content = new St.BoxLayout({...VERTICAL, x_expand: true, style_class: 'win11-all'});
         this.actor.add_child(this.content);
         this.overlay = new GroupOverlay(start);
         this._host.settings.connectObject('changed::start-view', () => this.fill(), this);
@@ -129,7 +130,7 @@ export class StartApps {
 
     // Three apps to start right away, and the rest small in the fourth corner.
     _groupTile(name, apps) {
-        const tile = new St.BoxLayout({vertical: true, style_class: 'win11-group-tile', x_align: Clutter.ActorAlign.CENTER, x_expand: true});
+        const tile = new St.BoxLayout({...VERTICAL, style_class: 'win11-group-tile', x_align: Clutter.ActorAlign.CENTER, x_expand: true});
         const box = gridLayout('win11-group-box');
         box.x_expand = false;
         box.x_align = Clutter.ActorAlign.CENTER;
@@ -204,7 +205,7 @@ class GroupOverlay {
         this._start = start;
         this.actor = new St.Button({style_class: 'win11-group-shade', x_expand: true, y_expand: true, visible: false, can_focus: false});
         this.actor.connect('clicked', () => this.close());
-        this._card = new St.BoxLayout({vertical: true, reactive: true, style_class: 'win11-group-card',
+        this._card = new St.BoxLayout({...VERTICAL, reactive: true, style_class: 'win11-group-card',
             x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.CENTER});
         this.actor.child = this._card;
     }

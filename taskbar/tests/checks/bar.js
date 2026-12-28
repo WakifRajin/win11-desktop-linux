@@ -1,4 +1,5 @@
-await T.until(() => T.bar._bars[0]?.width > 0);
+// Other extensions step aside after login, and the bar may be made anew by that.
+await T.wait(2500); await T.until(() => T.bar?._bars[0]?.width > 0 && T.bar._bars[0].mapped);
 const calc = 'org.gnome.Calculator.desktop', files = 'org.gnome.Nautilus.desktop';
 const bar = T.bar._bars[0], {preview} = bar, monitor = Main.layoutManager.primaryMonitor;
 const focused = () => Shell.WindowTracker.get_default().focus_app?.get_id();
@@ -78,7 +79,8 @@ return T.checks({
     'picking one focuses it': async () => {
         const card = preview.cards[0], window = card._window;
         await T.clickActor(card);
-        return await T.until(() => window.has_focus()) && !preview.visible;
+        const clicked = !preview.visible;     // at once, not because the pointer left
+        return clicked && await T.until(() => window.has_focus());
     },
     'ctrl+click goes round the windows': async () => {
         const before = global.display.focus_window;

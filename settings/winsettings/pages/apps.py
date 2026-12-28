@@ -8,6 +8,7 @@ from PyQt5.QtWidgets import QVBoxLayout, QWidget
 from .. import packages, startup, system
 from ..controls import DropButton, InfoBar, Label, Page, PickDialog, Row, Spinner, Switch, clear_layout
 from ..machine import size_text
+from ..manager import M
 from ..widgets import FlatButton, FluentDialog, FluentMenu, PushButton, TextField
 from .notifications import app_icon
 
@@ -71,7 +72,7 @@ class Installed(Page):
         bar.lay.setContentsMargins(0, 6, 0, 6)
         self.find = TextField()
         self.find.setPlaceholderText("Search apps")
-        self.find.setMinimumWidth(180)
+        self.find.setMinimumWidth(160)
         self.find.setMaximumWidth(320)
         self.sort = DropButton(self.SORTS, "name")
         self.sort.setAccessibleName("Sort by")
@@ -156,9 +157,9 @@ class Installed(Page):
 
     @staticmethod
     def describe(a):
-        kind = {"deb": "", "snap": "Snap", "flatpak": "Flatpak", "file": "Added by hand"}[a.source]
+        kind = {"system": "", "snap": "Snap", "flatpak": "Flatpak", "file": "Added by hand"}[a.source]
         maker = "" if a.publisher.startswith("Ubuntu Developers") else a.publisher
-        version = a.version.split("-")[0].split("+")[0].split(":")[-1] if a.source == "deb" else a.version
+        version = a.version.split("-")[0].split("+")[0].split(":")[-1] if a.source == "system" else a.version
         when = QLocale().toString(QDateTime.fromSecsSinceEpoch(int(a.date)).date(), QLocale.ShortFormat) if a.date else ""
         return "  |  ".join(x for x in (version, maker, when, kind) if x)
 
@@ -183,7 +184,7 @@ class Installed(Page):
 
     def details(self, a):
         d = FluentDialog(a.name, self.win, width=460)
-        for k, v in (("Publisher", a.publisher), ("Version", a.version), ("Installed as", {"deb": "System package", "snap": "Snap", "flatpak": "Flatpak", "file": "An entry without a package"}[a.source]),
+        for k, v in (("Publisher", a.publisher), ("Version", a.version), ("Installed as", {"system": "System package", "snap": "Snap", "flatpak": "Flatpak", "file": "An entry without a package"}[a.source]),
                      ("Package", a.package), ("Size", size_text(a.size) if a.size else ""), ("Entry", a.entry)):
             if v:
                 d.text(k, 12, colour="text2")
@@ -195,15 +196,14 @@ class Installed(Page):
 
     # -- removing
     def uninstall(self, a):
-        if a.source != "deb":
+        if a.source != "system":
             if self.win.ask(f"Uninstall {a.name}?", "This app and its related info will be uninstalled.", yes="Uninstall", danger=True):
                 self._remove(a)
             return
         self._mark(a, "Checking what belongs to it")
 
-        def simulated(text, error):
+        def simulated(gone, error):
             self._mark(a, None)
-            gone = packages.removal(text)
             if error or not gone:
                 self.win.tell("Uninstall", f"{a.name} cannot be uninstalled now.", str(error or ""))
                 return
@@ -215,7 +215,7 @@ class Installed(Page):
             more = ("\n\nThese packages need it and will be removed too:\n" + ", ".join(others[:30]) + (f" and {len(others) - 30} more" if len(others) > 30 else "")) if others else ""
             if self.win.ask(f"Uninstall {a.name}?", "This app and its related info will be uninstalled." + more, yes="Uninstall", danger=True):
                 self._remove(a)
-        system.run(["apt-get", "-s", "remove", a.package], simulated)
+        system.work(lambda: M.goes_with(a.package), simulated)
 
     def _mark(self, a, text):
         (self.busy.add if text else self.busy.discard)(a.id)

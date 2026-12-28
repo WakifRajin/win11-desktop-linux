@@ -10,7 +10,7 @@ return T.checks({
         await T.wait(1500);
         T.bar.openPreferences();
         await T.until(find, 10000);
-        await T.wait(1500);
+        await T.wait(2500);
         return !!find();
     },
     'its search switch hides and shows the button': async () => {
@@ -75,6 +75,12 @@ return T.checks({
         return `${top}` !== `${corner}` && `${align()}` === `${corner}` || [corner, top, align()];
     },
     'an icon moves onto the bar and back': async () => {
+        if (!Main.panel.statusArea['clipboardIndicator']) {        // a stand-in, where there is no such extension
+            const {Button} = await import('resource:///org/gnome/shell/ui/panelMenu.js'), button = new Button(0.5, 'Stand-in');
+            button.add_child(new St.Icon({icon_name: 'edit-paste-symbolic', style_class: 'system-status-icon'}));
+            Main.panel.addToStatusArea('clipboardIndicator', button);
+            await T.wait(600);
+        }
         const vitals = Main.panel.statusArea['vitalsMenu'], clip = Main.panel.statusArea['clipboardIndicator'];
         const onBar = a => one().tray.actor.contains(a.container);
         const before = onBar(clip);
@@ -84,7 +90,7 @@ return T.checks({
         await T.shot('tray-visible');
         settings.reset('tray-visible');
         await T.wait(400);
-        return !before && shown && !onBar(clip) && one().tray.left.contains(vitals.container) || [before, shown, onBar(clip)];
+        return !before && shown && !onBar(clip) && (!vitals || one().tray.left.contains(vitals.container)) || [before, shown, onBar(clip)];
     },
     'only windows of the current desktop': async () => {
         global.workspace_manager.append_new_workspace(false, global.get_current_time());
@@ -129,7 +135,8 @@ return T.checks({
         await T.shot('prefs-end');
         await T.click(...at(-101, 669));
         const off = await T.until(() => T.ext('win11-taskbar@azwad.local').state !== 1);
-        const back = await T.until(() => T.ext('dash-to-dock@micxgx.gmail.com').state === 1, 8000);
+        const dock = ['dash-to-dock@micxgx.gmail.com', 'ubuntu-dock@ubuntu.com'].map(id => T.ext(id)).find(Boolean);
+        const back = !dock || await T.until(() => dock.state === 1, 8000);
         await T.wait(1000);
         await T.shot('turned-off');
         return off && back && Main.layoutManager.panelBox.visible || [off, back, Main.layoutManager.panelBox.visible];

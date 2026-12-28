@@ -13,7 +13,7 @@ for (const folder of ['/usr', '/etc']) {
 const all = wins(), front = global.display.focus_window, shown = () => all.map(w => w.minimized ? '-' : '+').join('');
 const openStart = async () => { await T.key('Super_L'); await T.until(() => start.isOpen, 1500); await T.wait(350); return start.isOpen; };
 const closed = () => T.until(() => !start.isOpen && Main.modalCount === 0, 1500);
-const keys = Clutter.get_default_backend().get_default_seat().create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE), now = () => GLib.get_monotonic_time();
+const keys = T.seat.create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE), now = () => GLib.get_monotonic_time();
 const altTab = async () => {
     keys.notify_keyval(now(), Clutter.KEY_Alt_L, Clutter.KeyState.PRESSED); await T.key('Tab');
     const ok = await T.until(() => Main.uiGroup.get_children().some(c => c._switcherList), 1500);
@@ -34,8 +34,8 @@ const checks = {'two windows': () => all.length === 2 || all.length};
 for (const [name, act] of Object.entries(actions))
     checks[`Start open: ${name}`] = async () => { if (!await openStart()) return 'Start did not open'; const r = await act(); start.close(); await closed(); await T.wait(200); return r === true ? closed() : r; };
 Object.assign(checks, {
-    'as without Start: Super+Left': async () => { front.maximize(3); await T.wait(700); return actions['Super+Left'](); },
-    'Super+Z on a maximized window': async () => { front.maximize(3); await T.wait(700); await T.key('Super_L', 'z'); await T.wait(500); const ok = !!T.bar.snap._panel; await T.key('Escape'); await T.wait(500); return ok; },
+    'as without Start: Super+Left': async () => { T.maximize(front); await T.wait(700); return actions['Super+Left'](); },
+    'Super+Z on a maximized window': async () => { T.maximize(front); await T.wait(700); await T.key('Super_L', 'z'); await T.wait(500); const ok = !!T.bar.snap._panel; await T.key('Escape'); await T.wait(500); return ok; },
     'Start open: typing still searches': async () => { await openStart(); await T.type('set'); const ok = start._entry.text === 'set'; await T.key('Escape'); start.close(); await closed(); return ok || start._entry.text; },
     'Start open: Alt+F4 closes only Start': async () => { await openStart(); await T.key('Alt_L', 'F4'); await T.wait(500); const was = start.isOpen, ok = !was && wins().length === 2; start.close(); await T.wait(300); return ok || [was, wins().length, new Gio.Settings({schema_id: 'org.gnome.desktop.wm.keybindings'}).get_strv('close')]; },
     'Start open: Super closes it': async () => { await openStart(); await T.key('Super_L'); return closed(); },

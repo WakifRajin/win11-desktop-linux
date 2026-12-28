@@ -18,6 +18,7 @@ import {GroupCard, sizeOf, withGroups} from './altTab.js';
 import {hasSizes} from './snap.js';
 import {HALVES, LEFT, RIGHT} from './snapLayouts.js';
 import {isPicker} from './pickers.js';
+import {VERTICAL} from './versions.js';
 
 const OPEN = {duration: 260, mode: Clutter.AnimationMode.EASE_OUT_CUBIC};
 const CLOSE = {duration: 200, mode: Clutter.AnimationMode.EASE_OUT_CUBIC};
@@ -51,7 +52,7 @@ class Win11DesktopTile extends St.Button {
         this.workspace = workspace;
         this._delegate = this;
         const width = THUMB * s, height = Math.round(width * Math.min(0.75, monitor.height / monitor.width));
-        const box = new St.BoxLayout({vertical: true});
+        const box = new St.BoxLayout({...VERTICAL});
         this.child = box;
         this.header = new St.BoxLayout({style_class: 'win11-desktop-header', width});
         box.add_child(this.header);

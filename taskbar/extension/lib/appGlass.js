@@ -7,6 +7,7 @@ import Meta from 'gi://Meta';
 import St from 'gi://St';
 
 import {scaleFactor} from './flyout.js';
+import {onWayland} from './versions.js';
 
 const NAME = 'io.github.WakifRajin.Win11Glass';
 const PATH = '/io/github/WakifRajin/Win11Glass';
@@ -43,7 +44,7 @@ export class AppGlass {
 
     // A menu of an X11 program in a Wayland session does not notice that a shortcut was used.
     closeMenus() {
-        if (Meta.is_wayland_compositor() && global.get_window_actors().map(a => a.meta_window).some(w =>
+        if (onWayland() && global.get_window_actors().map(a => a.meta_window).some(w =>
             MENUS.includes(w.window_type) && w.get_client_type() === Meta.WindowClientType.X11 && this._ours(w)))
             this._object.emit_signal('Close', null);
     }

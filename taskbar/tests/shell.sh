@@ -42,7 +42,7 @@ start)
     # TEST_NEW=1: as someone new, with none of your settings and extensions.
     keep=${TEST_KEEP:-}
     [ -n "$keep" ] && rm -rf "$RUN/run" "$RUN/services" || rm -rf "$RUN"
-    mkdir -p "$RUN"/{home/.config/dconf,home/.local/share/gnome-shell/extensions,run,services}
+    mkdir -p "$RUN"/{home/.config/dconf,home/.local/share/{applications,gnome-shell/extensions},run,services}
     chmod 700 "$RUN/run"
     real=$HOME; REAL_HOME=$real
     if [ -z "$keep" ]; then
@@ -51,8 +51,9 @@ start)
     cp "$real"/.local/share/gnome-shell/update-check-* "$RUN/home/.local/share/gnome-shell/" 2>/dev/null
     if [ -z "${TEST_NEW:-}" ]; then
     cp "$real/.config/dconf/user" "$RUN/home/.config/dconf/user"
+    # Copies, not links: a test that installs something would write through a link into your real menu entries.
     for d in applications icons; do
-        [ -e "$real/.local/share/$d" ] && cp -rs "$real/.local/share/$d" "$RUN/home/.local/share/" 2>/dev/null
+        [ -e "$real/.local/share/$d" ] && cp -r "$real/.local/share/$d" "$RUN/home/.local/share/" 2>/dev/null
     done
     for e in "$real"/.local/share/gnome-shell/extensions/*@*/; do
         [ "$(basename "$e")" = "$UUID" ] && continue
@@ -95,7 +96,12 @@ X
            --call=org.freedesktop.NetworkManager=org.freedesktop.NetworkManager.Settings.Connection.GetSettings
            --call=org.freedesktop.Accounts=org.freedesktop.Accounts.FindUserByName --call=org.freedesktop.Accounts=org.freedesktop.Accounts.FindUserById
            --call=org.freedesktop.Accounts=org.freedesktop.Accounts.ListCachedUsers)
+    if [ -S /run/dbus/system_bus_socket ]; then
     setsid xdg-dbus-proxy unix:path=/run/dbus/system_bus_socket "$RUN/run/system-bus" --filter "${args[@]}" > "$RUN/proxy.log" 2>&1 < /dev/null &
+    else        # in a container: an empty bus of its own
+    sed "s|<type>session</type>|<type>custom</type>|; s|$RUN/run/bus|$RUN/run/system-bus|; s|<servicedir>.*</servicedir>||" "$RUN/bus.conf" > "$RUN/system-bus.conf"
+    setsid dbus-daemon --config-file="$RUN/system-bus.conf" --nofork > "$RUN/proxy.log" 2>&1 < /dev/null &
+    fi
     echo $! >> "$RUN/pids"
     setsid dbus-daemon --config-file="$RUN/bus.conf" --nofork > "$RUN/bus.log" 2>&1 < /dev/null &
     echo $! >> "$RUN/pids"
@@ -134,6 +140,11 @@ P
                 gsettings set org.gnome.shell enabled-extensions "$(gsettings get org.gnome.shell enabled-extensions | sed "s/\]$/, '$tiling']/")"
         fi
     fi
+    # Tray icons need an extension, which only Ubuntu switches on by itself.
+    for tray in ubuntu-appindicators@ubuntu.com appindicatorsupport@rgcjonas.gmail.com; do
+        [ -z "$keep" ] && [ -d "/usr/share/gnome-shell/extensions/$tray" ] && [ ! -e /usr/share/gnome-shell/modes/ubuntu.json ] &&
+            gsettings set org.gnome.shell enabled-extensions "$(gsettings get org.gnome.shell enabled-extensions | sed "s/^@as //; s/\]$/, '$tray']/; s/^\[, /[/")"
+    done
     [ -n "$keep" ] || gsettings set org.gnome.shell enabled-extensions "$(gsettings get org.gnome.shell enabled-extensions | sed "s/^@as //; s/\]$/, 'test-driver@local']/; s/^\[, /[/")"
     gsettings set org.gnome.desktop.interface scaling-factor "$scale" 2>/dev/null
     # Whole-screen scaling, as in an X11 session.

@@ -5,7 +5,7 @@ Written in Python and Qt, in the same style as the [File Explorer](../file-explo
 [Task Manager](../task-manager/README.md). Light and dark follow the system. Part of
 [Windows 11 Desktop for Linux](../README.md).
 
-Made for Ubuntu 24.04 with GNOME 46. To try it from this folder, run `./settings`.
+Made for GNOME 46 to 51. To try it from this folder, run `./settings`.
 
 ## Open a page directly
 

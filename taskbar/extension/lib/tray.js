@@ -11,6 +11,7 @@ import {BarButton} from './buttons.js';
 import {Clock} from './clock.js';
 import {Flyout, scaleFactor} from './flyout.js';
 import {WhiteIcons} from './whiteIcons.js';
+import {backend, VERTICAL} from './versions.js';
 
 const STATUS = ['screenRecording', 'screenSharing', 'dwellClick', 'a11y', 'keyboard'];
 const ICONS_PER_ROW = 5;
@@ -61,7 +62,7 @@ export class Tray {
         this._overflow = new Flyout(host, this._chevron, {styleClass: 'win11-overflow'});
         // Holds the icons while they are out of sight; an indicator without a
         // parent would lose its styling and its place on the stage.
-        this._store = new St.BoxLayout({vertical: true});
+        this._store = new St.BoxLayout({...VERTICAL});
         this._overflow.box.add_child(this._store);
         this._overflow.connect('open-state-changed', (_m, open) => {
             this._chevronIcon.ease({rotation_angle_z: open ? 180 : 0, duration: 160,
@@ -249,7 +250,7 @@ export class Tray {
         this._host.tooltips.attach(num, 'Num Lock is on');
         this._zones.status.add_child(caps);
         this._zones.status.add_child(num);
-        this._keymap = Clutter.get_default_backend().get_default_seat().get_keymap();
+        this._keymap = backend().get_default_seat().get_keymap();
         const update = () => {
             caps.visible = this._keymap.get_caps_lock_state();
             num.visible = this._keymap.get_num_lock_state();
@@ -310,7 +311,8 @@ function nameOf(role, indicator) {
 export class ShowDesktop {
     constructor(host) {
         this._hidden = [];
-        Main.wm.setCustomKeybindingHandler('show-desktop', 1 /* Shell.ActionMode.NORMAL */, (_d, _w, binding) => {
+        Main.wm.setCustomKeybindingHandler('show-desktop', 1 /* Shell.ActionMode.NORMAL */, (...args) => {
+            const binding = args.at(-1);        // since 48 the event comes before it
             // Ubuntu has Ctrl+Super+D here as well, which makes a new desktop in Windows.
             const both = Clutter.ModifierType.CONTROL_MASK | Clutter.ModifierType.MOD4_MASK;
             if ((binding.get_mask() & both) === both && host.settings.get_boolean('task-view'))

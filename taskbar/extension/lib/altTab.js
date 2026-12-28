@@ -11,6 +11,7 @@ import {SwitcherPopup} from 'resource:///org/gnome/shell/ui/switcherPopup.js';
 import {monitorInUse, scaleFactor} from './flyout.js';
 import {appIcon, HEADER, neighbour, PADDING, rows, usableWindows, WindowCard, WindowPicture} from './pictures.js';
 import {rectOf} from './snapLayouts.js';
+import {VERTICAL} from './versions.js';
 
 const DELAY = 70;       // ms before it shows, so that a quick Alt+Tab does not flash
 
@@ -21,7 +22,7 @@ class Win11GroupCard extends St.Button {
         super._init({style_class: 'win11-card', reactive: true, track_hover: true, can_focus: true, accessible_name: 'Group'});
         this.group = group;
         const s = scaleFactor();
-        const box = new St.BoxLayout({vertical: true});
+        const box = new St.BoxLayout({...VERTICAL});
         this.child = box;
         const header = this.header = new St.BoxLayout({style_class: 'win11-card-header', width});
         group.windows.slice(0, 4).forEach(w => header.add_child(appIcon(w, 16)));

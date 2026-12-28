@@ -171,7 +171,7 @@ class UpdateWindow(FluentDialog):
             self.install()
 
     def offer(self):
-        size = self.new.get("size") if update.kind() == "package" else 0
+        size = update.file_of(self.new).get("size", 0)
         what = f"You have version {update.version()}." + (f" The download is {max(1, round(size / 1024))} KB." if size else "")
         if update.kind() == "copy":
             self.say(f"Version {self.new['version']} is available", what + " This copy cannot update itself; get the new one from GitHub.", self.page)
@@ -181,7 +181,7 @@ class UpdateWindow(FluentDialog):
 
     # -- installing
     def install(self):
-        new, package = self.new, update.kind() == "package"
+        new, package = self.new, update.kind() in ("package", "bundle")
         self.bar.set(0 if package else None)
         self.say(f"Downloading version {new['version']}…" if package else f"Installing version {new['version']}…", "", bar=True, shut="Cancel")
         self.work(lambda job: update.install(new, job.part.emit, job.stop.is_set, job.ready.emit), self.installed)

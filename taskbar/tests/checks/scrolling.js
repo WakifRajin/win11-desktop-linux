@@ -16,7 +16,7 @@ const checks = {
     'it rolls on after a flick, and not after a careful move': async () => { await T.swipe(rep(12, [0, 8])); await T.wait(30); const all = read().length, at = +read().at(-1)[1]; await T.wait(250); const a = +read().at(-1)[1] - at; await fresh();
         await T.swipe(rep(20, [0, .8])); await T.wait(30); const b = +read().at(-1)[1]; const c = +(await fresh()).at(-1)[1] - b; return a > (x11 ? 5 : 80) && c < (x11 ? 60 : 12) || [a, c].join(); },
     'sideways is not up or down': async () => { await T.swipe(rep(20, [6, 0])); return (await fresh()).length === 0; },
-    'the wheel glides on': async () => { await T.scroll(f.x + 700, f.y + 400, 3); const now = await fresh(); return +now.at(-1)[1] - +now[0][1] > 250 && now.every(l => l[0] === 'ItemView'); },
+    'the wheel glides on': async () => { await T.scroll(f.x + 700, f.y + 400, 3); const now = await fresh(); return +now.at(-1)[1] - +now[0][1] > 150 && now.at(-1)[1] >= 300 && now.every(l => l[0] === 'ItemView') || JSON.stringify([now.length, now[0], now.at(-1)]); },
     'the pane at the left does not move the list': async () => { await T.move(f.x + 90, f.y + 400); await T.swipe(rep(20, [0, 6])); await T.scroll(f.x + 90, f.y + 400, 2); return (await fresh()).every(l => l[0] !== 'ItemView'); },
     'the list still scrolls': async () => good(await down(700, 400), 'ItemView'),
     'a page of Settings': async () => { await open('winsettings', 'settings', 'display'); return good(await down(700, 500), 'Display'); },

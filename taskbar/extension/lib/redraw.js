@@ -37,6 +37,7 @@ const DRAWN = {
     'airplane-mode': 'airplane',
     'night-light': 'night-light',
     'dark-mode': 'dark-mode',
+    'notifications-disabled': 'bell-off',
     'power-profile-performance': 'power-performance',
     'power-profile-balanced': 'power-balanced',
     'power-profile-power-saver': 'power-saver',

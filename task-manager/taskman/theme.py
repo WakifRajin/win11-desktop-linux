@@ -1,5 +1,6 @@
 """Windows 11 colour tokens, fonts and the wallpaper-tinted "Mica" backdrop."""
 import os
+import re
 from urllib.parse import unquote, urlparse
 
 from PyQt5.QtCore import QObject, QRectF, QSize, Qt, pyqtSignal
@@ -49,7 +50,36 @@ LIGHT = dict(
 )
 
 FONT_CHOICES = ("Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", "Selawik",
-                "Open Sans", "Noto Sans", "Ubuntu Sans", "DejaVu Sans")
+                "Open Sans", "Noto Sans", "Ubuntu Sans", "Adwaita Sans", "Cantarell", "DejaVu Sans")
+
+
+
+def first_picture(path):
+    """The picture that an .xml wallpaper stands for: it lists one in several sizes, or a slide show."""
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            inside = re.search(r"<file>(.*?)</file>", f.read(), re.S)
+    except OSError:
+        return path
+    if not inside:
+        return path
+    sizes = re.findall(r'<size\s+width="(\d+)"\s+height="(\d+)"\s*>\s*([^<]+)', inside.group(1))
+    if not sizes:
+        return inside.group(1).strip()
+    return min(sizes, key=lambda s: abs(int(s[0]) / max(1, int(s[1])) - 16 / 9))[2].strip()
+
+
+def foreign_image(path, width):
+    """A picture in a format that GNOME knows and Qt does not, such as JPEG XL."""
+    try:
+        import gi
+        gi.require_version("GdkPixbuf", "2.0")
+        from gi.repository import GdkPixbuf
+        p = GdkPixbuf.Pixbuf.new_from_file_at_scale(path, width, -1, True)
+        kind = QImage.Format_RGBA8888 if p.get_has_alpha() else QImage.Format_RGB888
+        return QImage(p.get_pixels(), p.get_width(), p.get_height(), p.get_rowstride(), kind).copy()
+    except Exception:
+        return QImage()
 
 
 class Theme(QObject):
@@ -135,7 +165,8 @@ class Theme(QObject):
             from gi.repository import Gio
             s = Gio.Settings.new("org.gnome.desktop.background")
             uri = s.get_string("picture-uri-dark" if self.dark else "picture-uri")
-            return unquote(urlparse(uri).path)
+            path = unquote(urlparse(uri).path)
+            return first_picture(path) if path.endswith(".xml") else path
         except Exception:
             return ""
 
@@ -151,6 +182,8 @@ class Theme(QObject):
                 if size.isValid():
                     reader.setScaledSize(size.scaled(QSize(96, 96), Qt.KeepAspectRatioByExpanding))
                 img = reader.read()
+                if img.isNull():
+                    img = foreign_image(self._mica_key, 96)
                 if not img.isNull():
                     img = img.convertToFormat(QImage.Format_RGB32)
                     img = img.scaled(9, 5, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)

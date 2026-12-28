@@ -16,6 +16,7 @@ import {scaleFactor} from './flyout.js';
 import {glide} from './glide.js';
 import {showAppMenu} from './menus.js';
 import {isPicker} from './pickers.js';
+import {VERTICAL} from './versions.js';
 
 const HOVER_DELAY = 400;
 const FILE_DRAG_DELAY = 500;
@@ -470,9 +471,10 @@ export class Preview {
         this.area.add_child(this.actor);
         this._host.theme.track(this.actor);
         this._host.acrylic?.behind(this.actor);
-        Main.layoutManager.addTopChrome(this.area, {affectsInputRegion: true});
+        Main.layoutManager.addTopChrome(this.area);
         this.area.connect('notify::hover', () => this.area.hover ? this.keep() : this.queueHide());
-        this.area.connect('button-press-event', () => Clutter.EVENT_STOP);
+        // Only presses beside the cards: since 48 a press that is stopped here is no click for a card any more.
+        this.area.connect('button-press-event', (area, event) => global.stage.get_event_actor(event) === area);
     }
 
     get visible() {
@@ -521,7 +523,7 @@ export class Preview {
         this.cards = windows.map(w => new WindowCard(this, w, asList ? 0 : each));
         let box = this.actor;
         if (asList) {
-            box = new St.BoxLayout({style_class: 'win11-preview-list', vertical: true, x_expand: true});
+            box = new St.BoxLayout({style_class: 'win11-preview-list', ...VERTICAL, x_expand: true});
             this.actor.add_child(glide(new St.ScrollView({hscrollbar_policy: St.PolicyType.NEVER, overlay_scrollbars: true,
                 child: box, style: `max-height: ${Math.floor((this._bar.y - monitor.y) / s) - 40}px;`})));
         }
@@ -595,7 +597,7 @@ class Win11WindowCard extends St.Button {
             accessible_name: window.title ?? ''});
         this._preview = preview;
         this._window = window;
-        const box = new St.BoxLayout({vertical: true, x_expand: true});
+        const box = new St.BoxLayout({...VERTICAL, x_expand: true});
         this.child = box;
 
         const header = new St.BoxLayout({style_class: 'win11-window-header', x_expand: true});

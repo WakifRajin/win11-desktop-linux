@@ -54,6 +54,8 @@ class Looking(unittest.TestCase):
     def setUp(self):
         update.NOTES.unlink(missing_ok=True)
         self.enterContext(mock.patch.object(update, "version", lambda: "1.9.0"))
+        self.kind = "package"
+        self.enterContext(mock.patch.object(update, "kind", lambda: self.kind))
         HITS.clear()
 
     def test_compares_as_numbers(self):
@@ -106,6 +108,31 @@ class Looking(unittest.TestCase):
         with self.assertRaises(update.Trouble) as stopped:
             update.download(update.offered(), stopped=lambda: True)
         self.assertEqual(str(stopped.exception), "")
+
+    def test_the_copy_of_the_installer(self):
+        """It takes the installer from the release and runs it, as long as it is the right file."""
+        self.kind = "bundle"
+        release("1.10.0")
+        with self.assertRaises(update.Trouble):
+            update.download(update.look())          # a release without an installer
+        mark = HOME / "ran"
+        body = f'#!/bin/bash\n[[ "$*" == --update ]] && echo yes > "{mark}"\n'.encode()
+        latest = json.loads(FILES["/latest"])
+        latest["assets"].append({"name": update.INSTALLER, "size": len(body), "digest": "sha256:" + hashlib.sha256(body).hexdigest(),
+                                 "browser_download_url": f"{WEB}/{update.INSTALLER}"})
+        FILES["/latest"], FILES["/" + update.INSTALLER] = json.dumps(latest).encode(), body
+        path = update.download(update.look())
+        update.install_bundle(path)
+        self.assertEqual(mark.read_text(), "yes\n")
+        self.assertFalse(path.exists())
+        FILES["/" + update.INSTALLER] = body[:-2] + b"x\n"
+        with self.assertRaises(update.Trouble):
+            update.download(update.offered())
+        path = update.FOLDER / "win11-desktop_1.run"
+        path.write_text("echo no space >&2; exit 1")
+        with self.assertRaises(update.Trouble) as failed:
+            update.install_bundle(path)
+        self.assertIn("no space", str(failed.exception))
 
 
 class Telling(unittest.TestCase):

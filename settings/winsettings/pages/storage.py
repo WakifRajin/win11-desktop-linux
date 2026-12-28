@@ -5,6 +5,7 @@ from PyQt5.QtWidgets import QHBoxLayout, QVBoxLayout
 from .. import disk, system
 from ..controls import Bar, InfoBar, Label, Page, Row, Segments
 from ..machine import size_text
+from ..manager import M
 from ..system import PRIVACY, G
 from ..widgets import Check, PushButton
 from .personalization import Panel
@@ -202,8 +203,8 @@ class Temporary(Page):
                     step()
                 else:
                     system.work(disk.clean_thumbnails, step)
-            elif key == "apt":
-                system.as_admin(["apt-get", "clean"], step)
+            elif key == "packages":
+                system.as_admin(M.clean, step)
             elif key == "crash":
                 system.as_admin(["find", "/var/crash", "-xdev", "-type", "f", "-delete"], step)
             else:

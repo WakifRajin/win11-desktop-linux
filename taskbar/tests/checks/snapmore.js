@@ -15,7 +15,7 @@ return await T.checks({
     'a place lights up and is taken by a click': async () => { const z = snap._panel.zones.at(-1).button, to = snap._panel.zones.at(-1).zone; await T.move(...T.center(z)); await T.wait(200); await T.shot('snap-hover-lit'); await T.clickActor(z); return is(a, part(...to)); },
     'leaving closes it': async () => { await T.until(() => snap._assist, 1500); snap._assist?.finish(null); await T.wait(300); const f = frame(a); await T.move(f.x + f.width - 60 * s, f.y + 23 * s); await T.move(f.x + f.width - 61 * s, f.y + 22 * s); const open = await T.until(() => snap._panel, 1500); await T.move(area.width * .2, area.height * .3); return open && await T.until(() => !snap._panel, 1500); },
     'dragging to the bar at the top': async () => {
-        const f = frame(a), seat = Clutter.get_default_backend().get_default_seat(), p = seat.create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE), t = () => GLib.get_monotonic_time();
+        const f = frame(a), seat = T.seat, p = seat.create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE), t = () => GLib.get_monotonic_time();
         await T.move(f.x + 300 * s, f.y + 14 * s); p.notify_button(t(), 1, Clutter.ButtonState.PRESSED); await T.wait(60);
         const to = async (x, y, n = 12) => { const [x0, y0] = global.get_pointer(); for (let i = 1; i <= n; i++) await T.move(x0 + (x - x0) * i / n, y0 + (y - y0) * i / n); };
         await to(area.width / 2, area.height * .15); await T.wait(300); await T.shot('snap-top-handle');
@@ -29,7 +29,7 @@ return await T.checks({
         await T.drag(x + 3, area.height * .7, x - 200 * s, area.height * .7); await T.wait(300); const f = frame(a), g = frame(b); await T.shot('snap-border');
         return f.width < area.width * 2 / 3 - 100 && Math.abs(f.x + f.width - g.x) <= 2 && Math.abs(g.x + g.width - area.width) <= 2 || [f, g]; },
     'Alt+Tab offers the group': async () => {
-        const seat = Clutter.get_default_backend().get_default_seat(), k = seat.create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE), t = () => GLib.get_monotonic_time();
+        const seat = T.seat, k = seat.create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE), t = () => GLib.get_monotonic_time();
         k.notify_keyval(t(), Clutter.KEY_Alt_L, Clutter.KeyState.PRESSED); await T.key('Tab'); await T.wait(400); await T.shot('alttab-group');
         const names = Main.uiGroup.get_children().find(c => c._switcherList)?._items.map(i => i.group ? 'group' : 'window').join(); k.notify_keyval(t(), Clutter.KEY_Escape, Clutter.KeyState.PRESSED); k.notify_keyval(t(), Clutter.KEY_Escape, Clutter.KeyState.RELEASED); k.notify_keyval(t(), Clutter.KEY_Alt_L, Clutter.KeyState.RELEASED); await T.wait(300);
         return names === 'window,group,window' || names; },

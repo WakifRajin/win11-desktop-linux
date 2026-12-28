@@ -6,6 +6,7 @@ from PyQt5.QtCore import QSize, Qt
 from PyQt5.QtGui import QImageReader, QPixmap
 
 from .system import work
+from .theme import first_picture, foreign_image
 
 _done, _asked = {}, {}
 
@@ -33,7 +34,8 @@ def thumb(path, size, then):
         have = reader.size()
         if have.isValid():
             reader.setScaledSize(have.scaled(QSize(*size) * 2, Qt.KeepAspectRatioByExpanding))
-        return reader.read()
+        image = reader.read()
+        return foreign_image(path, size[0] * 2) if image.isNull() else image
 
     def ready(image, error):
         waiting = _asked.pop(key, [])
@@ -57,12 +59,6 @@ def wallpaper():
         return "", s.get("primary-color", "#000000")
     uri = s.get("picture-uri-dark") if T.dark and s.get("picture-uri-dark") else s.get("picture-uri")
     path = path_of(uri)
-    if path.endswith(".xml"):       # a slide show: its first picture stands for it
-        import re
-        try:
-            with open(path, encoding="utf-8", errors="replace") as f:
-                m = re.search(r"<file>\s*(?:<size[^>]*>)?\s*([^<\s][^<]*)", f.read())
-            path = m.group(1).strip() if m else path
-        except OSError:
-            pass
+    if path.endswith(".xml"):
+        path = first_picture(path)
     return path, None

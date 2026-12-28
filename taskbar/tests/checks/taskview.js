@@ -3,7 +3,7 @@ const files = 'org.gnome.Nautilus.desktop', calc = 'org.gnome.Calculator.desktop
 await T.until(() => !Main.overview.visible);
 await T.openApp(files, 1); await T.openApp(files, 2); await T.openApp(calc); await T.openApp('org.gnome.TextEditor.desktop');
 const {taskView} = T.bar.switching, focus = () => global.display.focus_window;
-const seat = Clutter.get_default_backend().get_default_seat(), k = seat.create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE), t = () => GLib.get_monotonic_time();
+const seat = T.seat, k = seat.create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE), t = () => GLib.get_monotonic_time();
 const hold = (key, down) => k.notify_keyval(t(), Clutter[`KEY_${key}`], down ? Clutter.KeyState.PRESSED : Clutter.KeyState.RELEASED);
 const popup = () => Main.uiGroup.get_children().find(c => c._switcherList);
 const click = async (a, b = 1) => { await T.clickActor(a, b); await T.wait(250); };

@@ -50,7 +50,13 @@ def gnome_version():
     return int(release.split(".")[0]) if release else None
 
 
-TESTED = "24.04"        # the Ubuntu that all is tested on
+TESTED = {("ubuntu", "24.04"), ("ubuntu", "26.04"), ("debian", "13"), ("fedora", "45"), ("arch", "")}      # what all is tested on
+
+
+def span(versions):
+    """46, 47, 48 as “46 to 48”."""
+    found = sorted((v for v in versions if v.isdigit()), key=int)
+    return " to ".join(dict.fromkeys((found[0], found[-1]))) if found else ""
 
 
 def computer():
@@ -60,14 +66,14 @@ def computer():
     except OSError:
         system = {}
     system = {k: v.strip("\"'") for k, v in system.items()}
-    ubuntu = system.get("ID") == "ubuntu" and system.get("VERSION_ID") == TESTED
+    tested = (system.get("ID"), "" if system.get("ID") == "arch" else system.get("VERSION_ID", "")) in TESTED
     made_for = PARTS[0].made_for()
-    needs = f"GNOME {' or '.join(made_for)}" if made_for else "GNOME"
+    needs = f"GNOME {span(made_for)}".strip()
     release, version = gnome_release(), gnome_version()
     fits = bool(version) and (str(version) in made_for or not made_for)
     session = os.environ.get("XDG_SESSION_TYPE", "").lower()
     return (
-        ("System", system.get("PRETTY_NAME", "Linux"), ubuntu, "Tested" if ubuntu else f"Not tested, made on Ubuntu {TESTED}"),
+        ("System", system.get("PRETTY_NAME", "Linux"), tested, "Tested" if tested else "Not tested, but it should work"),
         ("Desktop", f"GNOME {release}" if release else next(iter(desktops()), "Unknown"), fits, "Supported" if fits else f"The taskbar needs {needs}"),
         ("Session", {"x11": "X11", "wayland": "Wayland"}.get(session, "Unknown"), session in ("x11", "wayland"),
          {"wayland": "Supported", "x11": "Supported, but sharper on Wayland at 125–175%"}.get(session, "Needs Wayland or X11")),
@@ -76,8 +82,8 @@ def computer():
 
 def supports():
     made_for = PARTS[0].made_for()
-    return (f"The taskbar needs GNOME {' or '.join(made_for) or '46'}, as in Ubuntu {TESTED}, on Wayland or X11. Newer versions, as in Ubuntu 26.04, are "
-            "not supported yet. File Explorer and Task Manager are meant for other desktops too, but untested there.")
+    return (f"The taskbar needs GNOME {span(made_for) or '46 or newer'}, on Wayland or X11. Tested on Ubuntu 24.04 and 26.04, Debian 13, Fedora 45 and Arch Linux. "
+            "File Explorer and Task Manager are meant for other desktops too, but untested there.")
 
 
 class Part:
@@ -110,7 +116,7 @@ class Taskbar(Part):
         if not extension:
             return "Not installed"
         if str(version) not in extension["shell-version"]:
-            return f"Made for GNOME {' and '.join(extension['shell-version'])}, which comes with Ubuntu 24.04. This computer has GNOME {version}"
+            return f"Made for GNOME {span(extension['shell-version'])}. This computer has GNOME {version}"
         return ""
 
     def is_on(self):

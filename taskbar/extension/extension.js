@@ -19,7 +19,7 @@ import {LauncherEntries} from './lib/launcherEntries.js';
 import {isNative, NativeWindows, wantsNative} from './lib/nativeWindows.js';
 import {Pickers} from './lib/pickers.js';
 import {OldApps} from './lib/oldApps.js';
-import {Snap} from './lib/snap.js';
+import {BORROWS, Snap} from './lib/snap.js';
 import {StartMenu} from './lib/startMenu.js';
 import {Switching} from './lib/switching.js';
 import {KeysThrough} from './lib/keysThrough.js';
@@ -31,6 +31,7 @@ import {Touches} from './lib/touches.js';
 import {Snip} from './lib/snip.js';
 import {ShowDesktop, Tray} from './lib/tray.js';
 import {WarmUp} from './lib/warmUp.js';
+import {onWayland} from './lib/versions.js';
 
 const OURS = ['File Explorer', 'win11-settings', 'Task Manager', 'Windows 11 Desktop'];     // classes of windows
 // These arrange windows themselves, so they only have to go while snapping is on.
@@ -100,7 +101,7 @@ export default class Win11TaskbarExtension extends Extension {
         this._warmUp = new WarmUp(() => Main.panel.statusArea.dateMenu?.menu.actor);
         // In a Wayland session X11 programs cannot tell where the pointer is, so ours would
         // always open on the main display.
-        if (Meta.is_wayland_compositor())
+        if (onWayland())
             global.window_manager.connectObject('map', (_w, actor) => this._toCurrentDisplay(actor.meta_window), this);
     }
 
@@ -227,7 +228,7 @@ export default class Win11TaskbarExtension extends Extension {
         } else if (!on && this.snap) {
             this.snap.destroy();
             this.snap = null;
-            this.borrowed.giveBack(name => name === 'org.gnome.mutter edge-tiling');
+            this.borrowed.giveBack(name => BORROWS.includes(name));
             this._unpark(this.settings.get_strv('parked').filter(uuid => TILERS.includes(uuid)));
         }
     }
@@ -305,7 +306,7 @@ export default class Win11TaskbarExtension extends Extension {
     // the list changes halfway. So wait for that to finish, park the others, and
     // build the taskbar once they are gone.
     _parkConflicts() {
-        const {INITIALIZED, ACTIVATING, DEACTIVATING} = ExtensionState;
+        const {ACTIVE, INITIALIZED, ACTIVATING, DEACTIVATING} = ExtensionState;
         const {extensionManager, sessionMode} = Main;
         const loading = () => Main.layoutManager._startingUp ||
             global.settings.get_strv('enabled-extensions').some(uuid => {
@@ -325,6 +326,8 @@ export default class Win11TaskbarExtension extends Extension {
                 // May restart this very extension, which removes this timer.
                 if (wanted.length > 0)
                     this._park(wanted);
+                else if (conflicts.every(uuid => extensionManager.lookup(uuid).state === ACTIVE))
+                    this._remindGnome();
                 return this._parkId ? GLib.SOURCE_CONTINUE : GLib.SOURCE_REMOVE;
             }
             this._parkId = 0;
@@ -338,6 +341,14 @@ export default class Win11TaskbarExtension extends Extension {
         Gio.Settings.sync();
         global.settings.set_strv('disabled-extensions',
             [...global.settings.get_strv('disabled-extensions'), ...uuids]);
+    }
+
+    // While it is still switching extensions on after login, newer versions do that from a list that is out of date by the
+    // time it is through, and one that was just parked is back. It compares again when the list changes, be it in its order.
+    _remindGnome() {
+        const list = global.settings.get_strv('disabled-extensions'), once = [...new Set(list)];
+        global.settings.set_strv('disabled-extensions',
+            once.length < list.length ? once : once.length > 1 ? [...once.slice(1), once[0]] : [...once, ...once]);
     }
 
     _unpark(uuids) {

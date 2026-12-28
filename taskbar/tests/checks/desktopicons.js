@@ -12,7 +12,7 @@ const result = await T.checks({
     'behind the bar, not on it': async () => { await T.wait(800); await T.openApp(files); const bar = T.box(T.bar._bars[0]); await T.shot('icons'); return bar[3] > 0; },
     'not on the taskbar': () => !T.bar._bars[0].apps.buttons.some(b => /explorer/i.test(b.app?.get_id() ?? '') && b.has_style_class_name('running')),
     'not in Task View': async () => { await T.key('Super_L', 'Tab'); await T.wait(500); await T.shot('icons-taskview'); const n = T.bar.switching.taskView.views[0].cards.length; await T.key('Escape'); await T.wait(300); return n === 1 || n; },
-    'not in Alt+Tab': async () => { const k = Clutter.get_default_backend().get_default_seat().create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE), t = () => GLib.get_monotonic_time();
+    'not in Alt+Tab': async () => { const k = T.seat.create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE), t = () => GLib.get_monotonic_time();
         k.notify_keyval(t(), Clutter.KEY_Alt_L, Clutter.KeyState.PRESSED); await T.key('Tab'); await T.wait(300); const n = Main.uiGroup.get_children().find(c => c._switcherList)?._items.length; await T.key('Escape'); k.notify_keyval(t(), Clutter.KEY_Alt_L, Clutter.KeyState.RELEASED); return n === 1 || n; },
     'Show desktop leaves the icons': async () => { await T.key('Super_L', 'd'); await T.wait(600); const ok = !desk().minimized && T.app(files).get_windows()[0].minimized; await T.shot('icons-shown'); return ok; },
     'the keys do not snap the desktop': async () => { const m = Main.layoutManager.primaryMonitor; await T.click(m.width * .6, m.height * .5); await T.wait(300); const before = desk().get_frame_rect(); await T.key('Super_L', 'Left'); await T.wait(400); return desk().get_frame_rect().equal(before); },

@@ -36,9 +36,11 @@ await away();
 await T.clickActor(statusArea.dateMenu); await T.wait(500);
 await shot('calendar', W * 0.65, 0, W * 0.35, H);
 await away();
-await T.clickActor(statusArea.vitalsMenu); await T.wait(500);
-await shot('vitals', 0, H * 0.3, W * 0.35, H * 0.7);
+if (statusArea.vitalsMenu) {
+    await T.clickActor(statusArea.vitalsMenu); await T.wait(500);
+    await shot('vitals', 0, H * 0.3, W * 0.35, H * 0.7);
+}
 await away();
-await T.move(...T.center(bar.apps.buttons[4])); await T.wait(900);
+await T.move(...T.center(bar.apps.buttons.at(-1))); await T.wait(900);
 await shot('bar', 0, H - 110, W, 110);
 return 'done';

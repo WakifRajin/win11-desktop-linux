@@ -19,6 +19,7 @@ import {addPowerItems, lookup, openApp, openSettings, pageOf, SETTINGS, settings
 import {SettingsSearch} from './settingsSearch.js';
 import {StartApps} from './startApps.js';
 import {appTile, boxed, pillButton, rowButton, sectionHeader} from './startPieces.js';
+import {VERTICAL} from './versions.js';
 
 const PINNED_ROWS = 2;         // before "Show all"
 const WIDE_FROM = 1900;        // of the display, unscaled: laptops get the small Start, as in Windows
@@ -41,6 +42,7 @@ export class StartMenu extends Flyout {
         });
         this._entry.clutter_text.connect('text-changed', () => this._onText());
         this._entry.clutter_text.connect('key-press-event', (_t, event) => this._onEntryKey(event));
+        this._entry.clutter_text.connect('activate', () => this._onEnter());     // since 51 the text takes Enter first
         this.box.add_child(this._entry);
         this.actor.connect('key-press-event', (_a, event) => this._onKey(event));
 
@@ -159,7 +161,7 @@ export class StartMenu extends Flyout {
     // -- home -----------------------------------------------------------------------
 
     _buildHome() {
-        const page = new St.BoxLayout({vertical: true, style_class: 'win11-start-home', x_expand: true});
+        const page = new St.BoxLayout({...VERTICAL, style_class: 'win11-start-home', x_expand: true});
         this._showAll = pillButton('Show all', this.host.icon('chevron-down-symbolic'));
         this._showAll.connect('clicked', () => this._showAllPinned(!this._allPinned));
         page.add_child(sectionHeader('Pinned', this._showAll));
@@ -438,16 +440,18 @@ export class StartMenu extends Flyout {
         this._cancellable = null;
     }
 
+    _onEnter() {
+        if (this._searchId)         // Typed and pressed Enter at once: wait for that search.
+            this._search.activateWhenReady = true;
+        else if (this._page === this._search.actor)
+            this._search.activate();
+    }
+
     _onEntryKey(event) {
         const symbol = event.get_key_symbol();
         const searching = this._page === this._search.actor;
         if (symbol === Clutter.KEY_Return || symbol === Clutter.KEY_KP_Enter) {
-            if (this._searchId) {
-                // Typed and pressed Enter at once: wait for that search.
-                this._search.activateWhenReady = true;
-            } else if (searching) {
-                this._search.activate();
-            }
+            this._onEnter();
             return Clutter.EVENT_STOP;
         }
         if (searching && (symbol === Clutter.KEY_Down || symbol === Clutter.KEY_Up)) {
@@ -489,12 +493,12 @@ class SearchPage {
         this._settingsSearch = new SettingsSearch();
 
         this.actor = new St.BoxLayout({style_class: 'win11-search-page', x_expand: true, y_expand: true});
-        this._list = new St.BoxLayout({vertical: true, x_expand: true, style_class: 'win11-results'});
+        this._list = new St.BoxLayout({...VERTICAL, x_expand: true, style_class: 'win11-results'});
         this._scroll = new St.ScrollView({x_expand: true, y_expand: true, style_class: 'win11-results-scroll',
             hscrollbar_policy: St.PolicyType.NEVER, overlay_scrollbars: true, child: boxed(this._list)});
         glide(this._scroll);
         this.actor.add_child(this._scroll);
-        this._detail = new St.BoxLayout({vertical: true, style_class: 'win11-detail', y_expand: true});
+        this._detail = new St.BoxLayout({...VERTICAL, style_class: 'win11-detail', y_expand: true});
         this.actor.add_child(this._detail);
     }
 

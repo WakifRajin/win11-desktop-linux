@@ -24,7 +24,7 @@ return await T.checks({
     'Escape dismisses': async () => { await T.until(() => snap._assist, 2000); await T.key('Escape'); await T.wait(200); return !snap._assist; },
     'Super+Down: half again': async () => { await L.Down(); await T.wait(400); snap._assist?.finish(null); return is(a, part(0, 0, .5, 1)); },
     'Super+Right: its own size back': async () => { await L.Right(); return is(a, before); },
-    'Super+Up and Down: maximize and back': async () => { await L.Up(); const m = a.get_maximized(); await T.wait(300); await L.Down(); return m === 3 && !a.get_maximized() && is(a, before); },
+    'Super+Up and Down: maximize and back': async () => { await L.Up(); const m = T.maximized(a); await T.wait(300); await L.Down(); return m === 3 && !T.maximized(a) && is(a, before); },
     'Super+Z opens the layouts': async () => { await press('z'); await T.wait(300); await T.shot('snap-panel'); const p = snap._panel?.actor; return !!p && p.mapped && p.opacity === 255 && !p.has_clip || p?.opacity || 'none'; },
     'numbers pick a place': async () => { await T.key('2'); await T.wait(150); await T.shot('snap-numbers'); await T.key('1'); return is(a, part(0, 0, 2 / 3, 1)); },
     'the rest is offered': async () => { const ok = await T.until(() => snap._assist, 2000); await T.wait(300); await T.shot('snap-assist-third'); snap._assist?.finish(null); return ok; },
@@ -37,6 +37,6 @@ return await T.checks({
     'dragging to a corner': async () => { await T.until(() => snap._assist, 1500); snap._assist?.finish(null); await T.wait(200); const f = frame(a);
         await T.drag(f.x + f.width * .5, f.y + 14 * s, area.x, area.height * .97 | 0); return is(a, part(0, .5, .5, .5)); },
     'dragging to the top maximizes': async () => { await T.until(() => snap._assist, 1500); snap._assist?.finish(null); await T.wait(200); const f = frame(a);
-        await T.drag(f.x + f.width * .5, f.y + 14 * s, area.x + area.width * .1, area.y); await T.wait(300); return a.get_maximized() === 3; },
-    'back to its first size after all that': async () => { a.unmaximize(3); await T.wait(300); const n = frame(a); return Math.abs(n.width - before.width) < 3 && Math.abs(n.height - before.height) < 3 || n; },
+        await T.drag(f.x + f.width * .5, f.y + 14 * s, area.x + area.width * .1, area.y); await T.wait(300); return T.maximized(a) === 3; },
+    'back to its first size after all that': async () => { T.unmaximize(a); await T.wait(300); const n = frame(a); return Math.abs(n.width - before.width) < 3 && Math.abs(n.height - before.height) < 3 || n; },
 });

@@ -18,12 +18,16 @@ export default class TestDriver {
         global.context.unsafe_mode = true;
         if (globalThis.T)
             return;
-        const seat = Clutter.get_default_backend().get_default_seat();
+        const seat = (Clutter.get_default_backend?.() ?? global.stage.get_context().get_backend()).get_default_seat();
         const pointer = seat.create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);
         const keyboard = seat.create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
         const now = () => GLib.get_monotonic_time();
         const T = {
-            Main, wait, lastError: null,
+            Main, wait, seat, lastError: null,
+            // Since GNOME 49 without saying in which direction.
+            maximized: w => (w.maximized_horizontally ? 1 : 0) | (w.maximized_vertically ? 2 : 0),
+            maximize: w => (w.get_maximized ? w.maximize(3) : w.maximize()),
+            unmaximize: w => (w.get_maximized ? w.unmaximize(3) : w.unmaximize()),
             async move(x, y) {
                 // An actor that was just made has no place yet. A pointer sent there is on no
                 // monitor, and then Mutter crashes when it places the next window.
@@ -134,7 +138,7 @@ export default class TestDriver {
             },
             async openApp(id, windows = 1) {
                 // Files is started through D-Bus, which this private session bus cannot do.
-                const command = {'org.gnome.Nautilus.desktop': ['nautilus', '--new-window']}[id];
+                const command = {'org.gnome.Nautilus.desktop': ['nautilus', '--new-window'], 'org.gnome.TextEditor.desktop': ['gnome-text-editor', '--standalone']}[id];
                 for (let i = 0; i < 40 && T.app(id).get_windows().length < windows; i++) {
                     if (i % 20 === 0 && command)
                         Gio.Subprocess.new(command, Gio.SubprocessFlags.NONE);

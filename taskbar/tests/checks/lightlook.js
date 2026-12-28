@@ -3,7 +3,7 @@ const files = 'org.gnome.Nautilus.desktop', st = new Gio.Settings({schema_id: 'o
 await T.until(() => !Main.overview.visible);
 st.set_string('color-scheme', 'prefer-light'); await T.wait(500);
 await T.openApp(files, 1); await T.openApp(files, 2); await T.openApp('org.gnome.Calculator.desktop');
-const k = Clutter.get_default_backend().get_default_seat().create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
+const k = T.seat.create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
 const hold = down => k.notify_keyval(GLib.get_monotonic_time(), Clutter.KEY_Alt_L, down ? Clutter.KeyState.PRESSED : Clutter.KeyState.RELEASED);
 return await T.checks({
     'Alt+Tab': async () => { hold(true); await T.key('Tab'); await T.wait(400); await T.shot('light-alttab'); await T.key('Escape'); hold(false); return true; },

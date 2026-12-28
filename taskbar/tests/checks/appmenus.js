@@ -43,7 +43,7 @@ for (const [where, place] of Object.entries(places)) {
     checks[`${where}: also with a submenu used before`] = async () => { await again(); await T.key('Down'); await T.key('Right'); await T.wait(600); await T.key('Left'); await T.wait(400); await T.key('Super_L');
         const ok = await T.until(() => T.bar.start.box.mapped, 2000) && await gone(); await T.wait(400); T.bar.start.close(); await T.wait(500); return ok; };
     if (where !== 'desktop')      // it needs a window
-        checks[`${where}: Alt+Tab opens`] = async () => { await again(); const k = Clutter.get_default_backend().get_default_seat().create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE), t = () => GLib.get_monotonic_time();
+        checks[`${where}: Alt+Tab opens`] = async () => { await again(); const k = T.seat.create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE), t = () => GLib.get_monotonic_time();
         k.notify_keyval(t(), Clutter.KEY_Alt_L, Clutter.KeyState.PRESSED); await T.key('Tab'); const ok = await T.until(() => Main.uiGroup.get_children().some(c => c._switcherList), 1500);
         await T.key('Escape'); k.notify_keyval(t(), Clutter.KEY_Alt_L, Clutter.KeyState.RELEASED); await T.wait(500); return !!ok && !menus().length || `${ok} ${menus().length}`; };
     checks[`${where}: Task View opens`] = async () => { await again(); await T.key('Super_L', 'Tab'); const ok = await T.until(() => T.bar.switching.taskView.views?.length, 2000); await T.wait(500); await T.key('Escape'); await T.wait(600); return !!ok && !menus().length; };

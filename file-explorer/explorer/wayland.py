@@ -46,7 +46,9 @@ def expected():
     if not source or not source.lookup("org.gnome.shell", True):
         return False
     shell, mutter = Gio.Settings.new("org.gnome.shell"), Gio.Settings.new("org.gnome.mutter")
-    return "scale-monitor-framebuffer" in mutter.get_strv("experimental-features") and EXTENSION in shell.get_strv("enabled-extensions") and EXTENSION not in shell.get_strv("disabled-extensions") \
+    old = "experimental-features"       # since GNOME 51 it is no experiment any more, but always on
+    scaling = not mutter.props.settings_schema.has_key(old) or "scale-monitor-framebuffer" in mutter.get_strv(old)
+    return scaling and EXTENSION in shell.get_strv("enabled-extensions") and EXTENSION not in shell.get_strv("disabled-extensions") \
         and not shell.get_boolean("disable-user-extensions")
 
 
@@ -120,6 +122,13 @@ def beside(menu):
     return answer if answer and min(answer) >= 0 else None
 
 
+def main_of(names):
+    """The main one of these displays. GNOME 50 calls two of them so after a change, but the extension knows."""
+    from gi.repository import GLib
+    answer = ask("MainOf", GLib.Variant("(as)", (names,)))
+    return answer[0] if answer and answer[0] else names[0]
+
+
 def main_screen():
     """Wayland tells nobody which display is the main one, and Qt takes the first it hears of. GNOME knows."""
     from gi.repository import GLib
@@ -127,6 +136,8 @@ def main_screen():
         try:
             _serial, _monitors, logical, _props = _call(DISPLAYS, "/org/gnome/Mutter/DisplayConfig", DISPLAYS, "GetCurrentState")
             names = [m[0] for _x, _y, _scale, _turn, primary, monitors, _p in logical if primary for m in monitors]
+            if len(names) > 1:
+                names = [main_of(names)]
             for s in QApplication.screens():
                 if s.name() in names:
                     return s

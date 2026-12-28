@@ -8,6 +8,16 @@ import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+import {setVertical, VERTICAL} from './versions.js';
+
+// To another place, as visible as it was: Clutter shows whatever gets a parent.
+function move(actor, parent) {
+    const {visible} = actor;
+    actor.get_parent().remove_child(actor);
+    parent.insert_child_at_index(actor, 0);
+    actor.visible = visible;
+}
+
 export class Clock {
     constructor(host, dateMenu) {
         this._host = host;
@@ -16,7 +26,7 @@ export class Clock {
         this._original.hide();
 
         this.actor = new St.BoxLayout({style_class: 'win11-clock'});
-        const lines = new St.BoxLayout({vertical: true, y_align: Clutter.ActorAlign.CENTER, y_expand: true});
+        const lines = new St.BoxLayout({...VERTICAL, y_align: Clutter.ActorAlign.CENTER, y_expand: true});
         this._time = line();
         this._date = line();
         lines.add_child(this._time);
@@ -89,15 +99,14 @@ export class Clock {
             this._area = null;
             return;
         }
-        this._area.vertical = true;
+        setVertical(this._area, true);
         messages.y_expand = true;
 
         // "No Notifications" lies behind the Do Not Disturb row, which only
         // works in a tall list. Here it gets a row of its own above that.
         const placeholder = messages._placeholder, column = messages._scrollView?.get_parent();
         if (placeholder?.get_parent() === messages && column) {
-            messages.remove_child(placeholder);
-            column.insert_child_at_index(placeholder, 0);
+            move(placeholder, column);
             this._placeholder = {placeholder, column, messages, align: placeholder.x_align};
             placeholder.x_align = Clutter.ActorAlign.CENTER;
         }
@@ -111,8 +120,7 @@ export class Clock {
         placeholder.x_align = align;
         if (placeholder.get_parent() !== column)
             return;
-        column.remove_child(placeholder);
-        messages.insert_child_at_index(placeholder, 0);
+        move(placeholder, messages);
     }
 
     destroy() {
@@ -126,7 +134,7 @@ export class Clock {
         interfaceSettings.disconnectObject(this);
         this._restorePlaceholder();
         if (this._area)
-            this._area.vertical = false;
+            setVertical(this._area, false);
         this.actor.destroy();
         this._original.show();
     }
@@ -139,7 +147,7 @@ class Win11SideClock extends St.Button {
         super._init({style_class: 'win11-side-clock', reactive: true, can_focus: true, track_hover: true,
             accessible_name: 'Clock', y_expand: true});
         const {interfaceSettings} = host.theme, {dateMenu} = Main.panel.statusArea;
-        const lines = new St.BoxLayout({vertical: true, y_align: Clutter.ActorAlign.CENTER});
+        const lines = new St.BoxLayout({...VERTICAL, y_align: Clutter.ActorAlign.CENTER});
         const time = line(), date = line();
         lines.add_child(time);
         lines.add_child(date);

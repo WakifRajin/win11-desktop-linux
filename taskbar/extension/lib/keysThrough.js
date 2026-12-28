@@ -1,5 +1,6 @@
 // Shortcuts while Start or another menu of the desktop is open. GNOME leaves most of them out then; in Windows
 // the menu closes and the shortcut does what it always does.
+import Clutter from 'gi://Clutter';
 import GObject from 'gi://GObject';
 import Shell from 'gi://Shell';
 
@@ -17,6 +18,9 @@ export class KeysThrough {
             return;
         GObject.signal_handler_block(wm, this._blocked);
         this._id = wm.connect('filter-keybinding', (_wm, binding) => {
+            // Since 50 this is asked once more when the key is let go, by which time its own menu may be open.
+            if (Clutter.get_current_event()?.type() === Clutter.EventType.KEY_RELEASE)
+                return Main.wm._filterKeybinding(global.window_manager, binding);
             const refused = this._refuse(binding);
             if (!refused)
                 host.appGlass?.closeMenus();

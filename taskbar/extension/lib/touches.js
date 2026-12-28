@@ -9,6 +9,7 @@ import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+import {accelerator} from './borrow.js';
 import {scaleFactor} from './flyout.js';
 import {showStartContextMenu} from './menus.js';
 
@@ -24,7 +25,6 @@ const GNOME_KEYS = {
 const OURS = ['minimize-others', 'minimize-all', 'restore-all', 'open-quick-settings', 'open-notifications', 'open-search',
     'open-start-menu', 'open-run', 'open-snip'];
 
-const accelerator = text => (text.toLowerCase().match(/<[^>]+>|[^<>]+/g) ?? []).sort().join('');
 
 export class Touches {
     constructor(host) {
@@ -118,12 +118,8 @@ export class Touches {
         }
         const own = new Set(OURS.flatMap(name => settings.get_strv(name)).map(accelerator));
         for (const [schema, names] of Object.entries(GNOME_KEYS)) {
-            const keys = new Gio.Settings({schema_id: schema});
-            for (const name of names) {
-                const was = keys.get_strv(name), left = was.filter(k => !own.has(accelerator(k)));
-                if (left.length < was.length)
-                    borrowed.set(schema, name, new GLib.Variant('as', left));
-            }
+            for (const name of names)
+                borrowed.takeKeys(schema, name, own);
         }
         const {NORMAL, POPUP} = Shell.ActionMode, area = Main.panel.statusArea;
         const bar = () => this._host.currentBar();

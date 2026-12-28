@@ -7,6 +7,31 @@ import GdkPixbuf from 'gi://GdkPixbuf';
 const BASE = {dark: [32, 32, 32], light: [238, 241, 246]};
 const TINT = {dark: 0.16, light: 0.14};
 
+// Calls back with the file of a wallpaper. An .xml has one picture in several sizes, or a slide show: then it is the
+// first one in there, in the shape that fits best.
+export function withPicture(uri, cancellable, callback) {
+    const file = Gio.File.new_for_uri(uri);
+    if (!uri.endsWith('.xml')) {
+        callback(file);
+        return;
+    }
+    file.load_contents_async(cancellable, (_f, result) => {
+        let first = null;
+        try {
+            const [, text] = file.load_contents_finish(result);
+            const [, inside] = /<file>([\s\S]*?)<\/file>/.exec(new TextDecoder().decode(text));
+            const sizes = [...inside.matchAll(/<size\s+width="(\d+)"\s+height="(\d+)"\s*>\s*([^<]+)/g)];
+            const {width, height} = global.display.get_monitor_geometry(global.display.get_primary_monitor());
+            const off = ([, w, h]) => Math.abs(Math.log(w / h * height / width));       // from the shape of the display
+            first = sizes.sort((a, b) => off(a) - off(b))[0]?.[3].trim() ?? inside.trim();
+        } catch {
+            // Gone, or another one by now.
+        }
+        if (!cancellable.is_cancelled())
+            callback(first ? Gio.File.new_for_path(first) : file);
+    });
+}
+
 export class Theme {
     constructor() {
         this._interface = new Gio.Settings({schema_id: 'org.gnome.desktop.interface'});
@@ -37,7 +62,7 @@ export class Theme {
     get wallpaper() {
         const uri = this._background.get_string(this.dark ? 'picture-uri-dark' : 'picture-uri') || this._background.get_string('picture-uri');
         const full = ['zoom', 'stretched', 'spanned'].includes(this._background.get_string('picture-options'));
-        return uri && full && !uri.endsWith('.xml') ? {uri} : null;
+        return uri && full ? {uri} : null;
     }
 
     get interfaceSettings() {
@@ -99,8 +124,7 @@ export class Theme {
         this._tintUri = uri;
         this._cancellable?.cancel();
         const cancellable = this._cancellable = new Gio.Cancellable();
-        const file = Gio.File.new_for_uri(uri);
-        file.read_async(GLib.PRIORITY_LOW, cancellable, (_f, res) => {
+        withPicture(uri, cancellable, file => file.read_async(GLib.PRIORITY_LOW, cancellable, (_f, res) => {
             try {
                 const stream = file.read_finish(res);
                 GdkPixbuf.Pixbuf.new_from_stream_at_scale_async(stream, 16, 9, false, cancellable, (_s, r) => {
@@ -116,7 +140,7 @@ export class Theme {
                 if (!cancellable.is_cancelled())
                     this._bars.forEach(b => this._paint(b));
             }
-        });
+        }));
     }
 
     destroy() {

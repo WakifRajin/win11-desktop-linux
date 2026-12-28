@@ -5,6 +5,8 @@ Positions are counted in the units of the window manager's layout: real pixels, 
 import math
 import re
 
+from . import wayland
+
 NAME, PATH, IFACE = "org.gnome.Mutter.DisplayConfig", "/org/gnome/Mutter/DisplayConfig", "org.gnome.Mutter.DisplayConfig"
 APPLY = "(uua(iiduba(ssa{sv}))a{sv})"
 CHECK, TEMPORARY, PERSISTENT = 0, 1, 2
@@ -70,6 +72,11 @@ class State:
                 m = self.by_connector(ident[0])
                 if m:
                     m.on, m.x, m.y, m.scale, m.turn, m.primary, m.group = True, x, y, scale, turn, primary, n
+        mains = [m for m in self.monitors if m.primary]
+        if len({m.group for m in mains}) > 1:
+            true = self.by_connector(wayland.main_of([m.connector for m in mains]))
+            for m in mains:
+                m.primary = m.group == true.group
 
     def by_connector(self, c):
         return next((m for m in self.monitors if m.connector == c), None)

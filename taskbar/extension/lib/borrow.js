@@ -4,6 +4,9 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
+// The same keys, however they are written.
+export const accelerator = text => (text.toLowerCase().match(/<[^>]+>|[^<>]+/g) ?? []).sort().join('');
+
 export class Borrowed {
     constructor(settings) {
         this._settings = settings;
@@ -34,6 +37,13 @@ export class Borrowed {
         }
         if (!settings.get_value(key).equal(value))
             settings.set_value(key, value);
+    }
+
+    // Takes those keys that are among `own` away from a shortcut of GNOME's; its others stay.
+    takeKeys(schema, key, own) {
+        const was = this._schema(schema).get_strv(key), left = was.filter(k => !own.has(accelerator(k)));
+        if (left.length < was.length)
+            this.set(schema, key, new GLib.Variant('as', left));
     }
 
     giveBack(only = () => true) {

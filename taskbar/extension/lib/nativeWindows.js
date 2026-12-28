@@ -9,6 +9,8 @@ import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+import {makeDesktop, maximizedIn, onWayland, startClient} from './versions.js';
+
 const NAME = 'io.github.WakifRajin.Win11Shell';
 const PATH = '/io/github/WakifRajin/Win11Shell';
 const XML = `<node><interface name="${NAME}">
@@ -18,6 +20,7 @@ const XML = `<node><interface name="${NAME}">
   <method name="Raise"><arg type="i" direction="in"/></method>
   <method name="Remember"><arg type="i" direction="in"/></method>
   <method name="Areas"><arg type="as" direction="in"/><arg type="a(iiii)" direction="out"/></method>
+  <method name="MainOf"><arg type="as" direction="in"/><arg type="s" direction="out"/></method>
   <method name="Beside"><arg type="i" direction="in"/><arg type="i" direction="in"/><arg type="i" direction="in"/><arg type="i" direction="out"/><arg type="i" direction="out"/></method>
   <signal name="AreasChanged"/>
   <method name="Identify"><arg type="a{ss}" direction="in"/></method>
@@ -41,7 +44,8 @@ export function isNative(window) {
 // Without fractional scaling X11 programs are sharp already, and Qt 5 mistakes the size of a display with
 // a scale such as 200%. So then they are left to X11.
 export function wantsNative(mutter) {
-    return Meta.is_wayland_compositor() && mutter.get_strv('experimental-features').includes('scale-monitor-framebuffer');
+    const old = 'experimental-features';        // since GNOME 51 it is no experiment any more, but always on
+    return onWayland() && (!mutter.settings_schema.has_key(old) || mutter.get_strv(old).includes('scale-monitor-framebuffer'));
 }
 
 export class NativeWindows {
@@ -64,7 +68,11 @@ export class NativeWindows {
                 Main.wm.skipNextEffect(window.get_compositor_private());
         },
             'workareas-changed', () => this._object.emit_signal('AreasChanged', null), this);
-        Main.layoutManager.connectObject('monitors-changed', () => this._layDesktop(), this);
+        Main.layoutManager.connectObject('monitors-changed', () => {
+            this._layDesktop();
+            // Another main display alone does not change the work areas since 50.
+            this._object.emit_signal('AreasChanged', null);
+        }, this);
         global.get_window_actors().forEach(actor => {
             this._adopt(actor.meta_window);
             this._add(actor.meta_window);
@@ -122,6 +130,11 @@ export class NativeWindows {
         });
     }
 
+    // Which of these displays is the main one. GNOME 50 tells others that the one before still is, too.
+    MainOf(names) {
+        return names.find(name => this._monitor(name)?.index === Main.layoutManager.primaryIndex) ?? '';
+    }
+
     // Shows a number on each display.
     Identify(numbers) {
         this._identified();
@@ -161,12 +174,9 @@ export class NativeWindows {
         try {
             const launcher = Gio.SubprocessLauncher.new(Gio.SubprocessFlags.NONE);
             launcher.set_cwd(GLib.get_home_dir());
-            const client = Meta.WaylandClient.new(global.context, launcher);
-            if (!client.make_desktop)
-                return false;
-            client.spawnv(global.display, [program, '--desktop-native']);
-            desktop = client;
-            return true;
+            const client = startClient(launcher, [program, '--desktop-native']);
+            desktop = client ?? desktop;
+            return !!client;
         } catch (e) {
             console.warn(`win11-taskbar: the icons cannot run on Wayland: ${e.message}`);
             return false;
@@ -196,7 +206,7 @@ export class NativeWindows {
         if (!window.title?.startsWith(DESKTOP))
             return;
         if (window.window_type !== WindowType.DESKTOP)
-            desktop.make_desktop(window);
+            makeDesktop(desktop, window);
         const monitor = this._monitor(window.title.slice(DESKTOP.length));
         const frame = window.get_frame_rect();
         if (monitor && (frame.x !== monitor.x || frame.y !== monitor.y || frame.width !== monitor.width || frame.height !== monitor.height))
@@ -231,7 +241,7 @@ export class NativeWindows {
     _place(window) {
         if (!isNative(window) || window.window_type !== WindowType.NORMAL || window.get_transient_for())
             return;
-        if (window.get_maximized() || window.is_fullscreen()) {
+        if (maximizedIn(window) || window.is_fullscreen()) {
             window.move_to_monitor(global.display.get_current_monitor());
             return;
         }
@@ -246,12 +256,15 @@ export class NativeWindows {
 
     // The windows of this program are about to be made anew, and should not seem to have moved.
     Remember(pid) {
-        this._forget();
-        this._focus = global.display.focus_window;
-        this._remembered = this._open(pid).filter(isNative).map(window => ({
+        // Several programs do this at the same time, when the scale changes.
+        if (this._rememberId)
+            GLib.source_remove(this._rememberId);
+        else
+            this._focus = global.display.focus_window;
+        this._remembered = this._remembered.filter(r => r.pid !== pid).concat(this._open(pid).filter(isNative).map(window => ({
             pid, title: window.title, child: !!window.get_transient_for(), frame: window.get_frame_rect(), minimized: window.minimized,
             workspace: window.on_all_workspaces ? null : window.get_workspace(), focused: window === this._focus,
-        }));
+        })));
         this._rememberId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, REMEMBER_TIME, () => {
             this._rememberId = 0;
             this._forget();
@@ -267,7 +280,7 @@ export class NativeWindows {
         const [{frame, minimized, workspace, focused}] = this._remembered.splice(i, 1);
         if (workspace && workspace !== window.get_workspace())
             window.change_workspace(workspace);
-        if (!window.get_maximized() && !window.is_fullscreen())
+        if (!maximizedIn(window) && !window.is_fullscreen())
             window.move_resize_frame(false, frame.x, frame.y, frame.width, frame.height);
         else
             window.move_to_monitor(global.display.get_monitor_index_for_rect(frame));
@@ -306,7 +319,7 @@ export class NativeWindows {
         actor.insert_child_at_index(shadow, 0);
         this._shadows.set(window, shadow);
         const sync = () => {
-            shadow.visible = !window.get_maximized() && !window.is_fullscreen();
+            shadow.visible = !maximizedIn(window) && !window.is_fullscreen();
             shadow[window.appears_focused ? 'add_style_pseudo_class' : 'remove_style_pseudo_class']('focus');
         };
         window.connectObject(

@@ -8,7 +8,7 @@ from ..machine import size_text
 from ..manager import M
 from ..system import PRIVACY, G
 from ..widgets import Check, PushButton
-from .personalization import Panel
+from ..common import Panel
 
 COLOURS = {"apps": "#0F8BDE", "system": "#6C7A89", "documents": "#E8A33D", "pictures": "#C94F9B", "music": "#E0594B", "videos": "#8661C5",
            "downloads": "#2FA36B", "desktop": "#3AA6B9", "temp": "#B0B7BF", "other": "#8D99A6"}

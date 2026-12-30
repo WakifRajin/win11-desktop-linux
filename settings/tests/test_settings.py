@@ -12,11 +12,13 @@ os.environ.update(HOME=HOME, XDG_CONFIG_HOME=HOME + "/.config", XDG_DATA_HOME=HO
                   QT_QPA_PLATFORM=os.environ.get("WIN11_TEST_PLATFORM", "offscreen"), GSETTINGS_BACKEND="memory", WIN11_SETTINGS_DRY="1", LC_ALL="C.UTF-8")
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from gi.repository import GLib
+from PyQt5 import sip
 from PyQt5.QtCore import QEvent, QObject, QPoint, Qt
 from PyQt5.QtTest import QTest
 from PyQt5.QtWidgets import QWidget
 
-from winsettings import audio, catalog, displays, looks, manager, net, packages, startup, system, updates
+import make_index
+from winsettings import audio, cards, catalog, controls, displays, finding, looks, manager, net, packages, startup, system, updates, widgets
 from winsettings.app import create_app
 from winsettings.controls import DropButton, Row, Slider, Switch
 from winsettings.system import BACKGROUND, INTERFACE, NOTIFICATIONS, POWER, SCREENSAVER, G
@@ -130,11 +132,23 @@ class Logic(unittest.TestCase):
         self.assertEqual(set(catalog.OTHER.values()) - set(catalog.PAGES), set())
 
     def test_search(self):
-        self.assertEqual(catalog.search("bluet")[0][0], "devices")
-        self.assertEqual(catalog.search("dark")[0][0], "colors")
-        self.assertEqual(catalog.search("wallpaper")[0][0], "background")
-        self.assertIn(("installed-apps", None, "Installed apps"), catalog.search("uninstall") + catalog.search("installed"))
-        self.assertEqual(catalog.search("zzzz"), [])
+        self.assertEqual(finding.search("bluet")[0][0], "devices")
+        self.assertEqual(finding.search("dark")[0][0], "colors")
+        self.assertEqual(finding.search("wallpaper")[0][0], "background")
+        self.assertIn(("installed-apps", None, "Installed apps"), finding.search("uninstall") + finding.search("installed"))
+        self.assertEqual(finding.search("zzzz"), [])
+        self.assertEqual(finding.search("  "), [])
+        # As people type: with words around it, other spellings, with and without hyphens, and mistyped.
+        for text, page in (("dial up settings", "dialup"), ("dialup", "dialup"), ("gesture settings", "touchpad"), ("wifi", "wifi"), ("wi-fi", "wifi"), ("Wi Fi", "wifi"),
+                           ("how to change my wallpaper", "background"), ("colour", "colors"), ("personalisation", "personalization"), ("blutooth", "devices"),
+                           ("turn on night light", "night-light"), ("vpn", "vpn"), ("dim the screen", "power"), ("swipe left", "touchpad"), ("http proxy", "proxy")):
+            self.assertIn(page, [p for p, _, _ in finding.search(text)[:3]], text)
+
+    def test_open_at_a_row(self):
+        self.assertEqual(finding.split("ms-settings:display#scale"), ("display", "scale"))
+        self.assertEqual((finding.split("nonsense#scale"), finding.split(None), finding.split("sound")), ((None, ""), (None, ""), ("sound", "")))
+        for what, _, _, _ in json.loads(finding.entries_json()):
+            self.assertRegex(what, r"^[a-z0-9-]+(#[a-z0-9-]+)?$")        # it goes into a command line
 
     def test_displays(self):
         s = displays.State(state())
@@ -311,6 +325,103 @@ class Pages(unittest.TestCase):
             if not any(r.a.text().casefold() == title.casefold() for r in p.sheet.findChildren(Row)):
                 missing.append((page, title))
         self.assertEqual([m for m in missing if m[1] not in optional], [])
+
+    def test_every_setting_is_found(self):
+        """Whatever a page shows is found by its name, in Settings and in Start. If this fails, run make_index.py."""
+        known = make_index.constants()
+        start = {(what.split("#")[0], shown.casefold()) for what, shown, _, _ in json.loads(finding.entries_json())}
+        pages = {catalog.PAGES[p][0].casefold() for p in catalog.PAGES}
+        for page, title, _, _ in make_index.on_pages(win, catalog, known, lambda: pump(30)):
+            if not make_index.wanted(page, title) or title.casefold() in pages:
+                continue
+            shown = {k for k, v in catalog.ROWS.items() if v == title} | {title}
+            hits = [(p, r) for p, r, _ in finding.search(title, 200)]
+            self.assertTrue(any(p == page and r and r.casefold() == title.casefold() for p, r in hits), (page, title))
+            self.assertTrue(any((page, s.casefold()) in start for s in shown), (page, title))
+
+    def test_goes_to_the_row(self):
+        win.go("home")
+        win.search.setFocus()
+        win.search.setText("volume up without")
+        self.assertEqual(win.suggest.found[0][:2], ("shortcuts", "Volume up without a sound"))
+        win.suggest.choose()
+        self.assertEqual(win.current, "shortcuts")
+        self.assertTrue(wait(lambda: any(r.glow > 0 for r in win.pages["shortcuts"].sheet.findChildren(Row) if r.a.text() == "Volume up without a sound")))
+        win.go("power", focus="dim-the-screen-when-inactive")
+        self.assertTrue(wait(lambda: row("power", "Dim the screen when inactive").glow > 0))
+
+    def test_cards_open_without_jumps(self):
+        """In every picture of a card that opens, the page is laid out for the height the card has in it."""
+        page = win.go("sound") or win.pages["sound"]
+        card, seen = next(c for c in page.findChildren(controls.Expander) if c.isVisible() and c.lines.count()), []
+        card.set_open(False, animate=False)
+        pump()
+        top = card.mapTo(page.sheet, QPoint(0, 0)).y()
+
+        class Watch(QObject):
+            def eventFilter(self, _, e):
+                if e.type() == QEvent.Paint:
+                    seen.append((card.mapTo(page.sheet, QPoint(0, 0)).y(), card.height() - card.head.height() - card.hold.height()))
+                return False
+        watch, before = Watch(), controls.animations_on
+        card.installEventFilter(watch)
+        controls.animations_on = lambda: True
+        try:
+            for on in (True, False):
+                card.set_open(on)
+                QTest.qWait(450)
+        finally:
+            controls.animations_on = before
+            card.removeEventFilter(watch)
+        self.assertGreater(len(seen), 8)
+        self.assertEqual(set(seen), {(top, 0)})
+
+    def test_theme_panel(self):
+        """The cards end where the picture ends, with nothing wasted between the title and them."""
+        page = win.go("personalization") or win.pages["personalization"]
+        win.resize(1500, 900)
+        pump(200)
+        themes = page.themes
+        panel = themes.parentWidget()
+        while len(themes.all()) < 6:
+            themes.add(cards.Card("Theme", lambda p, r: None))
+        for width in (1500, 1180, 760, 560):
+            win.resize(width, 900)
+            panel.arrange()
+            pump(150)
+            last = themes.all()[-1]
+            bottom, right = last.mapTo(panel, QPoint(0, last.height())).y(), max(c.mapTo(panel, QPoint(c.width(), 0)).x() for c in themes.all())
+            self.assertLessEqual(right, panel.width() - panel.SIDE, width)
+            self.assertEqual(themes.y(), panel.SIDE + panel.TITLE, width)
+            if panel.picture.isVisible():
+                self.assertEqual(bottom, panel.picture.geometry().bottom() + 1, width)
+            self.assertEqual(panel.height(), bottom + panel.SIDE, width)
+        win.resize(1220, 840)
+
+    def test_dialog_answered_while_it_opens(self):
+        """On some desktops events arrive while a window is being shown. It must not wait for a second answer then."""
+        d = widgets.FluentDialog("Quick", win)
+        d.show = lambda: (widgets.FluentDialog.show(d), d.finish("yes"), pump(50))
+        self.assertEqual(d.run(), "yes")
+        pump(50)
+        self.assertTrue(sip.isdeleted(d))
+        strays.remove("FluentDialog")
+
+    def test_long_list_of_results(self):
+        win.search.setFocus()
+        win.search.setText("s")
+        s = win.suggest
+        self.assertGreater(len(s.found), s.rows)
+        self.assertLessEqual(s.geometry().bottom(), win.height())
+        for _ in range(s.rows):
+            s.step(1)
+        self.assertEqual((s.at, s.top), (s.rows, 1))
+        s.step(-s.at - 1)       # from the first to the last
+        self.assertEqual((s.at, s.top), (len(s.found) - 1, len(s.found) - s.rows))
+        s.step(1)
+        self.assertEqual((s.at, s.top), (0, 0))
+        win.search.clear()
+        self.assertFalse(s.isVisible())
 
     def test_two_way(self):
         win.go("notifications")

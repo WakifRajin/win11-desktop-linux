@@ -12,7 +12,7 @@ from ..manager import M
 from ..ourselves import update as ours
 from ..updates import U
 from ..widgets import PushButton
-from .personalization import Panel
+from ..common import Panel
 
 
 class Update(Page):

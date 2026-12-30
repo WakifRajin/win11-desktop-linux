@@ -9,7 +9,8 @@ from .system import G
 
 UUID = "win11-gestures@azwad.local"
 SHELL = "org.gnome.shell"
-WAYS = ("up", "down", "left", "right")
+NAMES = {"up": "Swipe up", "down": "Swipe down", "left": "Swipe left", "right": "Swipe right"}
+WAYS = tuple(NAMES)
 
 
 def _ways(*actions):

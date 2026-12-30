@@ -214,7 +214,7 @@ def answer(*steps):
         fresh = [w for w in windows() if w not in seen]
         if not fresh:
             tries[0] += 1
-            if left and tries[0] < 150:
+            if left and tries[0] < 500:
                 QTimer.singleShot(20, look)
             return
         d = fresh[-1]

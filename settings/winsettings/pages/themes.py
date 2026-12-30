@@ -19,7 +19,7 @@ from ..system import BACKGROUND, INTERFACE, G, work
 from ..theme import T
 from ..themecards import ThemeCards
 from ..widgets import PushButton
-from .personalization import Panel
+from ..common import Panel
 
 SAMPLES = ("folder", "user-home", "user-trash", "text-x-generic")
 

@@ -758,7 +758,7 @@ class FluentDialog(FluentWindow):
             self.setWindowModality(Qt.WindowModal)
         self.setWindowTitle(title)
         self.result_value = None
-        self.done_flag = False
+        self.done_flag, self.opening, self.early = False, False, []
         outer = QVBoxLayout(self)
         m = self.SHADOW
         outer.setContentsMargins(0, 0, 0, 0)
@@ -823,6 +823,9 @@ class FluentDialog(FluentWindow):
     def finish(self, value):
         if self.done_flag:
             return
+        if self.opening:
+            self.early.append(value)
+            return
         self.done_flag = True
         self.result_value = value
         self.finished.emit(value)
@@ -832,6 +835,10 @@ class FluentDialog(FluentWindow):
         self.finish(None)
 
     def closeEvent(self, e):
+        if self.opening:
+            self.early.append(None)
+            e.ignore()
+            return
         if not self.done_flag:
             self.done_flag = True
             self.finished.emit(None)
@@ -858,7 +865,13 @@ class FluentDialog(FluentWindow):
         parent = self.parentWidget()
         area = (parent.window().frameGeometry() if parent else screens.room())
         self.move(area.center() - self.rect().center())
+        # Events can arrive while a window is being shown. An answer that comes then waits: closing deletes the window,
+        # and nobody listens for the answer yet.
+        self.opening = True
         self.show()
+        self.opening = False
+        if self.early:
+            QTimer.singleShot(0, lambda: self.finish(self.early[0]))
         return self
 
     def run(self):

@@ -13,7 +13,7 @@ Made for GNOME 46 to 51. To try it from this folder, run `./settings`.
 win11-settings display
 ```
 
-Links such as `ms-settings:bluetooth` work too. If Settings is already open, its window switches to that page.
+Links such as `ms-settings:bluetooth` work too. `win11-settings display#scale` opens a page at one setting. If Settings is already open, its window switches to that page.
 
 Some of the pages: `home`, `display`, `color-profiles`, `sound`, `notifications`, `focus`, `power`, `battery`, `storage`, `disks`,
 `multitasking`, `remote-desktop`, `developers`, `about`, `bluetooth`, `printers`, `mouse`, `touchpad`, `pen`, `network`, `wifi`,
@@ -27,7 +27,7 @@ Every page and most single settings are also found by the search in the app and 
 
 | Category | What you can change |
 |---|---|
-| System | Displays (arrangement, scale, resolution, refresh rate, HDR, variable refresh rate, orientation, brightness, night light, color profiles), graphics card for each app, sound devices with balance and tests, volume mixer, notifications for each app, focus sessions, power, lid and buttons, battery level over time and battery health, storage and temporary files, disks and volumes, multitasking, title bars and how windows come to the front, nearby sharing, troubleshooting, recovery, Remote Desktop, SSH, about |
+| System | Displays (arrangement, scale, resolution, refresh rate, HDR, variable refresh rate, color mode, RGB range, privacy screen, orientation, brightness, night light, color profiles), graphics card for each app, sound devices with balance and tests, volume mixer, notifications for each app, focus sessions, power, lid and buttons, battery level over time and battery health, storage and temporary files, disks and volumes, multitasking, title bars and how windows come to the front, nearby sharing, troubleshooting, recovery, Remote Desktop, SSH, about |
 | Bluetooth & devices | Pair, connect and remove devices, add printers and see their queue, scanners, cameras and their picture, USB devices, mouse, touchpad with swipes of three and four fingers, pen and touch, AutoPlay |
 | Network & internet | Wi-Fi with joining in place, hidden and enterprise networks and QR codes, known networks, Ethernet, IP and DNS addresses, VPN, dial-up (PPPoE), mobile hotspot, cellular, airplane mode, proxy, data usage, adapters and their details, network reset |
 | Personalization | Background, light and dark mode, accent color, ready and saved themes, lock screen, Start, taskbar, fonts and how text is drawn |
@@ -98,6 +98,12 @@ To run something on a real desktop that nobody sees, with pictures of its screen
 
 ```bash
 tests/session.sh wayland /tmp/pictures python3 "$PWD/tests/test_network.py"
+```
+
+After adding a setting, write the index of the search anew. A test fails when something on a page is not in it:
+
+```bash
+python3 tests/make_index.py
 ```
 
 The swipes are tried in a private GNOME Shell:

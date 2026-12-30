@@ -5,7 +5,7 @@ from PyQt5.QtCore import QEasingCurve, QEvent, QPoint, QPointF, QRect, QRectF, Q
 from PyQt5.QtGui import QFont, QFontMetrics, QKeySequence, QPainter, QPainterPath, QPen, QPixmap
 from PyQt5.QtWidgets import QAbstractButton, QApplication, QHBoxLayout, QLineEdit, QShortcut, QVBoxLayout, QWidget
 
-from . import catalog, prefs, screens, system, user, wayland
+from . import catalog, finding, prefs, screens, system, user, wayland
 from .controls import Page, animations_on, draw_cover, keyboard_used
 from .frames import Move
 from .icons import art, glyph
@@ -115,25 +115,45 @@ class Account(QAbstractButton):
 
 class Suggestions(QWidget):
     """What the search found, below the box. The box keeps the keyboard."""
-    M, ROW = 14, 44
+    M, ROW, MOST = 14, 44, 8
 
     def __init__(self, win):
         super().__init__(win)
-        self.win, self.found, self.at = win, [], 0
+        self.win, self.found, self.at, self.top, self.rolled = win, [], 0, 0, 0
         self.setMouseTracking(True)
         self.hide()
 
     def set_found(self, found, box):
-        self.found, self.at = found, 0
-        n = max(1, len(found))
+        self.found, self.at, self.top, self.rolled = found, 0, 0, 0
         pos = box.mapTo(self.win, QPoint(0, box.height() + 4))
+        # No more than fit in the window; the others come up by scrolling.
+        self.rows = max(1, min(len(found), self.MOST, (self.win.height() - pos.y() - 2 * self.M - 8) // self.ROW))
+        n = self.rows
         self.setGeometry(pos.x() - self.M, pos.y() - self.M, max(box.width(), 340) + 2 * self.M, n * self.ROW + 8 + 2 * self.M)
         self.show()
         self.raise_()
         self.update()
 
     def _row(self, i):
-        return QRect(self.M + 4, self.M + 4 + i * self.ROW, self.width() - 2 * self.M - 8, self.ROW - 2)
+        """The place of a result, which may be above or below what is seen."""
+        return QRect(self.M + 4, self.M + 4 + (i - self.top) * self.ROW, self.width() - 2 * self.M - 8 - (6 if len(self.found) > self.rows else 0), self.ROW - 2)
+
+    def _seen(self):
+        return range(self.top, min(len(self.found), self.top + self.rows))
+
+    def roll(self, by):
+        top = max(0, min(len(self.found) - self.rows, self.top + by))
+        if top != self.top:
+            self.top = top
+            self.update()
+
+    def wheelEvent(self, e):
+        self.rolled += e.angleDelta().y()
+        by = int(self.rolled / 60)      # a touchpad sends many small steps
+        self.rolled -= by * 60
+        self.roll(-by)
+        self.point(e.pos())
+        e.accept()
 
     def paintEvent(self, _):
         p, dpr = QPainter(self), self.devicePixelRatioF()
@@ -145,7 +165,13 @@ class Suggestions(QWidget):
             p.setPen(T.text2)
             p.drawText(self._row(0).adjusted(12, 0, 0, 0), Qt.AlignVCenter, "No results")
         icons = dict(catalog.NAV)
-        for i, (page, row, shown) in enumerate(self.found):
+        if len(self.found) > self.rows:
+            high = box.height() - 16
+            size = max(24, high * self.rows // len(self.found))
+            y = box.y() + 8 + (high - size) * self.top // (len(self.found) - self.rows)
+            rounded(p, QRect(box.right() - 6, y, 3, size), 1.5, T.text3)
+        for i in self._seen():
+            page, row, shown = self.found[i]
             r = self._row(i)
             if i == self.at:
                 rounded(p, r, 4, T.flyout_hover)
@@ -160,13 +186,16 @@ class Suggestions(QWidget):
             p.drawText(r.adjusted(42, 21, -8, -2), Qt.AlignVCenter, elide(T.font(12), where, r.width() - 50))
 
     def mouseMoveEvent(self, e):
-        i = next((i for i in range(len(self.found)) if self._row(i).contains(e.pos())), None)
+        self.point(e.pos())
+
+    def point(self, pos):
+        i = next((i for i in self._seen() if self._row(i).contains(pos)), None)
         if i is not None and i != self.at:
             self.at = i
             self.update()
 
     def mousePressEvent(self, e):
-        for i in range(len(self.found)):
+        for i in self._seen():
             if self._row(i).contains(e.pos()):
                 self.at = i
                 self.choose()
@@ -174,6 +203,7 @@ class Suggestions(QWidget):
     def step(self, by):
         if self.found:
             self.at = (self.at + by) % len(self.found)
+            self.roll(min(0, self.at - self.top) or max(0, self.at - self.top - self.rows + 1))
             self.update()
 
     def choose(self):
@@ -197,7 +227,7 @@ class SearchBox(QLineEdit):
 
     def _look(self, text):
         if text.strip():
-            self.win.suggest.set_found(catalog.search(text), self)
+            self.win.suggest.set_found(finding.search(text), self)
         else:
             self.win.suggest.hide()
 

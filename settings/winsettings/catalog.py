@@ -15,6 +15,7 @@ PAGES = {
     "update": ("System Update", None, "update", "Update"),
 
     "display": ("Display", "system", "display", "Display"),
+    "advanced-display": ("Advanced display", "display", "display", "AdvancedDisplay"),
     "night-light": ("Night light", "display", "display", "NightLight"),
     "color-profiles": ("Color profiles", "display", "colorprofiles", "Profiles"),
     "graphics": ("Graphics", "display", "graphics", "Graphics"),
@@ -114,7 +115,7 @@ NAV = (("home", "home"), ("system", "system"), ("devices", "bluetooth"), ("netwo
 
 # Other names for a page: short ones, and those of Windows' ms-settings: addresses.
 OTHER = {
-    "crossdevice": "sharing", "display-advancedgraphics": "graphics", "camera-settings": "cameras", "cortana-windowssearch": "search", "search-permissions": "search", "windowsupdate-options": "update-options",
+    "crossdevice": "sharing", "display-advancedgraphics": "graphics", "display-advanced": "advanced-display", "camera-settings": "cameras", "cortana-windowssearch": "search", "search-permissions": "search", "windowsupdate-options": "update-options",
     "": "home", "bluetooth": "devices", "bluetooth-and-devices": "devices", "connecteddevices": "devices", "mousetouchpad": "mouse", "devices-touchpad": "touchpad",
     "wi-fi": "wifi", "network-wifi": "wifi", "network-wifisettings": "known-networks", "network-ethernet": "ethernet", "network-vpn": "vpn",
     "network-dialup": "dialup", "dial-up": "dialup", "devices-touchpad-gestures": "touchpad",
@@ -136,7 +137,7 @@ ITEMS = [
     ("display", "Scale", "size zoom bigger dpi text apps"),
     ("display", "Display resolution", "pixels screen size"),
     ("display", "Display orientation", "rotate portrait landscape"),
-    ("display", "Refresh rate", "hertz hz frequency"),
+    ("advanced-display", "Choose a refresh rate", "refresh rate hertz hz frequency 60 120 144"),
     ("display", "Multiple displays", "monitor second screen extend duplicate projector main"),
     ("night-light", "Strength", "warm color temperature night"),
     ("night-light", "Schedule night light", "sunset sunrise hours"),
@@ -294,9 +295,12 @@ ITEMS = [
     ("search", "Excluded folders", "index skip"),
     ("display", "Use HDR", "high dynamic range colors"),
     ("display", "Fractional scaling", "125 150 percent scale"),
-    ("display", "Variable refresh rate", "vrr freesync gsync adaptive sync"),
-    ("display", "Underscanning", "tv overscan edges cut off"),
-    ("display", "Advanced display", "display information screen size connection hertz"),
+    ("advanced-display", "Variable refresh rate", "vrr freesync gsync adaptive sync"),
+    ("advanced-display", "Underscanning", "tv overscan edges cut off"),
+    ("advanced-display", "Color mode", "hdr sdr native wide gamut color space bit depth"),
+    ("advanced-display", "RGB range", "full limited black gray washed out hdmi tv quantization"),
+    ("advanced-display", "Privacy screen", "viewing angle beside"),
+    ("display", "Advanced display", "display information screen size connection hertz refresh rate"),
     ("color-profiles", "Use color management", "colour icc"),
     ("color-profiles", "Add a profile", "icc colour printer"),
     ("color-profiles", "Add from a file", "icc icm import install colour profile"),
@@ -426,38 +430,3 @@ def parents(page):
     while PAGES[out[0]][1]:
         out.insert(0, PAGES[out[0]][1])
     return out
-
-
-def entries_json():
-    """All that can be found: [page, title, other words to find it by, where it is]."""
-    import json
-
-    def where(page, row=False):
-        way = [title(p) for p in parents(page) if p != page] + ([title(page)] if row else [])
-        return " › ".join(way) or "Settings"
-    pages = [[p, title(p), WORDS.get(p, ""), where(p)] for p in PAGES]
-    names = {t.casefold() for _, t, _, _ in pages}
-    return json.dumps(pages + [[p, t, more, where(p, True)] for p, t, more in items() if t.casefold() not in names])
-
-
-def search(text, most=8):
-    """Best matches first: (page, row title or None, shown title)."""
-    words = text.casefold().split()
-    if not words:
-        return []
-    found = {}
-    entries = [(p, None, PAGES[p][0], WORDS.get(p, "")) for p in PAGES] + [(p, t, t, more) for p, t, more in items()]
-    for page, row, shown, more in entries:
-        name = shown.casefold()
-        hay = f"{name} {more} {' '.join(title(x) for x in parents(page)).casefold()}"
-        parts = hay.split()
-        if not all(any(x.startswith(w) for x in parts) or (len(w) > 3 and w in hay) for w in words):
-            continue
-        score = (0 if name.startswith(text.casefold().strip()) else 1 if all(any(x.startswith(w) for x in name.split()) for w in words) else 2,
-                 0 if row is None else 1, len(name))
-        key = (shown.casefold(), page if row else None)
-        if row and (shown.casefold(), None) in found:
-            continue            # the page with this very name says it all
-        if key not in found or score < found[key][0]:
-            found[key] = (score, (page, ROWS.get(row, row), shown))
-    return [x for _, x in sorted(found.values(), key=lambda f: f[0])][:most]

@@ -558,15 +558,15 @@ class Touchpad(Mouse):
         self.again = self.add(InfoBar("Your gestures start working after you sign in again.", button=out))
         self.again.hide()
         self.ways, self.parts = gestures.load(), {}
-        for n, word in ((3, "Three"), (4, "Four")):
+        for n, word, title in ((3, "three", "Three-finger gestures"), (4, "four", "Four-finger gestures")):
             pick = DropButton([(k, t) for k, t, _ in gestures.PRESETS] + [("custom", "Custom")], "custom")
             pick.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)        # cut short in a narrow window
-            card = self.expander("touchpad", f"{word}-finger gestures", f"What happens when you swipe with {word.lower()} fingers", pick, open_=True)
+            card = self.expander("touchpad", title, f"What happens when you swipe with {word} fingers", pick, open_=True)
             each = {}
-            for way in gestures.WAYS:
+            for way, name in gestures.NAMES.items():
                 d = each[way] = DropButton(gestures.ACTIONS, "nothing")
                 d.chosen.connect(lambda v, n=n, way=way: self.swipe(n, {**self.ways[n], way: v}))
-                card.row(f"Swipe {way}", "", d)
+                card.row(name, "", d)
             pick.chosen.connect(lambda v, n=n: self.preset(n, v))
             self.parts[n] = (card, pick, each)
         self.show_swipes()

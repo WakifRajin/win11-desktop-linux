@@ -12,7 +12,7 @@ from ..pictures import thumb
 from ..system import SCREENSAVER, G
 from ..widgets import PushButton
 from . import fingerprint
-from .personalization import Panel
+from ..common import Panel
 
 FACES = "/usr/share/pixmaps/faces"
 

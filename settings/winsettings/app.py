@@ -10,7 +10,7 @@ from PyQt5.QtGui import QIcon
 from PyQt5.QtNetwork import QLocalServer, QLocalSocket
 from PyQt5.QtWidgets import QApplication
 
-from . import __version__, catalog, wayland
+from . import __version__, catalog, finding, wayland
 from .screens import FollowScale
 from .theme import T
 from .widgets import FluentWindow, app_stylesheet
@@ -57,13 +57,13 @@ def server_name():
     return os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", f"win11-settings-{os.getuid()}")
 
 
-def hand_over(page):
+def hand_over(page, row=""):
     """True when Settings is already open and has been brought to the front."""
     s = QLocalSocket()
     s.connectToServer(server_name())
     if not s.waitForConnected(300):
         return False
-    s.write((page or "-").encode())
+    s.write((f"{page}#{row}" if page and row else page or "-").encode())
     s.waitForBytesWritten(300)
     s.disconnectFromServer()
     return True
@@ -77,10 +77,10 @@ def listen(window):
         c = server.nextPendingConnection()
 
         def said():
-            page = catalog.resolve(bytes(c.readAll()).decode("ascii", "replace"))
+            page, row = finding.split(bytes(c.readAll()).decode("ascii", "replace"))
             window.bring_up()
             if page:
-                window.go(page)
+                window.go(page, focus=row)
         c.readyRead.connect(said)
         c.disconnected.connect(c.deleteLater)
     server.newConnection.connect(visitor)
@@ -94,14 +94,14 @@ def main():
     from gi.repository import GLib
     parser = argparse.ArgumentParser(prog="win11-settings", description="Windows 11 style settings for Linux.",
                                      epilog="Pages: " + ", ".join(catalog.PAGES))
-    parser.add_argument("page", nargs="?", help="page to open, also as ms-settings:PAGE")
+    parser.add_argument("page", nargs="?", help="page to open, also as ms-settings:PAGE, or PAGE#ROW to point at a setting on it")
     parser.add_argument("--version", action="version", version=f"Settings {__version__}")
     opts = parser.parse_args()
-    page = catalog.resolve(opts.page) if opts.page else None
+    page, row = finding.split(opts.page)
     if opts.page and not page:
         print(f"win11-settings: there is no page “{opts.page}”; opening Home.", file=sys.stderr)
     app = create_app(sys.argv)
-    if hand_over(page):
+    if hand_over(page, row):
         return 0
     # Without this an error in one action would close the whole program.
     sys.excepthook = lambda *exc: traceback.print_exception(*exc)
@@ -109,6 +109,8 @@ def main():
     w = SettingsWindow(page or "home")
     w.server = listen(w)
     w.show()
+    if row:
+        w.go(page, focus=row)
     for sig in (signal.SIGINT, signal.SIGTERM):
         GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, sig, lambda: w.close() or True)
     return app.exec_()

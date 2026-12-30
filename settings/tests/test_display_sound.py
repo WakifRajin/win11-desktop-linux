@@ -214,19 +214,39 @@ class Screens(unittest.TestCase):
         p = go("display")
         self.assertTrue(wait(lambda: p.state))
         p._picked(p.state.by_connector("eDP-1"))
-        self.assertTrue(p.hdr_row.isHidden() and p.vary_row.isHidden() and p.under_row.isHidden())
+        self.assertTrue(p.hdr_row.isHidden())
         self.assertFalse(p.bright_row.isHidden())
         p._picked(p.state.by_connector("HDMI-1"))
-        self.assertFalse(p.hdr_row.isHidden() or p.vary_row.isHidden() or p.under_row.isHidden())
+        self.assertFalse(p.hdr_row.isHidden())
+        self.change(p, p.hdr.click, "color-mode", 1)
+
+    def change(self, p, how, key, value):
+        """how() asks the desktop for this value, for the television."""
+        p._picked(p.state.by_connector("HDMI-1")) if hasattr(p, "_picked") else p.choose(p.state.by_connector("HDMI-1"))
+        how()
+        tv = next(m for l in sent("ApplyMonitorsConfig")[-1][2][2] for m in l[5] if m[0] == "HDMI-1")
+        self.assertEqual(tv[1] if key == "mode" else tv[2][key], value)
+        old = p.state
+        self.assertTrue(wait(lambda: p.state is not old))
+
+    def test_advanced_page(self):
+        p = go("advanced-display")
+        self.assertTrue(wait(lambda: p.state))
+        self.assertFalse(p.which_row.isHidden())
+        p.which._pick("eDP-1")
+        self.assertEqual(p.selected.connector, "eDP-1")
+        self.assertTrue(all(w.isHidden() for w in p.optional() if w is not p.which_row))
+        self.assertIn("only one refresh rate", p.rate_row.b.text())
+        p.which._pick("HDMI-1")
+        self.assertFalse(any(w.isHidden() for w in p.optional() if w is not p.privacy_row))
         facts = dict(p.facts.pairs)
         self.assertEqual((facts["Connection"], facts["Screen size"], facts["Color space"]), ("HDMI (HDMI-1)", "54.6″ (1210 × 680 mm)", "Standard dynamic range (SDR)"))
-        for switch, key, value in ((p.hdr, "color-mode", 1), (p.under, "underscanning", True)):
-            p._picked(p.state.by_connector("HDMI-1"))
-            switch.click()
-            tv = next(m for l in sent("ApplyMonitorsConfig")[-1][2][2] for m in l[5] if m[0] == "HDMI-1")
-            self.assertEqual(tv[2][key], value)
-            old = p.state
-            self.assertTrue(wait(lambda: p.state is not old))
+        for how, key, value in ((lambda: p.rate._pick("3840x2160@60.0"), "mode", "3840x2160@60.0"), (p.vary.click, "mode", "3840x2160@120.0+vrr"), (p.under.click, "underscanning", True),
+                                (lambda: p.colors._pick(1), "color-mode", 1), (lambda: p.range._pick(3), "rgb-range", 3)):
+            self.change(p, how, key, value)
+        q = go("display")
+        self.assertTrue(wait(lambda: q.selected))
+        self.assertEqual(q.selected.connector, "HDMI-1", "the display chosen on one page is the chosen one on the other")
 
     def test_backlight_and_night_light(self):
         p = go("display")

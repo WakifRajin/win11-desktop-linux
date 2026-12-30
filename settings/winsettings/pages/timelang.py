@@ -14,7 +14,7 @@ from ..machine import size_text
 from ..packages import output
 from ..system import INTERFACE, KEYBOARD, G
 from ..widgets import FlatButton, FluentDialog, FluentMenu, PushButton
-from .personalization import Panel
+from ..common import Panel
 
 INPUT, DATE, REGION, CALENDAR = "org.gnome.desktop.input-sources", "org.gnome.desktop.datetime", "org.gnome.system.locale", "org.gnome.desktop.calendar"
 CLOCK = (system.SYSTEM, "org.freedesktop.timedate1", "/org/freedesktop/timedate1", "org.freedesktop.timedate1")

@@ -14,7 +14,8 @@ NAME, PATH, IFACE = "org.gnome.Mutter.DisplayConfig", "/org/gnome/Mutter/Display
 APPLY = "(uua(iiduba(ssa{sv}))a{sv})"
 CHECK, TEMPORARY, PERSISTENT = 0, 1, 2
 LOGICAL, PHYSICAL, UI_LOGICAL = 1, 2, 3         # the last one is Ubuntu's fractional scaling on X11
-SDR, HDR = 0, 1              # colour modes: the normal one, and BT.2100
+SDR, HDR, NATIVE = 0, 1, 2   # colour modes: the normal one, BT.2100, and all the colours the screen has
+RANGES = {1: "Automatic", 2: "Full", 3: "Limited"}
 TURNS = {0: "Landscape", 1: "Portrait", 2: "Landscape (flipped)", 3: "Portrait (flipped)"}
 
 
@@ -39,6 +40,8 @@ class Monitor:
         self.color_mode, self.color_modes = p.get("color-mode"), list(p.get("supported-color-modes", []))
         self.rgb_range = p.get("rgb-range")
         self.leased = p.get("is-for-lease", False)
+        self.privacy = p.get("privacy-screen-state")        # (on, locked by a switch on the computer)
+        self.slowest = p.get("min-refresh-rate", 0)         # of a variable rate
         self.mm = (p.get("width-mm", 0), p.get("height-mm", 0))
         now = next((m for m in self.modes if m.current), None)
         self.best = next((m for m in self.modes if m.preferred), self.modes[0] if self.modes else None)
@@ -312,7 +315,13 @@ class State:
                 m.use_mode(m.partner(on))
 
     def set_hdr(self, monitor, on):
-        monitor.color_mode = HDR if on else SDR
+        self.set_colors(monitor, HDR if on else SDR)
+
+    def set_colors(self, monitor, mode):
+        monitor.color_mode = mode
+
+    def set_range(self, monitor, value):
+        monitor.rgb_range = value
 
     def set_underscan(self, monitor, on):
         monitor.underscan = on

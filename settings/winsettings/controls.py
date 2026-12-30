@@ -5,6 +5,7 @@ from PyQt5.QtWidgets import (QAbstractButton, QApplication, QHBoxLayout, QLabel,
                              QVBoxLayout, QWidget)
 
 from .frames import Beat, Move
+from .finding import slug
 from .icons import glyph
 from .glass import SIDE, TOP, paint_flyout
 from .theme import T
@@ -635,7 +636,6 @@ class Expander(QWidget):
         outer.addWidget(self.hold)
         self._k = 1.0 if open_ else 0.0
         self.anim = Move(self, "k")
-        self.anim.setDuration(210)
         self.anim.setEasingCurve(QEasingCurve.OutCubic)
         self.body.installEventFilter(self)
         self.chevron.turn = self._k
@@ -699,6 +699,12 @@ class Expander(QWidget):
         self.chevron.update()
         self._fit()
         self.update()
+        if self.anim.running():
+            # The page takes on the new height now. Later would be after the next picture, which then shows cards in wrong places.
+            box = self
+            while box is not None and not isinstance(box, QScrollArea):
+                QApplication.sendEvent(box, QEvent(QEvent.LayoutRequest))
+                box = box.parentWidget()
 
     k = pyqtProperty(float, _get, _set)
 
@@ -712,6 +718,7 @@ class Expander(QWidget):
         if not animate or not self.isVisible() or not animations_on():
             self._set(1.0 if on else 0.0)
             return
+        self.anim.setDuration(300 if on else 200)
         self.anim.setStartValue(self._k)
         self.anim.setEndValue(1.0 if on else 0.0)
         self.anim.start()
@@ -1089,7 +1096,7 @@ class Page(Scroll):
     def point_at(self, title):
         """Scrolls to the row with this title, opening the expander it is in."""
         for w in self.sheet.findChildren(Row):
-            if w.a.text().casefold() != title.casefold():
+            if slug(w.a.text()) != slug(title):
                 continue
             p = w.parentWidget()
             while p is not None and p is not self.sheet:

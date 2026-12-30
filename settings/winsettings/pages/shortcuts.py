@@ -5,6 +5,7 @@ from PyQt5.QtWidgets import QAbstractButton, QHBoxLayout, QSizePolicy, QVBoxLayo
 
 from .. import keys
 from ..controls import Expander, Page, Row, clear_layout, keyboard_used
+from ..finding import slug
 from ..system import G
 from ..theme import T
 from ..widgets import FlatButton, FluentDialog, FluentMenu, PushButton, TextField, focus_ring, rounded
@@ -383,6 +384,16 @@ class Shortcuts(Page):
 
     def opened(self):
         self.sync()
+
+    def point_at(self, title):
+        """The lines of a closed group are not there before it is opened."""
+        self.find.clear()
+        self.search()
+        for e in self.groups:
+            if any(slug(a.name) == slug(title) for a in e.actions):
+                e.set_open(True, animate=False)
+                break
+        return super().point_at(title)
 
     def sync(self):
         for line in self.lines + self.results:

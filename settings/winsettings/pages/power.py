@@ -9,7 +9,7 @@ from ..batterygraph import BatteryGraph, summary
 from ..controls import Bar, DropButton, Label, Page, Slider, Switch
 from ..powerdata import DEVICE, ROOT, UPOWER, span_text, state_text
 from ..system import INTERFACE, POWER, SESSION_IDLE, G
-from .personalization import Panel
+from ..common import Panel
 
 MODES = {"power-saver": "Best power efficiency", "balanced": "Balanced", "performance": "Best performance"}
 # The daemon has had two names; tuned answers to both.

@@ -2,23 +2,16 @@
 import os
 
 from PyQt5.QtCore import QDateTime, QLocale, QRectF, Qt
-from PyQt5.QtGui import QColor, QFont, QPainter
-from PyQt5.QtWidgets import QColorDialog, QFileDialog, QGridLayout, QHBoxLayout, QVBoxLayout, QWidget
+from PyQt5.QtGui import QColor, QFont
+from PyQt5.QtWidgets import QColorDialog, QFileDialog, QGridLayout, QWidget
 
 from .. import looks, system
 from ..common import ScreenPicture
-from ..controls import DropButton, Flow, InfoBar, Label, Page, Row, Swatch, Tile, clear_layout
+from ..controls import DropButton, Flow, InfoBar, Page, Row, Swatch, Tile, clear_layout
 from ..pictures import path_of, thumb, wallpaper
 from ..system import BACKGROUND, INTERFACE, NOTIFICATIONS, G
 from ..theme import T
-from ..widgets import PushButton, rounded
-
-
-class Panel(QWidget):
-    """A plain card that holds anything."""
-
-    def paintEvent(self, _):
-        rounded(QPainter(self), self.rect(), 5, T.card, T.card_border)
+from ..widgets import PushButton
 
 
 class Previews(QWidget):
@@ -63,19 +56,8 @@ class Previews(QWidget):
 
 class Personalization(Page):
     def build(self):
-        top = self.add(Panel())
-        lay = QHBoxLayout(top)
-        lay.setContentsMargins(20, 18, 20, 18)
-        lay.setSpacing(28)
-        lay.addWidget(self.only_wide(ScreenPicture(290, 180, desktop=True), 800), 0, Qt.AlignTop)
-        side = QVBoxLayout()
-        side.addWidget(Label("Select a theme to apply", 14, weight=QFont.DemiBold))
-        side.addSpacing(6)
-        from ..themecards import ThemeCards
-        self.themes = ThemeCards(most=6, size=(124, 104))
-        side.addWidget(self.themes)
-        side.addStretch(1)
-        lay.addLayout(side, 1)
+        from ..themecards import ThemePanel
+        self.themes = self.add(ThemePanel()).themes
         self.link("picture", "Background", "Background image, color", "background")
         self.link("palette", "Colors", "Accent color, light and dark mode", "colors")
         self.link("brush", "Themes", "Ready looks, icons, mouse cursor", "themes")

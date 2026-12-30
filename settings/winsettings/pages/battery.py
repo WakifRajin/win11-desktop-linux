@@ -9,7 +9,7 @@ from ..batterygraph import BatteryGraph, summary
 from ..controls import Bar, DropButton, InfoBar, Label, Page
 from ..forms import Facts
 from ..powerdata import DEVICE, UPOWER, span_text, state_text
-from .personalization import Panel
+from ..common import Panel
 
 RANGES = [(3600, "Last hour"), (6 * 3600, "Last 6 hours"), (86400, "Last 24 hours"), (7 * 86400, "Last 7 days")]
 

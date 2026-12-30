@@ -4,6 +4,7 @@ from PyQt5.QtGui import QFont, QPainter
 from PyQt5.QtWidgets import QAbstractButton, QHBoxLayout, QWidget
 
 from .. import displays, system, wayland
+from ..common import Panel
 from ..controls import DropButton, InfoBar, Label, Page, Slider, Switch, keyboard_used
 from ..forms import Facts
 from ..system import COLOR, MUTTER, G
@@ -152,10 +153,97 @@ class Badge(QAbstractButton):
         p.drawText(self.rect(), Qt.AlignCenter, self.text())
 
 
-class Display(Page):
-    def build(self):
+class Screens(Page):
+    """What Display and Advanced display share: reading the displays, the chosen one, and asking for a change."""
+    chosen = None           # the connector of the display chosen last, on either page
+
+    def start(self):
         self.state, self.selected, self.borrowed, self.mm = None, None, set(), {}
         self.trouble = self.add(InfoBar())
+
+    def follow(self):
+        """Reads the displays, now and whenever they change."""
+        system.bus(SESSION, lambda con: con and con.signal_subscribe(displays.NAME, displays.IFACE, "MonitorsChanged", displays.PATH, None, 0,
+                                                                     lambda *a: QTimer.singleShot(250, self.load)))
+        self.load()
+
+    def usable(self, yes):
+        """Whether the desktop lets Settings change the displays."""
+
+    def choose(self, m):
+        self.selected, Screens.chosen = m, m.connector
+        self.sync()
+
+    def again(self):
+        """Opened again: the other page may have chosen another display."""
+        m = self.state and self.state.by_connector(Screens.chosen)
+        if m and m is not self.selected:
+            self.selected = m
+            self.sync()
+
+    # -- reading
+    def load(self):
+        if system.has("xrandr"):
+            system.run(["xrandr", "--verbose"], self._from_xrandr)
+        system.call(SESSION, displays.NAME, displays.PATH, displays.IFACE, "GetCurrentState", None, self._loaded)
+
+    def _loaded(self, raw, error):
+        if error or not raw:
+            self.trouble.say("Your desktop does not let Settings change the displays. " + str(error or ""), "caution")
+            self.usable(False)
+            return
+        self.trouble.say("")            # a failed reading before must not stay
+        self.usable(True)
+        keep = Screens.chosen or (self.selected and self.selected.connector)
+        self.state = displays.State(raw)
+        self.selected = self.state.by_connector(keep) or self._here() or next((m for m in self.state.used if m.primary), None) or (self.state.used or self.state.monitors or [None])[0]
+        self.sync()
+
+    def _from_xrandr(self, text, _):
+        self.borrowed, self.mm = displays.borrowed(text), displays.sizes(text)
+        if self.state and self.selected:
+            self.sync()
+
+    def _here(self):
+        """The display this window is on, so that a change is seen where it is made."""
+        handle = self.win.windowHandle()
+        m = self.state.by_connector(handle.screen().name()) if handle and handle.screen() else None
+        return m if m and m.on else None
+
+    # -- changing
+    def change(self, how):
+        if not self.state or not self.selected:
+            return
+        try:
+            how(self.state, self.selected)
+        except ValueError as e:
+            self.win.tell("Display", str(e))
+            self.load()
+            return
+        self.ask_for()
+
+    def ask_for(self):
+        """The desktop itself then asks to keep the change and takes it back after a while without an answer.
+        That also works when the change made this window unusable."""
+        bad = self.state.zoomed(self.borrowed)
+        if bad:
+            self.win.tell("Display", f"This scale does not work together with {bad.name}.",
+                          "That display is connected to the second graphics chip of this computer. X11 cannot scale its picture, so it would "
+                          "be zoomed in. Use 100% on every display while it is connected. Different scales need a Wayland session, which "
+                          "can be chosen when you sign in.")
+            self.load()
+            return
+
+        def done(_, error):
+            if error:
+                self.win.tell("Display", "This display setting cannot be used.", str(error))
+            self.load()
+        system.call(SESSION, displays.NAME, displays.PATH, displays.IFACE, "ApplyMonitorsConfig", self.state.request(displays.PERSISTENT), done, write=True)
+
+
+class Display(Screens):
+    def build(self):
+        self.start()
         self.arrange = self.add(Arrangement())
         self.arrange.picked.connect(self._picked)
         self.arrange.dropped.connect(self._dropped)
@@ -206,67 +294,31 @@ class Display(Page):
         self.turn = DropButton(list(displays.TURNS.items()), 0)
         self.row("rotate", "Display orientation", "", self.turn)
         self.turn.chosen.connect(lambda v: self.change(lambda s, m: s.set_turn(m, v)))
-        self.rate = DropButton()
-        self.row("rate", "Refresh rate", "A higher rate gives smoother motion, but also uses more power", self.rate)
-        self.rate.chosen.connect(lambda v: self.change(lambda s, m: s.set_mode(m, next(x for x in m.modes if x.id == v))))
-        self.vary = Switch()
-        self.vary_row = self.row("rate", "Variable refresh rate", "The display follows the pace of what is shown, which makes games and videos smoother", self.vary)
-        self.vary.clicked.connect(lambda v: self.change(lambda s, m: s.set_variable(m, v)))
-        self.under = Switch()
-        self.under_row = self.row("display", "Underscanning", "Shrinks the picture for a TV that cuts off its edges", self.under)
-        self.under.clicked.connect(lambda v: self.change(lambda s, m: s.set_underscan(m, v)))
         self.multi = self.expander("displays", "Multiple displays", "Choose the presentation mode for your displays")
         self.main = Check("Make this my main display")
         self.main.clicked.connect(self._main)
         self.multi.row("Main display", "It shows the desktop icons, and the status icons of the taskbar", self.main)
         self.section("Related settings")
-        self.info = self.expander("display", "Advanced display", "Display information, refresh rate")
-        self.facts = Facts()
-        self.info.add(self.facts)
+        self.link("display", "Advanced display", "Display information, refresh rate", "advanced-display")
         self.link("chip", "Graphics", "Graphics cards, and which one an app uses", "graphics")
         self.link("palette", "Color profiles", "Manage the color profiles of your displays and printers", "color-profiles")
-        for w in (self.hdr_row, self.fraction_row, self.vary_row, self.under_row):
+        for w in (self.hdr_row, self.fraction_row):
             w.hide()
         self.scale_row.setEnabled(False)
-        system.bus(SESSION, lambda con: con and con.signal_subscribe(displays.NAME, displays.IFACE, "MonitorsChanged", displays.PATH, None, 0,
-                                                                     lambda *a: QTimer.singleShot(250, self.load)))
-        self.load()
+        self.follow()
 
-    # -- reading
-    def load(self):
-        if system.has("xrandr"):
-            system.run(["xrandr", "--verbose"], self._from_xrandr)
-        system.call(SESSION, displays.NAME, displays.PATH, displays.IFACE, "GetCurrentState", None, self._loaded)
+    def usable(self, yes):
+        self.arrange.setVisible(yes)
+        self.tools.setVisible(yes)
 
-    def _loaded(self, raw, error):
-        if error or not raw:
-            self.trouble.say("Your desktop does not let Settings change the displays. " + str(error or ""), "caution")
-            self.arrange.hide()
-            self.tools.hide()
-            return
-        self.trouble.say("")            # a failed reading before must not stay
-        self.arrange.show()
-        self.tools.show()
-        keep = self.selected.connector if self.selected else None
-        self.state = displays.State(raw)
-        self.selected = self.state.by_connector(keep) or self._here() or next((m for m in self.state.used if m.primary), None) or (self.state.used or self.state.monitors or [None])[0]
+    def ask_for(self):
         self.apply.hide()
-        self.sync()
-
-    def _from_xrandr(self, text, _):
-        self.borrowed, self.mm = displays.borrowed(text), displays.sizes(text)
-        if self.state and self.selected:
-            self.show_facts()
-
-    def _here(self):
-        """The display this window is on, so that a change is seen where it is made."""
-        handle = self.win.windowHandle()
-        m = self.state.by_connector(handle.screen().name()) if handle and handle.screen() else None
-        return m if m and m.on else None
+        super().ask_for()
 
     def sync(self):
         s, m = self.state, self.selected
         many = len(s.monitors) > 1
+        self.apply.hide()
         self.arrange.show_state(s, m)
         number = s.monitors.index(m) + 1 if m else 0
         self.hint.setText(f"Display {number} is selected: {m.name}. Select another one to change its settings, or drag them to rearrange." if many and m
@@ -287,41 +339,12 @@ class Display(Page):
         self.scale_row.setEnabled(len(choices) > 1)
         self.scale_row.set_text("Change the size of text, apps, and other items" if len(choices) > 1 else "This resolution only fits a scale of 100%")
         self.turn.set_value(m.turn % 4)
-        self.rate.set_choices([(x.id, f"{x.rate:.2f} Hz".replace(".00 ", " ")) for x in m.rates()], m.mode.id)
         self.main.setChecked(m.primary)
         self.main.setEnabled(not m.primary and m.on)
         self.hdr_row.setVisible(m.on and m.can_hdr)
         self.hdr.setChecked(m.color_mode == displays.HDR)
-        self.vary_row.setVisible(m.on and m.can_vary())
-        self.vary.setChecked(m.mode.variable)
-        self.under_row.setVisible(m.on and m.underscan is not None)
-        self.under.setChecked(bool(m.underscan))
         self.show_fraction()
         self.show_brightness()
-        self.show_facts()
-
-    def show_facts(self):
-        s, m = self.state, self.selected
-        mm = m.mm if all(m.mm) else self.mm.get(m.connector, (0, 0))
-        kind = displays.connection(m.connector)
-        rate = f"{m.mode.rate:.2f} Hz".replace(".00 ", " ")
-        pairs = [("Display name", m.name), ("Connection", f"{kind} ({m.connector})" if kind else m.connector)]
-        pairs += [(k, v) for k, v in (("Manufacturer", m.vendor), ("Model", m.product)) if v and v != "unknown"]
-        if m.serial and m.serial.strip("0x") and m.serial != "unknown":
-            pairs.append(("Serial number", m.serial))
-        if displays.inches(mm):
-            pairs.append(("Screen size", f"{displays.inches(mm)} ({mm[0]} × {mm[1]} mm)"))
-        if m.on:
-            pairs += [("Desktop mode", f"{m.mode.w} × {m.mode.h}, {rate}"), ("Refresh rate", f"Variable, up to {rate}" if m.mode.variable else rate),
-                      ("Scale", displays.percent(m.scale))]
-        else:
-            pairs.append(("Desktop mode", "This display is not used"))
-        if m.best:
-            pairs.append(("Recommended resolution", f"{m.best.w} × {m.best.h}"))
-        if m.color_mode is not None:
-            pairs.append(("Color space", "High dynamic range (HDR)" if m.color_mode == displays.HDR else "Standard dynamic range (SDR)"))
-        self.facts.set_pairs(pairs)
-        self.info.set_text(f"Display information for display {s.monitors.index(m) + 1}" if len(s.monitors) > 1 else "Display information, refresh rate")
 
     # -- brightness, night light, fractional scaling
     def backlight(self):
@@ -380,42 +403,11 @@ class Display(Page):
             self.show_fraction()
             QTimer.singleShot(400, self.load)       # the window manager offers other sizes now
 
-    # -- changing
-    def change(self, how):
-        if not self.state or not self.selected:
-            return
-        try:
-            how(self.state, self.selected)
-        except ValueError as e:
-            self.win.tell("Display", str(e))
-            self.load()
-            return
-        self.ask_for()
-
     def _kind(self, v):
         self.change(lambda s, m: s.set_kind(v))
 
     def _main(self):
         self.change(lambda s, m: s.make_primary(m))
-
-    def ask_for(self):
-        """The desktop itself then asks to keep the change and takes it back after a while without an answer.
-        That also works when the change made this window unusable."""
-        self.apply.hide()
-        bad = self.state.zoomed(self.borrowed)
-        if bad:
-            self.win.tell("Display", f"This scale does not work together with {bad.name}.",
-                          "That display is connected to the second graphics chip of this computer. X11 cannot scale its picture, so it would "
-                          "be zoomed in. Use 100% on every display while it is connected. Different scales need a Wayland session, which "
-                          "can be chosen when you sign in.")
-            self.load()
-            return
-
-        def done(_, error):
-            if error:
-                self.win.tell("Display", "This display setting cannot be used.", str(error))
-            self.load()
-        system.call(SESSION, displays.NAME, displays.PATH, displays.IFACE, "ApplyMonitorsConfig", self.state.request(displays.PERSISTENT), done, write=True)
 
     def identify(self):
         from PyQt5.QtGui import QGuiApplication
@@ -444,15 +436,116 @@ class Display(Page):
     def opened(self):
         self.screen.refresh()
         self.config.refresh()
+        self.again()
 
     def _picked(self, m):
-        self.selected = m
-        self.sync()
+        self.choose(m)
 
     def _dropped(self, m):
-        self.selected = m
-        self.sync()
+        self.choose(m)
         self.apply.show()
+
+
+def rate_text(rate):
+    return f"{rate:.2f} Hz".replace(".00 ", " ")
+
+
+class AdvancedDisplay(Screens):
+    def build(self):
+        self.start()
+        self.which = DropButton(most=340)
+        self.which.chosen.connect(lambda c: self.choose(self.state.by_connector(c)))
+        self.which_row = self.row("displays", "Select a display to view or change its settings", "", self.which)
+        self.section("Display information")
+        self.facts = Facts()
+        card = self.add(Panel())
+        lay = QHBoxLayout(card)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.addWidget(self.facts)
+        self.link("chip", "Display adapter properties", "Graphics cards, and which one an app uses", "graphics")
+        self.section("Refresh rate")
+        self.rate = DropButton()
+        self.rate_row = self.row("rate", "Choose a refresh rate", "A higher rate gives smoother motion, but also uses more power", self.rate)
+        self.rate.chosen.connect(lambda v: self.change(lambda s, m: s.set_mode(m, next(x for x in m.modes if x.id == v))))
+        self.vary = Switch()
+        self.vary_row = self.row("rate", "Variable refresh rate", "The display follows the pace of what is shown, which makes games and videos smoother", self.vary)
+        self.vary.clicked.connect(lambda v: self.change(lambda s, m: s.set_variable(m, v)))
+        self.colors_title = self.section("Color")
+        self.colors = DropButton()
+        self.colors_row = self.row("palette", "Color mode", "How many colors apps can use on this display", self.colors)
+        self.colors.chosen.connect(lambda v: self.change(lambda s, m: s.set_colors(m, v)))
+        self.range = DropButton(list(displays.RANGES.items()))
+        self.range_row = self.row("sliders", "RGB range", "Choose another one if black looks gray, or if dark parts are all black", self.range)
+        self.range.chosen.connect(lambda v: self.change(lambda s, m: s.set_range(m, v)))
+        self.link("palette", "Color profiles", "Manage the color profile of this display", "color-profiles")
+        self.other_title = self.section("Picture")
+        self.under = Switch()
+        self.under_row = self.row("display", "Underscanning", "Shrinks the picture for a TV that cuts off its edges", self.under)
+        self.under.clicked.connect(lambda v: self.change(lambda s, m: s.set_underscan(m, v)))
+        privacy = G("org.gnome.desktop.privacy")
+        self.privacy = self.switch_for(privacy, "privacy-screen") if privacy and privacy.has("privacy-screen") else None
+        self.privacy_row = self.row("lock", "Privacy screen", "People beside you cannot read what is on the display", self.privacy) if self.privacy else None
+        for w in self.optional():
+            w.hide()
+        self.follow()
+
+    def optional(self):
+        """What only some displays and desktops offer."""
+        return [w for w in (self.which_row, self.vary_row, self.colors_row, self.range_row, self.other_title, self.under_row, self.privacy_row) if w]
+
+    def usable(self, yes):
+        self.rate_row.setEnabled(yes)
+
+    def opened(self):
+        self.again()
+
+    def sync(self):
+        s, m = self.state, self.selected
+        self.which_row.setVisible(len(s.monitors) > 1)
+        self.which.set_choices([(x.connector, f"Display {n + 1}: {x.name}") for n, x in enumerate(s.monitors)], m and m.connector)
+        self.rate_row.setEnabled(bool(m and m.on))
+        if not m:
+            return
+        rates = [(x.id, rate_text(x.rate)) for x in m.rates()]
+        self.rate.set_choices(rates, m.mode.id)
+        self.rate_row.set_text("A higher rate gives smoother motion, but also uses more power" if len(rates) > 1 else "This display has only one refresh rate at this resolution")
+        self.vary_row.setVisible(m.on and m.can_vary())
+        self.vary.setChecked(m.mode.variable)
+        names = {displays.SDR: "Standard", displays.HDR: "High dynamic range (HDR)", displays.NATIVE: "All colors of the display"}
+        modes = [(v, names[v]) for v in m.color_modes if v in names]
+        self.colors_row.setVisible(m.on and len(modes) > 1)
+        self.colors.set_choices(modes, m.color_mode)
+        self.range_row.setVisible(m.on and m.rgb_range in displays.RANGES)
+        self.range.set_value(m.rgb_range)
+        self.under_row.setVisible(m.on and m.underscan is not None)
+        self.under.setChecked(bool(m.underscan))
+        if self.privacy_row:
+            self.privacy_row.setVisible(m.on and m.privacy is not None)
+            self.privacy_row.setEnabled(not (m.privacy and m.privacy[1]))
+        self.other_title.setVisible(any(w and not w.isHidden() for w in (self.under_row, self.privacy_row)))
+        self.show_facts()
+
+    def show_facts(self):
+        m = self.selected
+        mm = m.mm if all(m.mm) else self.mm.get(m.connector, (0, 0))
+        kind = displays.connection(m.connector)
+        rate = rate_text(m.mode.rate)
+        pairs = [("Display name", m.name), ("Connection", f"{kind} ({m.connector})" if kind else m.connector)]
+        pairs += [(k, v) for k, v in (("Manufacturer", m.vendor), ("Model", m.product)) if v and v != "unknown"]
+        if m.serial and m.serial.strip("0x") and m.serial != "unknown":
+            pairs.append(("Serial number", m.serial))
+        if displays.inches(mm):
+            pairs.append(("Screen size", f"{displays.inches(mm)} ({mm[0]} × {mm[1]} mm)"))
+        if m.on:
+            pairs += [("Desktop mode", f"{m.mode.w} × {m.mode.h}, {rate}"), ("Refresh rate", (f"Variable, {m.slowest} to {rate}" if m.slowest else f"Variable, up to {rate}") if m.mode.variable else rate),
+                      ("Scale", displays.percent(m.scale))]
+        else:
+            pairs.append(("Desktop mode", "This display is not used"))
+        if m.best:
+            pairs.append(("Recommended resolution", f"{m.best.w} × {m.best.h}"))
+        if m.color_mode is not None:
+            pairs.append(("Color space", "High dynamic range (HDR)" if m.color_mode == displays.HDR else "Standard dynamic range (SDR)"))
+        self.facts.set_pairs(pairs)
 
 
 class NightLight(Page):

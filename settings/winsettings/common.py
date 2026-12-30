@@ -12,6 +12,13 @@ from .theme import T
 from .widgets import LinkButton, elide, focus_ring, rounded
 
 
+class Panel(QWidget):
+    """A plain card that holds anything."""
+
+    def paintEvent(self, _):
+        rounded(QPainter(self), self.rect(), 5, T.card, T.card_border)
+
+
 class ScreenPicture(QWidget):
     """A small screen with the current background and, larger, a hint of the desktop."""
 

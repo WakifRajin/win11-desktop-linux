@@ -15,7 +15,7 @@ from ..widgets import TextField
 from .connection import open_properties
 from .hotspot import turn_hotspot
 from .netbase import NetPage, push
-from .personalization import Panel
+from ..common import Panel
 
 PROXY = "org.gnome.system.proxy"
 

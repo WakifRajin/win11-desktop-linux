@@ -5,8 +5,8 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 
 if sys.argv[1:] == ["--search-entries"]:     # for the search in Start, which wants an answer at once
-    from winsettings import catalog
-    print(catalog.entries_json())
+    from winsettings import finding
+    print(finding.entries_json())
     sys.exit()
 
 from winsettings.app import main  # noqa: E402

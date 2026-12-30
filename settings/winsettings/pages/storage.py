@@ -60,11 +60,25 @@ class Storage(Page):
         self.switch("", "Empty the trash automatically", "", p, "remove-old-trash-files", into=tidy)
         self.choice("", "Delete files that are older than", "", p, "old-files-age", [(1, "1 day"), (7, "7 days"), (14, "14 days"), (30, "30 days"), (60, "60 days")], into=tidy)
         self.link("delete", "Temporary files", "Choose what to delete now", "temporary-files")
+        self.previews_and_warning()
         self.link("drive", "Disks & volumes", "Drives, their health and partitions", "disks")
         if system.has("baobab"):
             self.link("search", "Find large folders", "Open Disk Usage Analyzer", lambda: system.start(["baobab"]))
         self.more = self.expander("drive", "Storage used on other drives", "")
         self.more.hide()        # until there is one, rather than appearing and going away
+
+    def previews_and_warning(self):
+        t, h = G("org.gnome.desktop.thumbnail-cache"), G("org.gnome.settings-daemon.plugins.housekeeping")
+        if t:
+            kept = self.expander("picture", "File previews", "Small pictures of your files, kept so that folders open faster")
+            self.switch("", "Make previews", "Off: files show the icon of their kind", G("org.gnome.desktop.thumbnailers"), "disable-all", on=False, off=True, into=kept)
+            self.choice("", "Delete previews that are older than", "", t, "maximum-age", [(30, "30 days"), (90, "90 days"), (180, "180 days"), (365, "1 year"), (-1, "Never")], into=kept)
+            self.choice("", "Space for previews", "", t, "maximum-size", [(128, "128 MB"), (256, "256 MB"), (512, "512 MB"), (1024, "1 GB"), (-1, "No limit")], into=kept)
+        if h.has("free-percent-notify"):
+            low = self.expander("warning", "Low space warning", "A notification when a drive is almost full")
+            self.slider("", "Warn when less than this is free", "", h, "free-percent-notify", 0, 25, scale=100, label=lambda v: f"{v:.0f}%" if v else "Off", into=low)
+            self.choice("", "But not while there is still more than", "", h, "free-size-gb-no-notify", [(1, "1 GB"), (2, "2 GB"), (5, "5 GB"), (10, "10 GB"), (20, "20 GB")], into=low)
+            self.choice("", "Warn again after", "", h, "min-notify-period", [(10, "10 minutes"), (60, "1 hour"), (240, "4 hours"), (1440, "1 day")], into=low)
 
     def opened(self):
         self.drives()

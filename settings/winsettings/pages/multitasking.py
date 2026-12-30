@@ -1,6 +1,6 @@
 """System > Multitasking."""
 from .. import system
-from ..controls import DropButton, InfoBar, Page
+from ..controls import DropButton, InfoBar, Page, Slider
 from ..system import MUTTER, WM, G
 from ..widgets import Check
 
@@ -68,12 +68,67 @@ class Multitasking(Page):
             self.kept.append(only)
         for w in self.kept:
             w.setVisible(not kept)
+        self.window_ways(m)
         self.section("More")
         if system.taskbar_on() and t.has("shake-to-minimize"):
             self.switch("windows", "Title bar window shake", "When I grab a window's title bar and shake it, minimize all other windows", t, "shake-to-minimize")
         if system.taskbar_on() and t.has("windows-keys"):
             self.switch("keyboard", "Windows keyboard shortcuts", "Super + A for quick settings, N for notifications, S to search, and more", t, "windows-keys")
         self.switch("cursor", "Hot corner", "Open the overview by moving the pointer to the top left corner", G(system.INTERFACE), "enable-hot-corners")
+
+    def window_ways(self, m):
+        """Title bars, and how a window comes to the front."""
+        w = G(WM)
+        self.section("Windows and title bars")
+        bars = self.expander("windows", "Title bars", "What clicks on the bar at the top of a window do")
+        clicks = [("toggle-maximize", "Maximize or restore"), ("toggle-maximize-vertically", "Maximize the height"), ("toggle-maximize-horizontally", "Maximize the width"),
+                  ("minimize", "Minimize"), ("lower", "Send behind other windows"), ("menu", "Open the window menu"), ("none", "Nothing")]
+        for key, title in (("double", "Double-click"), ("middle", "Click with the middle button"), ("right", "Right-click")):
+            self.choice("", title, "", w, f"action-{key}-click-titlebar", clicks, into=bars)
+        if not system.taskbar_on():         # the taskbar puts them on the right, as on Windows
+            self.buttons(w, bars)
+        self.choice("", "Hold this key to move a window from anywhere in it", "Drag with the mouse while it is held", w, "mouse-button-modifier",
+                    [("<Super>", "Windows key"), ("<Alt>", "Alt"), ("", "Off")], into=bars)
+        self.switch("", "Resize with that key and the right button", "Off: the middle button resizes", w, "resize-with-right-button", into=bars)
+        front = self.expander("cursor", "Choosing a window", "How a window becomes the one you type in")
+        self.choice("", "A window becomes active", "", w, "focus-mode", [("click", "When I click it"), ("sloppy", "When I point at it"), ("mouse", "Only while I point at it")], into=front)
+        lift = self.switch("", "Bring it to the front when I point at it", "", w, "auto-raise", into=front)
+        delay = Slider(0, 2000, 500, 100, lambda v: f"{v / 1000:.1f} s")
+        self.bind(w, "auto-raise-delay", delay.set_value)
+        delay.chosen.connect(lambda v: w.set("auto-raise-delay", int(v)))
+        wait = front.row("Wait before that", "", delay)
+        self.switch("", "Bring it to the front when I click inside it", "Off: only a click on its title bar does", w, "raise-on-click", into=front)
+        self.choice("", "New windows", "", w, "focus-new-windows", [("smart", "Become active"), ("strict", "Stay in the back when a terminal opened them")], into=front)
+
+        def fits(*_):
+            points = w.get("focus-mode") != "click"
+            lift and lift.setEnabled(points)
+            wait.setEnabled(points and bool(w.get("auto-raise")))
+        w.changed.connect(fits)
+        fits()
+        self.switch("scale", "Open new windows in the middle", "Off: where there is the most room", m, "center-new-windows")
+        self.switch("scale", "Maximize large new windows", "When a new window is nearly as large as the screen", m, "auto-maximize")
+        self.switch("windows", "Attach dialogs to their window", "Messages of an app move together with its window", m, "attach-modal-dialogs")
+        self.choice("clock", "Say that an app does not respond", "How long to wait for it", m, "check-alive-timeout", [(5000, "After 5 seconds"), (10000, "After 10 seconds"), (30000, "After 30 seconds"), (60000, "After 1 minute"), (0, "Never")])
+
+    @staticmethod
+    def buttons(w, card):
+        """The same buttons can be written in several ways, so what is shown comes from what the text means."""
+        ways = {"all": ":minimize,maximize,close", "close": ":close", "left": "close,minimize,maximize:"}
+
+        def kind(text):
+            left, _, right = text.partition(":")
+            names = [{x for x in part.split(",") if x in ("minimize", "maximize", "close")} for part in (left, right)]
+            return "left" if len(names[0]) == 3 else "all" if len(names[1]) == 3 else "close" if names == [set(), {"close"}] else "other"
+        d = DropButton()
+        listed = [("all", "Minimize, maximize and close"), ("close", "Only close"), ("left", "All of them, on the left")]
+
+        def show(text):
+            k = kind(text)
+            d.set_choices(listed + ([("other", "Set by you")] if k == "other" else []), k)
+        card.row("Buttons", "", d)
+        Page.bind(None, w, "button-layout", show)
+        d.chosen.connect(lambda k: k in ways and w.set("button-layout", ways[k]))
 
     def check(self, e, text, schema, key):
         c = Check("")

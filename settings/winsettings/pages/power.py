@@ -170,6 +170,9 @@ class Power(Page):
             then.chosen.connect(lambda v, what=what: s.set(what, v))
             self.then.append(r)
         self.switch("", "Dim the screen when inactive", "", s, "idle-dim", into=sleep)
+        low = self.slider("", "Brightness while dimmed", "", s, "idle-brightness", 0, 100, 5, label=lambda v: f"{v:.0f}%", into=sleep)
+        if low:
+            self.bind(s, "idle-dim", lambda v: low.setEnabled(bool(v)))
 
     @staticmethod
     def times(button, seconds):

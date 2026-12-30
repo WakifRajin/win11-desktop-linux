@@ -189,6 +189,8 @@ class Sound(Page):
         self.link("mixer", "Volume mixer", "Volume of each app that is playing sound", "volume-mixer")
         self.section("Alerts")
         self.switch("bell", "Alert sounds", "Play a sound for alerts and events", sound, "event-sounds")
+        self.switch("bell", "System beep", "For example when Backspace has nothing left to delete", G(system.WM), "audible-bell")
+        self.slider("keyboard", "Step of the volume keys", "How much one press changes the volume", G("org.gnome.settings-daemon.plugins.media-keys"), "volume-step", 1, 20, label=lambda v: f"{v:.0f}%")
         self.alerts()
         A.changed.connect(self.sync)
         sound.changed.connect(lambda k: self.sync())

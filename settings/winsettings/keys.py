@@ -22,7 +22,17 @@ GROUPS = (
         ("wm", "move-to-monitor-up", "Move window to the display above"), ("wm", "move-to-monitor-down", "Move window to the display below"),
         ("wm", "switch-windows", "Switch between windows"), ("wm", "switch-windows-backward", "Switch between windows, backwards"),
         ("wm", "switch-applications", "Switch between apps"), ("wm", "switch-applications-backward", "Switch between apps, backwards"),
-        ("wm", "switch-group", "Switch between windows of one app"), ("wm", "cycle-windows", "Go through windows in order"))),
+        ("wm", "switch-group", "Switch between windows of one app"), ("wm", "cycle-windows", "Go through windows in order"),
+        ("wm", "switch-group-backward", "Switch between windows of one app, backwards"), ("wm", "cycle-windows-backward", "Go through windows in order, backwards"),
+        ("wm", "cycle-group", "Go through the windows of one app in order"), ("wm", "cycle-group-backward", "Go through the windows of one app in order, backwards"),
+        ("wm", "maximize-vertically", "Maximize the height of the window"), ("wm", "maximize-horizontally", "Maximize the width of the window"),
+        ("wm", "always-on-top", "Keep window on top"), ("wm", "toggle-above", "Turn “always on top” on or off"), ("wm", "raise", "Bring window to the front"),
+        ("wm", "lower", "Send window behind the others"), ("wm", "raise-or-lower", "Bring window to the front, or behind when it is there"),
+        ("wm", "move-to-center", "Move window to the middle"), ("wm", "move-to-side-n", "Move window to the top edge"),
+        ("wm", "move-to-side-s", "Move window to the bottom edge"), ("wm", "move-to-side-w", "Move window to the left edge"),
+        ("wm", "move-to-side-e", "Move window to the right edge"), ("wm", "move-to-corner-nw", "Move window to the top left corner"),
+        ("wm", "move-to-corner-ne", "Move window to the top right corner"), ("wm", "move-to-corner-sw", "Move window to the bottom left corner"),
+        ("wm", "move-to-corner-se", "Move window to the bottom right corner"))),
     ("Desktops", "displays", (
         ("bar", "desktop-new", "New desktop"), ("bar", "desktop-close", "Close desktop"),
         ("bar", "desktop-left", "Previous desktop"), ("bar", "desktop-right", "Next desktop"),
@@ -32,27 +42,45 @@ GROUPS = (
         ("wm", "switch-to-workspace-last", "Go to the last desktop"),
         ("wm", "move-to-workspace-left", "Move window to the desktop on the left"), ("wm", "move-to-workspace-right", "Move window to the desktop on the right"),
         ("wm", "move-to-workspace-1", "Move window to desktop 1"), ("wm", "move-to-workspace-2", "Move window to desktop 2"),
-        ("wm", "move-to-workspace-last", "Move window to the last desktop"), ("shell", "toggle-overview", "Show all windows and desktops"))),
+        ("wm", "move-to-workspace-last", "Move window to the last desktop"), ("shell", "toggle-overview", "Show all windows and desktops"),
+        ("wm", "switch-to-workspace-up", "Go to the desktop above"), ("wm", "switch-to-workspace-down", "Go to the desktop below"),
+        ("wm", "move-to-workspace-up", "Move window to the desktop above"), ("wm", "move-to-workspace-down", "Move window to the desktop below"),
+        ("wm", "toggle-on-all-workspaces", "Show window on all desktops"),
+        ("shell", "shift-overview-up", "From desktops to windows, then to all apps"), ("shell", "shift-overview-down", "From all apps to windows, then to desktops"),
+        *(("wm", f"switch-to-workspace-{n}", f"Go to desktop {n}") for n in range(5, 13)),
+        *(("wm", f"move-to-workspace-{n}", f"Move window to desktop {n}") for n in range(3, 13)))),
     ("Start and taskbar", "taskbar", (
         ("bar", "open-settings", "Open Settings"), ("bar", "open-file-explorer", "Open File Explorer"),
         ("shell", "toggle-application-view", "Show all apps"), ("shell", "toggle-quick-settings", "Open quick settings"),
         ("shell", "toggle-message-tray", "Open notifications and calendar"), ("shell", "focus-active-notification", "Go to the newest notification"),
         ("wm", "panel-run-dialog", "Run a command"),
-        *(("shell", f"switch-to-application-{n}", f"Open app {n} on the taskbar") for n in range(1, 10)))),
+        *(("shell", f"switch-to-application-{n}", f"Open app {n} on the taskbar") for n in range(1, 10)),
+        *(("shell", f"open-new-window-application-{n}", f"New window of app {n} on the taskbar") for n in range(1, 10)))),
     ("Screenshots", "camera", (
         ("shell", "show-screenshot-ui", "Take a screenshot or record"), ("shell", "screenshot", "Screenshot of the whole screen"),
         ("shell", "screenshot-window", "Screenshot of the window"), ("shell", "show-screen-recording-ui", "Record the screen"))),
     ("Sound and media", "sound", (
         ("media", "volume-up", "Volume up"), ("media", "volume-down", "Volume down"), ("media", "volume-mute", "Mute"),
         ("media", "mic-mute", "Mute the microphone"), ("media", "play", "Play or pause"), ("media", "pause", "Pause"), ("media", "stop", "Stop"),
-        ("media", "next", "Next track"), ("media", "previous", "Previous track"), ("media", "media", "Open the music player"))),
+        ("media", "next", "Next track"), ("media", "previous", "Previous track"), ("media", "media", "Open the music player"),
+        ("media", "volume-up-quiet", "Volume up without a sound"), ("media", "volume-down-quiet", "Volume down without a sound"), ("media", "volume-mute-quiet", "Mute without a sound"),
+        ("media", "volume-up-precise", "Volume up in small steps"), ("media", "volume-down-precise", "Volume down in small steps"),
+        ("media", "playback-rewind", "Rewind"), ("media", "playback-forward", "Fast forward"), ("media", "playback-repeat", "Repeat"), ("media", "playback-random", "Shuffle"),
+        ("media", "eject", "Eject a disc"))),
     ("Apps and system", "apps", (
         ("media", "terminal", "Open Terminal"), ("media", "home", "Open the home folder"), ("media", "www", "Open the web browser"),
         ("media", "email", "Open email"), ("media", "calculator", "Open Calculator"), ("media", "control-center", "Open the system settings"),
-        ("media", "search", "Search"), ("media", "screensaver", "Lock this PC"), ("media", "logout", "Sign out"), ("media", "help", "Open help"))),
+        ("media", "search", "Search"), ("media", "screensaver", "Lock this PC"), ("media", "logout", "Sign out"), ("media", "help", "Open help"),
+        ("media", "suspend", "Sleep"), ("media", "hibernate", "Hibernate"), ("media", "power", "Power button"), ("media", "battery-status", "Show the battery level"),
+        ("media", "rfkill", "Airplane mode"), ("media", "rfkill-bluetooth", "Turn Bluetooth on or off"), ("wayland", "restore-shortcuts", "Take shortcuts back from an app that holds them"))),
     ("Typing and displays", "keyboard", (
         ("wm", "switch-input-source", "Next keyboard layout"), ("wm", "switch-input-source-backward", "Previous keyboard layout"),
-        ("mutter", "switch-monitor", "Project to another display"))),
+        ("mutter", "switch-monitor", "Project to another display"),
+        ("mutter", "rotate-monitor", "Rotate the display"), ("media", "rotate-video-lock", "Lock the rotation"),
+        ("media", "screen-brightness-up", "Brighter"), ("media", "screen-brightness-down", "Darker"), ("media", "screen-brightness-cycle", "Next brightness"),
+        ("media", "keyboard-brightness-up", "Keyboard light brighter"), ("media", "keyboard-brightness-down", "Keyboard light darker"),
+        ("media", "keyboard-brightness-toggle", "Keyboard light on or off"), ("media", "touchpad-toggle", "Touchpad on or off"),
+        ("media", "touchpad-on", "Turn the touchpad on"), ("media", "touchpad-off", "Turn the touchpad off"))),
     ("Accessibility", "access", (
         ("media", "screenreader", "Turn the screen reader on or off"), ("media", "magnifier", "Turn the magnifier on or off"),
         ("media", "magnifier-zoom-in", "Magnifier: zoom in"), ("media", "magnifier-zoom-out", "Magnifier: zoom out"),
@@ -108,7 +136,7 @@ def text(accel):
 def schema(source):
     if source == "bar":
         return system.taskbar()
-    return G({"wm": WMK, "shell": SHELL, "mutter": MUTTERK, "media": MEDIA}[source])
+    return G({"wm": WMK, "shell": SHELL, "mutter": MUTTERK, "wayland": "org.gnome.mutter.wayland.keybindings", "media": MEDIA}[source])
 
 
 class Action:

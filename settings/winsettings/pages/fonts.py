@@ -8,7 +8,7 @@ from PyQt5.QtWidgets import QFileDialog, QHBoxLayout, QVBoxLayout, QWidget
 from .. import fonts, system
 from ..controls import InfoBar, Label, Page, PickDialog, Scroll, Slider, Spinner, keyboard_used
 from ..icons import glyph
-from ..system import INTERFACE, G
+from ..system import INTERFACE, WM, G
 from ..theme import T
 from ..widgets import FluentDialog, PushButton, TextField, elide, focus_ring, rounded
 
@@ -319,6 +319,7 @@ class Fonts(Page):
         reset.clicked.connect(lambda: [schema.reset(k) for k in self.used])
         used.row("Default fonts", "Go back to the fonts the system came with", reset)
         used.setVisible(bool(self.used))
+        self.rendering(schema)
         head = QWidget()
         lay = QHBoxLayout(head)
         lay.setContentsMargins(2, 18, 0, 4)
@@ -344,6 +345,31 @@ class Fonts(Page):
         self.grid = self.add(FontGrid(self))
         self.grid.chosen.connect(self.details)
         self.viewport().setAcceptDrops(True)
+
+    def rendering(self, s):
+        """What Windows calls ClearType."""
+        keys = ("font-antialiasing", "font-hinting", "font-rgba-order")
+        if not any(s.has(k) for k in keys):
+            return
+        card = self.expander("eye", "Text rendering", "How sharp and how smooth text looks, as ClearType on Windows")
+        self.choice("", "Smooth edges", "Subpixel suits most flat screens; grayscale suits high resolutions and turned screens", s, keys[0],
+                    [("rgba", "Subpixel"), ("grayscale", "Grayscale"), ("none", "Off")], into=card)
+        self.choice("", "Fit letters to the pixels", "More is sharper, less keeps the shape of the letters", s, keys[1],
+                    [("none", "Off"), ("slight", "Slightly"), ("medium", "Medium"), ("full", "Fully")], into=card)
+        order = self.choice("", "Order of the colors in a pixel", "Change it when letters have colored edges", s, keys[2],
+                            [("rgb", "Red, green, blue"), ("bgr", "Blue, green, red"), ("vrgb", "Red above blue"), ("vbgr", "Blue above red"), ("rgba", "Chosen by the system")], into=card)
+        if order:
+            self.bind(s, keys[0], lambda v: order.setEnabled(v == "rgba"))
+        w = G(WM)
+        if w.has("titlebar-font"):
+            b = PushButton("", chevron=True)
+            b.setAccessibleName("Title bar font")
+            b.clicked.connect(lambda: self.pick("titlebar-font", "Title bar font", w))
+            card.row("Title bar font", "For windows whose title bar is drawn by the desktop", b)
+            self.bind(w, "titlebar-font", lambda v: (b.setText(split_font(v)[0]), b.updateGeometry()))
+        reset = PushButton("Reset")
+        reset.clicked.connect(lambda: ([s.reset(k) for k in keys], w.reset("titlebar-font")))
+        card.row("Default rendering", "Go back to what the system came with", reset)
 
     def opened(self):
         self.load()
@@ -442,8 +468,8 @@ class Fonts(Page):
             self.load()
         system.work(lambda: fonts.remove(files), got)
 
-    def pick(self, key, title):
-        schema = G(INTERFACE)
+    def pick(self, key, title, schema=None):
+        schema = schema or G(INTERFACE)
         now, size = split_font(schema.get(key))
         mono = key.startswith("monospace")
         items = [(f, f, "") for f, e in self.families.items() if e["mono"] or not mono]

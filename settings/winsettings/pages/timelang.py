@@ -443,6 +443,7 @@ class Typing(Page):
         self.bind(k, "repeat-interval", lambda v: rate.set_value(round(1000 / max(1, v))))
         rate.moved.connect(lambda v: k.set("repeat-interval", round(1000 / v)))
         hold.row("Repeat rate", "Characters per second", rate)
+        self.switch("keyboard", "Remember Num Lock", "Num Lock is as you left it after the next sign-in", k, "remember-numlock-state")
         self.switch("cursor", "Blinking cursor", "", G(INTERFACE), "cursor-blink")
         self.switch("mouse", "Paste with the middle mouse button", "Inserts the text that was marked last", G(INTERFACE), "gtk-enable-primary-paste")
         self.section("Related settings")

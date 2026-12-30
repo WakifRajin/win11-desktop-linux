@@ -174,8 +174,8 @@ def error_text(e):
     return text
 
 
-def call(kind, name, path, iface, method, args=None, done=None, write=False, timeout=25000):
-    """One D-Bus call; done(result tuple, error)."""
+def call(kind, name, path, iface, method, args=None, done=None, write=False, timeout=25000, raw=False):
+    """One D-Bus call; done(result tuple, error). raw: the result keeps its D-Bus types."""
     key = f"{iface}.{method}"
     if key in fakes or (write and DRY):
         if write:
@@ -187,7 +187,8 @@ def call(kind, name, path, iface, method, args=None, done=None, write=False, tim
 
     def ready(con, res):
         try:
-            value, error = con.call_finish(res).unpack(), None
+            value, error = con.call_finish(res), None
+            value = value if raw else value.unpack()
         except GLib.Error as e:
             stopped = any(w in e.message for w in ("Dismissed", "Error.Cancelled", "Not authorized"))      # the password window was closed
             value, error = None, Failed("" if stopped else error_text(e))
@@ -310,8 +311,13 @@ class Tree(QObject):
     def get(self, path, iface):
         return self.objects.get(path, {}).get(iface, {})
 
-    def method(self, path, iface, method, args=None, done=None, timeout=25000):
-        call(self.kind, self.name, path, iface, method, args, done, write=True, timeout=timeout)
+    def method(self, path, iface, method, args=None, done=None, timeout=25000, raw=False):
+        call(self.kind, self.name, path, iface, method, args, done, write=True, timeout=timeout, raw=raw)
+
+    def on(self, iface, signal, fn):
+        """fn(path, values) for a signal of any object of the service."""
+        bus(self.kind, lambda con: con and con.signal_subscribe(self.name, iface, signal, None, None, Gio.DBusSignalFlags.NONE,
+                                                                lambda c, sender, path, i, s, params: fn(path, params.unpack())))
 
     def put(self, path, iface, prop, kind, value, done=None):
         set_prop(self.kind, self.name, path, iface, prop, GLib.Variant(kind, value), done)

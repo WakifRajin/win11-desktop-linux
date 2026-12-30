@@ -52,6 +52,8 @@ Values that cannot be read are shown as "—" or "Not available", never as a gue
   between programs on this computer is left out. The adapter graphs count everything.
 - **Disk, network and GPU use of other users' and system programs** is hidden from normal users.
 - **Intel GPU use** is the sum of your own programs' use, for the same reason.
+- **Power of AMD processors with graphics** is that of the whole chip, so it is called "Power, with CPU".
+- **Graphics cards that are not on the PCI bus**, as in many ARM computers, are not shown.
 - **App history** counts while Task Manager is open. For programs that were already running, processor time and disk
   use since they started are included. Programs that ran only while it was closed are missing.
 - **Memory speed and slots** need administrator rights. **Startup impact** and **publisher** do not exist on Linux.

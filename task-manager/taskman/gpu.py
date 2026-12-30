@@ -44,6 +44,7 @@ def parse_fdinfo(text):
 
 class Card:
     nvidia = False
+    IDLE_WAIT = 15              # seconds between looks at a card nobody uses, so that it can power down
 
     def __init__(self, address, driver, node):
         self.address, self.driver, self.node = address, driver, node
@@ -58,19 +59,42 @@ class Card:
         self.version = ""
         self.asleep = False
         self.dedicated = False
+        self.with_cpu = False       # the power is that of the whole chip, processor included
+        self.asked, self.busy = None, None
+
+    def rests(self, now, needed):
+        """Whether to leave the card alone, because each question to AMD's driver wakes it or keeps it awake."""
+        self.asleep = self.driver == "amdgpu" and read_or(self.dev + "power/runtime_status") == "suspended"
+        if self.asleep:
+            self.use, self.engines, self.memory, self.temperature, self.clock, self.power = 0.0, {}, None, None, None, None
+            self.asked = None
+            return True
+        if self.driver == "amdgpu" and not needed and self.busy == 0 and self.asked is not None and now - self.asked < self.IDLE_WAIT \
+                and read_or(self.dev + "power/control") == "auto":
+            return True
+        self.asked = now
+        return False
 
     def sensors(self):
         self.clock = read_int(f"/sys/class/drm/{self.node}/gt_act_freq_mhz")       # 0 while the card rests
-        busy = read_int(self.dev + "gpu_busy_percent")
-        if busy is not None:                                    # amdgpu knows the use of the whole card
-            self.use = float(busy)
+        self.busy = read_int(self.dev + "gpu_busy_percent")
+        if self.busy is not None:                               # amdgpu knows the use of the whole card
+            self.use = float(self.busy)
         total = read_int(self.dev + "mem_info_vram_total")
         if total:
             self.memory_total, self.memory, self.dedicated = total, read_int(self.dev + "mem_info_vram_used"), True
         try:
             for h in os.listdir(self.dev + "hwmon"):
-                t = read_int(f"{self.dev}hwmon/{h}/temp1_input")
+                at = f"{self.dev}hwmon/{h}/"
+                t = read_int(at + "temp1_input")
                 self.temperature = t / 1000 if t else None
+                # Millionths of a watt. Which of the two there is depends on the card.
+                power = next((v for v in (read_int(at + "power1_average"), read_int(at + "power1_input")) if v is not None), None)
+                self.power = power / 1e6 if power is not None else None
+                if self.driver == "amdgpu":
+                    hz = read_int(at + "freq1_input")
+                    self.clock = round(hz / 1e6) if hz is not None else None
+                    self.with_cpu = not os.path.exists(at + "freq2_input")      # only cards of their own have a clock for memory
         except OSError:
             pass
 
@@ -95,7 +119,6 @@ class _ProcessInfo(ctypes.Structure):
 
 class NvidiaCard(Card):
     nvidia = True
-    IDLE_WAIT = 15              # seconds between looks at a card nobody uses, so that it can power down
     lib = None
 
     def __init__(self, address, node):
@@ -263,5 +286,7 @@ class Graphics:
             else:
                 c.engines = {k: min(100.0, v) for k, v in sums.get(c.address, {}).items()}
                 c.use = max(c.engines.values(), default=0.0) if clients or c.driver in ("i915", "xe", "amdgpu") else None
-                c.memory = memory.get(c.address, 0)
-                c.sensors()
+                if not c.dedicated:
+                    c.memory = memory.get(c.address, 0)
+                if not c.rests(now, watched == c.address or c.address in memory):
+                    c.sensors()

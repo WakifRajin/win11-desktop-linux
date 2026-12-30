@@ -293,7 +293,7 @@ class Reader:
         rows = [graphs[:2], graphs[2:], [dict(lines=[(g[part.key + ":memory"], False, True)], top=top, left=what, right=fmt.size(top), weight=1.4)]]
         small = [("Driver:", c.driver), *([("Driver version:", c.version)] if c.version else []), ("Location:", c.address)]
         if c.power is not None:
-            small.append(("Power draw:", f"{c.power:.0f} W"))
+            small.append(("Power, with CPU:" if c.with_cpu else "Power draw:", f"{c.power:.0f} W"))
         note = "" if c.nvidia else "Linux shows a normal user only the use by their own programs, so the use by system services is not included."
         if c.asleep:
             note = "This card is switched off to save power. Task Manager does not wake it."

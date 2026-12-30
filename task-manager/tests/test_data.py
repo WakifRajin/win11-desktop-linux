@@ -172,6 +172,60 @@ class Graphics(unittest.TestCase):
         self.assertEqual((p.gpu_engine, other.gpu), ("GPU 0 - 3D", None))
         self.assertAlmostEqual(g.cards[0].use, 25.0)
 
+    def amd(self, control="auto", **files):
+        """A card as AMD's driver shows it, in a folder."""
+        dev = tempfile.mkdtemp(dir=HOME) + "/"
+        os.makedirs(dev + "hwmon/hwmon3")
+        os.mkdir(dev + "power")
+        self.put(dev, **{"power/control": control, "power/runtime_status": "active", "gpu_busy_percent": 0, "mem_info_vram_total": 8 << 30, "mem_info_vram_used": 1 << 30,
+                         "hwmon/hwmon3/temp1_input": 45000, "hwmon/hwmon3/freq1_input": 1500000000, **files})
+        g = gpu.Graphics(sockets.Files())
+        c = gpu.Card("0000:03:00.0", "amdgpu", "card9")
+        c.dev, g.cards, g.by_address = dev, [c], {c.address: c}
+        return g, c
+
+    @staticmethod
+    def put(dev, **files):
+        for name, value in files.items():
+            with open(dev + name, "w") as f:
+                f.write(f"{value}\n")
+
+    def test_amd_card(self):
+        g, c = self.amd(**{"gpu_busy_percent": 37, "hwmon/hwmon3/power1_average": 35400000, "hwmon/hwmon3/freq2_input": 1000000000})
+        g.update({}, 1.0)
+        self.assertEqual((c.use, c.clock, c.power, c.temperature, c.memory, c.memory_total, c.with_cpu), (37.0, 1500, 35.4, 45.0, 1 << 30, 8 << 30, False))
+
+    def test_amd_chip_with_graphics(self):
+        g, c = self.amd(**{"hwmon/hwmon3/power1_input": 12000000, "hwmon/hwmon3/freq1_input": 0})
+        g.update({}, 1.0)
+        self.assertEqual((c.clock, c.power, c.with_cpu), (0, 12.0, True))
+
+    def test_amd_without_the_readings(self):
+        g, c = self.amd()
+        os.remove(c.dev + "hwmon/hwmon3/freq1_input")
+        g.update({}, 1.0)
+        self.assertEqual((c.clock, c.power), (None, None))
+
+    def test_a_sleeping_amd_card_is_not_asked(self):
+        g, c = self.amd(**{"power/runtime_status": "suspended", "gpu_busy_percent": 99})
+        c.sensors = lambda: self.fail("asked")
+        g.update({}, 1.0, watched=c.address)
+        self.assertEqual((c.asleep, c.use, c.clock, c.power, c.memory), (True, 0.0, None, None, None))
+
+    def test_an_idle_amd_card_may_fall_asleep(self):
+        def looks(control, times, busy=0, watched=None):
+            g, c = self.amd(control, gpu_busy_percent=busy)
+            seen, real = [], c.sensors
+            c.sensors = lambda: (seen.append(1), real())
+            for t in times:
+                g.update({}, float(t), watched=watched)
+            self.assertEqual((c.memory, c.clock), (1 << 30, 1500))
+            return len(seen)
+        self.assertEqual(looks("auto", range(1, 17)), 2)
+        self.assertEqual(looks("auto", range(1, 17), watched="0000:03:00.0"), 16)
+        self.assertEqual(looks("auto", range(1, 17), busy=5), 16)
+        self.assertEqual(looks("on", range(1, 17)), 16)
+
 
 def fake(pid, ppid, name, exe="", cgroup="", uid=None, argv=None):
     p = procfs.Proc(pid, pid * 10)

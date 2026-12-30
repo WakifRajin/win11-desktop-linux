@@ -467,6 +467,32 @@ class Pages(unittest.TestCase):
         page.remove(con)
         self.assertTrue(wait(lambda: con not in NMX.settings))
 
+    def test_dialup(self):
+        win.go("dialup")
+        page = win.pages["dialup"]
+        self.assertTrue(page.none.isVisible())
+        before = set(NMX.settings)
+        answer({"name": "Broadband", "user": "me@provider.example", "word": "a secret", "over": "eth9"})
+        page.create()
+        self.assertTrue(wait(lambda: set(NMX.settings) - before))
+        con, = set(NMX.settings) - before
+        got = NMX.plain(con)
+        self.assertEqual(got["pppoe"], {"username": "me@provider.example", "password": "a secret", "parent": "eth9"})
+        self.assertFalse(got["connection"]["autoconnect"])
+        self.assertTrue(wait(lambda: con in page.cards and page.cards[con].go.text() == "Disconnect"))
+        self.assertFalse(page.none.isVisible())
+        page.toggle(con)
+        self.assertTrue(wait(lambda: page.cards[con].go.text() == "Connect"))
+        answer({"user": "you@provider.example", "service": "fast"})
+        page.edit(con)
+        self.assertTrue(wait(lambda: NMX.plain(con)["pppoe"]["username"] == "you@provider.example"))
+        self.assertEqual((NMX.plain(con)["pppoe"]["password"], NMX.plain(con)["pppoe"]["service"]), ("a secret", "fast"))
+        page.open(con)
+        self.assertTrue(win.pages["dialup-properties"].view.isVisible())
+        self.assertEqual(win.current, "dialup-properties")
+        result(lambda done: N.forget(con, done))
+        self.assertTrue(wait(lambda: con not in page.cards))
+
     def test_every_kind_of_vpn(self):
         from winsettings import vpnkinds
         for kind, (_, fields) in vpnkinds.KINDS.items():

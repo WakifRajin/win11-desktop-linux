@@ -247,9 +247,11 @@ def wireguard_form(win, title, v):
 
 
 class VpnProperties(NetPage):
+    ID, KINDS, NONE = "vpn-properties", ("vpn", "wireguard"), ("vpn", "No VPN is chosen", "Choose one on the VPN page.")
+
     def build(self):
         self.con = None
-        self.none = self.row("vpn", "No VPN is chosen", "Choose one on the VPN page.")
+        self.none = self.row(*self.NONE)
         self.view = self.add(ConnectionView(self.win, "vpn"))
         self.view.auto.hide()
         self.watch()
@@ -261,14 +263,14 @@ class VpnProperties(NetPage):
     def sync(self):
         from .. import catalog
         if self.con not in N.saved:
-            self.con = next((p for p, _ in N.connections("vpn", "wireguard")), None)
+            self.con = next((p for p, _ in N.connections(*self.KINDS)), None)
         s = N.saved.get(self.con)
         self.none.setVisible(not s)
         self.view.setVisible(bool(s))
         name = s["connection"].get("id", "") if s else ""
-        if catalog.called.get("vpn-properties", "") != name:
-            catalog.called["vpn-properties"] = name
-            if self.win.current == "vpn-properties":
-                self.win.crumbs.set_path(catalog.parents("vpn-properties"))
+        if catalog.called.get(self.ID, "") != name:
+            catalog.called[self.ID] = name
+            if self.win.current == self.ID:
+                self.win.crumbs.set_path(catalog.parents(self.ID))
         if s:
             self.view.set(self.con, None)

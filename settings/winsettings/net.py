@@ -19,7 +19,8 @@ VIRTUAL = {10: "Bond", 11: "Virtual LAN", 13: "Bridge", 14: "Virtual adapter", 1
 OFF, NO_CABLE = 10, 20
 # Why an adapter gave up, in words. The numbers are NetworkManager's.
 WHY = {5: "The network did not give this PC an address.", 6: "The network did not give this PC an address.", 7: "The network security key isn't correct. Please try again.",
-       8: "The network did not answer.", 9: "The network refused the security settings.", 10: "Signing in to the network failed.", 11: "The network took too long to answer.",
+       8: "The network did not answer.", 9: "The network refused the security settings.", 10: "Signing in to the network failed.", 12: "The program for dial-up connections (ppp) could not be started.",
+       13: "The provider ended the connection.", 14: "The provider did not accept the connection. Check the user name and password.", 11: "The network took too long to answer.",
        15: "The network did not give this PC an address.", 16: "The network did not give this PC an address.", 17: "The network did not give this PC an address.",
        34: "The SIM card is not ready.", 53: "The network is out of range.", 54: "A connection this one depends on failed."}
 GAVE_UP = {6: "The connection took too long.", 7: "The VPN service did not start in time.", 8: "The VPN service could not be started.", 9: "No password was given.",

@@ -17,7 +17,7 @@ Links such as `ms-settings:bluetooth` work too. If Settings is already open, its
 
 Some of the pages: `home`, `display`, `color-profiles`, `sound`, `notifications`, `focus`, `power`, `battery`, `storage`, `disks`,
 `multitasking`, `remote-desktop`, `developers`, `about`, `bluetooth`, `printers`, `mouse`, `touchpad`, `pen`, `network`, `wifi`,
-`ethernet`, `vpn`, `hotspot`, `proxy`, `personalization`, `background`, `colors`, `themes`, `lockscreen`, `start`, `taskbar`, `fonts`,
+`ethernet`, `vpn`, `dialup`, `hotspot`, `proxy`, `personalization`, `background`, `colors`, `themes`, `lockscreen`, `start`, `taskbar`, `fonts`,
 `apps`, `installed-apps`, `default-apps`, `startup`, `accounts`, `sign-in`, `email-accounts`, `time`, `language`, `typing`,
 `accessibility`, `privacy`, `firewall`, `device-security`, `update`. The full list is in [catalog.py](winsettings/catalog.py).
 
@@ -28,8 +28,8 @@ Every page and most single settings are also found by the search in the app and 
 | Category | What you can change |
 |---|---|
 | System | Displays (arrangement, scale, resolution, refresh rate, HDR, variable refresh rate, orientation, brightness, night light, color profiles), graphics card for each app, sound devices with balance and tests, volume mixer, notifications for each app, focus sessions, power, lid and buttons, battery level over time and battery health, storage and temporary files, disks and volumes, multitasking, title bars and how windows come to the front, nearby sharing, troubleshooting, recovery, Remote Desktop, SSH, about |
-| Bluetooth & devices | Pair, connect and remove devices, add printers and see their queue, scanners, cameras and their picture, USB devices, mouse, touchpad, pen and touch, AutoPlay |
-| Network & internet | Wi-Fi with joining in place, hidden and enterprise networks and QR codes, known networks, Ethernet, IP and DNS addresses, VPN, mobile hotspot, cellular, airplane mode, proxy, data usage, adapters and their details, network reset |
+| Bluetooth & devices | Pair, connect and remove devices, add printers and see their queue, scanners, cameras and their picture, USB devices, mouse, touchpad with swipes of three and four fingers, pen and touch, AutoPlay |
+| Network & internet | Wi-Fi with joining in place, hidden and enterprise networks and QR codes, known networks, Ethernet, IP and DNS addresses, VPN, dial-up (PPPoE), mobile hotspot, cellular, airplane mode, proxy, data usage, adapters and their details, network reset |
 | Personalization | Background, light and dark mode, accent color, ready and saved themes, lock screen, Start, taskbar, fonts and how text is drawn |
 | Apps | Installed apps with search, sorting and uninstall, options and permissions of each app, default apps by kind, file type or app, startup apps and commands |
 | Accounts | Your picture and name, password, fingerprint, automatic sign-in, email and online accounts, other users |
@@ -82,6 +82,8 @@ Almost everything is kept where GNOME keeps it. These files are its own, or are 
 - `/etc/apt/apt.conf.d/20auto-upgrades` and `52win11-settings`, for automatic updates. It asks for your password.
 - A copy of an app's entry in `~/.local/share/applications`, when you choose the graphics card for that app
 - `~/.config/rygel.conf` and `~/.config/user-share/passwd`, for the folders and the password of sharing
+- `~/.config/win11-settings/gestures.json` and a link in `~/.local/share/gnome-shell/extensions`, once you change what a swipe with three or four fingers does.
+  A small extension (`winsettings/shell`) does that, because GNOME has no settings for it. It needs Wayland, and starts when you sign in again.
 
 ## Tests
 
@@ -96,6 +98,12 @@ To run something on a real desktop that nobody sees, with pictures of its screen
 
 ```bash
 tests/session.sh wayland /tmp/pictures python3 "$PWD/tests/test_network.py"
+```
+
+The swipes are tried in a private GNOME Shell:
+
+```bash
+tests/gestures.sh
 ```
 
 `native` is Wayland with fractional scaling, `x11` is an X11 session.

@@ -19,7 +19,7 @@ METHODS = {
     DEV: 'Disconnect:: Reapply:a{sa{sv}}tu:', WIFI: 'RequestScan:a{sv}:', CON: 'GetSettings::a{sa{sv}} GetSecrets:s:a{sa{sv}} Update:a{sa{sv}}: Delete::',
     "org.freedesktop.DBus.ObjectManager": "GetManagedObjects::a{oa{sa{sv}}}", "org.freedesktop.DBus.Properties": "GetAll:s:a{sv} Set:ssv: Get:ss:v"}
 SECRET = {("802-11-wireless-security", "psk"), ("802-11-wireless-security", "wep-key0"), ("802-1x", "password"), ("802-1x", "private-key-password"),
-          ("wireguard", "private-key"), ("vpn", "secrets"), ("gsm", "password"), ("gsm", "pin")}
+          ("wireguard", "private-key"), ("vpn", "secrets"), ("gsm", "password"), ("gsm", "pin"), ("pppoe", "password")}
 
 
 def types(signature):

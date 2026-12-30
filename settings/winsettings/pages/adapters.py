@@ -186,7 +186,7 @@ class Reset(NetPage):
         self.note("This will remove all networks, passwords and VPN connections that this PC knows, and set the network back to how it was at first. "
                   "You will be disconnected, and you need the security key to join a Wi-Fi network again. Networks of containers and virtual machines stay.")
         self.what = self.expander("info", "What will be removed", "", open_=True)
-        self.lines = {k: self.what.row(k) for k in ("Wi-Fi networks", "Wired connections", "VPN connections", "Mobile hotspot", "Cellular connections", "Proxy")}
+        self.lines = {k: self.what.row(k) for k in ("Wi-Fi networks", "Wired connections", "VPN connections", "Dial-up connections", "Mobile hotspot", "Cellular connections", "Proxy")}
         self.lines["Wired connections"].set_text("")
         self.button = push("Reset now", self.reset)
         self.main = self.row("refresh", "Network reset", "", self.button)
@@ -194,10 +194,11 @@ class Reset(NetPage):
 
     def sync(self):
         n = {"Wi-Fi networks": len(N.known()), "Wired connections": len(N.connections("802-3-ethernet")), "VPN connections": len(N.connections(*self.VPN)),
-             "Mobile hotspot": int(bool(N.hotspot()[0])), "Cellular connections": len(N.connections("gsm", "cdma"))}
+             "Mobile hotspot": int(bool(N.hotspot()[0])), "Cellular connections": len(N.connections("gsm", "cdma")), "Dial-up connections": len(N.connections("pppoe"))}
         for k, v in n.items():
             self.lines[k].set_text({"Wired connections": f"{v}, replaced by one that gets its addresses automatically", "Mobile hotspot": "Name and password" if v else "Not set up"}.get(k, str(v)))
-        self.lines["Cellular connections"].setVisible(bool(n["Cellular connections"]))
+        for k in ("Cellular connections", "Dial-up connections"):
+            self.lines[k].setVisible(bool(n[k]))
         self.lines["Proxy"].set_text("Is turned off" if G("org.gnome.system.proxy").get("mode", "none") != "none" else "Not used")
 
     def reset(self):
@@ -224,7 +225,7 @@ class Reset(NetPage):
 def reset_all(done):
     """One after the other. Settings of a cable come last and are replaced, or the adapter would stay without any."""
     wired = N.connections("802-3-ethernet")
-    left = [p for p, _ in N.connections("802-11-wireless", "vpn", "wireguard", "gsm", "cdma")] + [p for p, _ in wired]
+    left = [p for p, _ in N.connections("802-11-wireless", "vpn", "wireguard", "pppoe", "gsm", "cdma")] + [p for p, _ in wired]
     failed = []
 
     def step():

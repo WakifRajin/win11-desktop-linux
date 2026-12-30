@@ -52,6 +52,7 @@ class Network(NetPage):
         self.spot.clicked.connect(self.toggle_hotspot)
         self.spot_row = self.link("hotspot", "Mobile hotspot", "Share your internet connection", "hotspot")
         self.spot_row.put(self.spot)
+        self.link("dial", "Dial-up", "Set up a dial-up internet connection", "dialup")
         self.air = Switch()
         self.air_row = self.link("airplane", "Airplane mode", "Stop all wireless communication", "airplane")
         self.air_row.put(self.air)

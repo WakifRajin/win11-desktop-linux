@@ -71,6 +71,8 @@ class Hotspot(NetPage):
         self.band.set_text(dict(BANDS).get(s[nmedit.WIFI].get("band", "") if s else "", "Any available"))
         self.word.setEnabled(bool(s))
         self.who.setVisible(self.on and bool(system.tool("iw")))
+        if self.on and not self.who.isHidden() and not self.who.lines.count():
+            self.look()
 
     def look(self):
         if not self.on or not N.wifi():

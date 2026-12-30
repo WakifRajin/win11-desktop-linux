@@ -9,7 +9,7 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 HOME = tempfile.mkdtemp(prefix="win11-network-test-")
 os.environ.update(HOME=HOME, XDG_CONFIG_HOME=HOME + "/.config", XDG_DATA_HOME=HOME + "/.local/share", XDG_CACHE_HOME=HOME + "/.cache", XDG_RUNTIME_DIR=HOME,
-                  QT_QPA_PLATFORM="offscreen", GSETTINGS_BACKEND="memory", LC_ALL="C.UTF-8")
+                  QT_QPA_PLATFORM=os.environ.get("WIN11_TEST_PLATFORM", "offscreen"), GSETTINGS_BACKEND="memory", LC_ALL="C.UTF-8")
 os.environ.pop("WIN11_SETTINGS_DRY", None)
 sys.path[:0] = [HERE, os.path.join(HERE, "..")]
 from fake_nm import FakeNM
@@ -232,7 +232,7 @@ def answer(*steps):
 
     def look():
         d = dialog()
-        if d is None or d in seen or not left:
+        if d is None or d in seen or not left or not d.windowHandle() or not d.windowHandle().isExposed():
             if left:
                 QTimer.singleShot(20, look)
             return
@@ -521,6 +521,7 @@ class Zz(unittest.TestCase):
 
 
 if __name__ == "__main__":
+    print("platform:", app.platformName(), flush=True)
     ok = unittest.main(exit=False, verbosity=1).result.wasSuccessful() and not errors
     BUS.stop()     # down() would wait for connections the window still holds
     shutil.rmtree(HOME, ignore_errors=True)

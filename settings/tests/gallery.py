@@ -7,7 +7,7 @@ import sys
 import tempfile
 import time
 
-os.environ.update(QT_QPA_PLATFORM="offscreen", GSETTINGS_BACKEND="memory", WIN11_SETTINGS_DRY="1", XDG_CONFIG_HOME=tempfile.mkdtemp())
+os.environ.update(QT_QPA_PLATFORM=os.environ.get("WIN11_TEST_PLATFORM", "offscreen"), GSETTINGS_BACKEND="memory", WIN11_SETTINGS_DRY="1", XDG_CONFIG_HOME=tempfile.mkdtemp())
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from PyQt5.QtCore import QEvent, QObject
 from PyQt5.QtTest import QTest

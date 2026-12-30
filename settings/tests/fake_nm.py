@@ -89,10 +89,15 @@ class FakeNM:
     @staticmethod
     def bus():
         """A private bus that stands in for both, so that nothing here can reach the real services."""
+        old = {k: os.environ.get(k) for k in ("DISPLAY", "DBUS_SESSION_BUS_ADDRESS")}
         bus = Gio.TestDBus.new(Gio.TestDBusFlags.NONE)
-        bus.up()
+        bus.up()            # takes DISPLAY away
+        if old["DISPLAY"]:
+            os.environ["DISPLAY"] = old["DISPLAY"]
         for name in ("DBUS_SESSION_BUS_ADDRESS", "DBUS_SYSTEM_BUS_ADDRESS"):
             os.environ[name] = bus.get_bus_address()
+        if os.environ.get("WIN11_TASKBAR_TEST"):        # in the test shell (session.sh) the session is a private one already
+            os.environ["DBUS_SESSION_BUS_ADDRESS"] = old["DBUS_SESSION_BUS_ADDRESS"]
         return bus
 
     def __init__(self, address=None):

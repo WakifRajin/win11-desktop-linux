@@ -50,8 +50,7 @@ class Update(Page):
         self.section("More options")
         self.look = self.row("search", "Check again", "Fetch the lists of updates from the internet", self._button("Check for updates", lambda: U.look(True)))
         self.link("history", "Update history", "What was installed, updated and removed", "update-history")
-        if system.has("software-properties-gtk"):
-            self.link("sliders", "Advanced options", "Automatic updates, how often to check, sources", lambda: system.start(["software-properties-gtk", "--open-tab=2"]))
+        self.link("sliders", "Advanced options", "Automatic updates, how often to check, firmware, sources", "update-options")
         self.note("Updates come from the makers of your Linux system. They are installed by its own updater, which asks for your password.")
         U.changed.connect(self.sync)
         self.sync()

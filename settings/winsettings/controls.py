@@ -464,6 +464,9 @@ class Row(QWidget):
         self.words = words
         self.b.setVisible(bool(text))
         self.lay.addLayout(words, 1)
+        self.side = QHBoxLayout()
+        self.side.setSpacing(12)
+        self.lay.addLayout(self.side)
         self.controls = []
         for c in control if isinstance(control, (list, tuple)) else [control]:
             if c is not None:
@@ -479,7 +482,20 @@ class Row(QWidget):
         self.controls.append(control)
         if not control.accessibleName():
             control.setAccessibleName(self.a.text())
-        self.lay.addWidget(control, 0, Qt.AlignVCenter)
+        self.side.addWidget(control, 0, Qt.AlignVCenter)
+
+    def resizeEvent(self, e):
+        """In a narrow window a wide control goes below the words instead of squeezing them, as on Windows."""
+        super().resizeEvent(e)
+        if self.head is not None:
+            return
+        m = self.lay.contentsMargins()
+        room = self.width() - m.left() - m.right()
+        below = room < 460 and not self.side.isEmpty() and room - self.side.sizeHint().width() < 190
+        if below != (self.lay.direction() == QHBoxLayout.TopToBottom):
+            self.lay.setDirection(QHBoxLayout.TopToBottom if below else QHBoxLayout.LeftToRight)
+            self.lay.setAlignment(self.side, Qt.AlignLeft if below else Qt.Alignment())
+            self.lay.setSpacing(8 if below else 12)
 
     def set_text(self, text):
         if text != self.b.text():

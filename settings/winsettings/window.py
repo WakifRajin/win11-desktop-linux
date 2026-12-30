@@ -364,12 +364,15 @@ class Crumbs(QWidget):
         self.setAccessibleName(" > ".join(catalog.title(x) for x in path))
         self.update()
 
+    def _fits(self, f, names):
+        m = QFontMetrics(f)
+        return sum(m.horizontalAdvance(x) + 34 for x in names) - 34 < self.width() - 2 * self._side()
+
     def _font(self, weight=QFont.DemiBold):
         # Long paths shrink rather than being cut off.
         for px in (28, 24, 20, 18):
             f = T.font(px, weight)
-            m = QFontMetrics(f)
-            if sum(m.horizontalAdvance(catalog.title(x)) + 34 for x in self.path) - 34 < self.width() - 2 * self._side():
+            if self._fits(f, [catalog.title(x) for x in self.path]):
                 break
         return f
 
@@ -377,27 +380,37 @@ class Crumbs(QWidget):
         return 36 if self.width() > 620 else 16
 
     def _spots(self):
-        x, m, out = self._side(), QFontMetrics(self._font()), []
-        for part in self.path:
-            w = m.horizontalAdvance(catalog.title(part))
-            out.append((part, QRect(x, 6, w + 2, 46)))
+        """(page, place, text). Where even the smallest letters are too wide, three dots stand for the first parts."""
+        f = self._font()
+        m, parts = QFontMetrics(f), [(x, catalog.title(x)) for x in self.path]
+        while len(parts) > 1 and not self._fits(f, [t for _, t in parts]):
+            gone = parts[1 if parts[0][1] == "…" else 0][0]
+            parts = [(gone, "…")] + parts[2 if parts[0][1] == "…" else 1:]
+            if len(parts) == 2 and not self._fits(f, [t for _, t in parts]):
+                room = self.width() - 2 * self._side() - m.horizontalAdvance("…") - 36
+                parts[1] = (parts[1][0], elide(f, parts[1][1], room))
+                break
+        x, out = self._side(), []
+        for part, text in parts:
+            w = m.horizontalAdvance(text)
+            out.append((part, QRect(x, 6, w + 2, 46), text))
             x += w + 34
         return out
 
     def paintEvent(self, _):
         p, spots = QPainter(self), self._spots()
         p.setFont(self._font())
-        for i, (part, r) in enumerate(spots):
+        for i, (part, r, text) in enumerate(spots):
             last = i == len(spots) - 1
             p.setPen(T.text if last or part == self.hover else T.text2)
-            p.drawText(r, Qt.AlignVCenter, catalog.title(part))
+            p.drawText(r, Qt.AlignVCenter, text)
             if not last:
                 p.drawPixmap(r.right() + 10, 24, glyph("chev_right", 14, T.text2, self.devicePixelRatioF(), True))
-            if self.hasFocus() and keyboard_used() and i == (self.at if self.at is not None else len(spots) - 2):
+            if self.hasFocus() and keyboard_used() and part == self.path[self.at if self.at is not None else -2]:
                 focus_ring(p, r.adjusted(-4, 4, 4, -4))
 
     def mouseMoveEvent(self, e):
-        self.hover = next((x for x, r in self._spots()[:-1] if r.contains(e.pos())), None)
+        self.hover = next((x for x, r, _ in self._spots()[:-1] if r.contains(e.pos())), None)
         self.setCursor(Qt.PointingHandCursor if self.hover else Qt.ArrowCursor)
         self.update()
 

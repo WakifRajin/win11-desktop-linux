@@ -301,25 +301,25 @@ FILTERS = [("all", "All"), ("auto", "Automatic"), ("hand", "Not automatic"), ("m
 class Known(NetPage):
     def build(self):
         self.row("add", "Add a new network", "", push("Add network", lambda: add_network(self.win)))
-        bar = QWidget()
-        lay = QHBoxLayout(bar)
-        lay.setContentsMargins(0, 8, 0, 8)
-        lay.setSpacing(8)
         self.find = TextField()
         self.find.setPlaceholderText("Search known networks")
         self.find.setAccessibleName("Search known networks")
         self.find.setMaximumWidth(320)
         self.find.textChanged.connect(lambda: self.sync())
-        lay.addWidget(self.find, 2)
-        lay.addStretch(1)
+        self.col.addSpacing(8)
+        self.add(self.find)
+        bar = QWidget()
+        lay = QHBoxLayout(bar)
+        lay.setContentsMargins(0, 4, 0, 8)
+        lay.setSpacing(8)
         self.sort = drop_list(SORTS, "order", lambda _: self.sync())
         self.only = drop_list(FILTERS, "all", lambda _: self.sync())
-        self.words = [Label("Sort by:", 14, "text2"), Label("Filter by:", 14, "text2")]
-        for lab, d in zip(self.words, (self.sort, self.only)):
-            lay.addWidget(lab)
+        for text, d in (("Sort by:", self.sort), ("Filter by:", self.only)):
+            lay.addWidget(Label(text, 14, "text2"))
             lay.addWidget(d)
-            d.setAccessibleName(lab.text())
-            self.only_wide(lab, 700)
+            lay.addSpacing(8)
+            d.setAccessibleName(text)
+        lay.addStretch(1)
         self.add(bar)
         self.none = self.row("wifi", "No known networks", "Networks you connect to are kept here.")
         self.rows = {}

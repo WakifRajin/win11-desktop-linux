@@ -18,6 +18,7 @@ BUS = FakeNM.bus()
 NMX = FakeNM()
 os.environ["PATH"] = HOME + "/bin"         # no command of this computer can be reached
 
+from PyQt5.QtCore import QEventLoop, QTimer
 from PyQt5.QtTest import QTest
 
 from winsettings import net, nmedit, qr, system
@@ -210,9 +211,318 @@ class Editing(unittest.TestCase):
         result(lambda done: N.forget(path, done))
 
 
+from winsettings.controls import DropButton, Row, Switch  # noqa: E402
+from winsettings.forms import FileField  # noqa: E402
+from winsettings.widgets import FluentDialog, PushButton  # noqa: E402
+from winsettings.window import SettingsWindow  # noqa: E402
+
+win = SettingsWindow("home")
+win.show()
+win.resize(1220, 900)
+
+
+def dialog():
+    return next((w for w in app.topLevelWidgets() if isinstance(w, FluentDialog) and w.isVisible()), None)
+
+
+def answer(*steps):
+    """Each step is for one window that opens: a dict fills a form, text presses the button with that name. Returns what was seen."""
+    left, seen = list(steps), []
+    waiting[0] += len(left)
+
+    def look():
+        d = dialog()
+        if d is None or d in seen or not left:
+            if left:
+                QTimer.singleShot(20, look)
+            return
+        seen.append(d)
+        step = left.pop(0)
+        waiting[0] -= 1
+        said.append(d.windowTitle())
+        try:
+            if isinstance(step, dict):
+                for key, value in step.items():
+                    w = d.fields[key][1]
+                    if isinstance(w, DropButton):
+                        w._pick(value)
+                    elif isinstance(w, FileField) or hasattr(w, "setText") and not hasattr(w, "setChecked"):
+                        w.setText(value)
+                    else:
+                        (w if hasattr(w, "setChecked") else w.findChild(Switch)).setChecked(value)
+                shots.append(photo(d))
+                assert d.go.isEnabled(), d.wrong.text()
+                d.go.click()
+            else:
+                shots.append(photo(d))
+                next(b for b in d.findChildren(PushButton) if b.text() == step).click()
+        except Exception as e:      # an open window would block the test for good
+            errors.append(f"{d.windowTitle()}: {e!r}")
+            d.reject()
+        if left:
+            QTimer.singleShot(20, look)
+    QTimer.singleShot(0, look)
+
+
+def photo(d):
+    """With SHOTS=folder every window the tests open is also kept as a picture, to look at."""
+    for _ in range(3):
+        app.processEvents(QEventLoop.ExcludeUserInputEvents)
+    picture, folder = d.grab(), os.environ.get("SHOTS")
+    if folder:
+        photo.n = getattr(photo, "n", 0) + 1
+        picture.save(os.path.join(folder, f"{photo.n:02d}.png"))
+    return picture
+
+
+said, shots = [], []
+waiting = [0]
+
+
+def tell(title, text, detail=""):
+    """A message nobody expects would block the test, so it is an error at once."""
+    if waiting[0]:
+        real_tell(title, text, detail)
+    else:
+        errors.append(f"{text} {detail}")
+
+
+real_tell, win.tell = win.tell, tell
+
+
+def row(page, title):
+    return next(r for r in win.pages[page].sheet.findChildren(Row) if r.a.text() == title)
+
+
+def press(page, title, what=PushButton):
+    r = row(page, title)
+    next(c for c in r.controls if isinstance(c, what)).click()
+
+
+class Pages(unittest.TestCase):
+    """The pages as they are used, with the made-up service behind them."""
+
+    def setUp(self):
+        said.clear()
+        shots.clear()
+        errors.clear()
+        waiting[0] = 0
+        self.addCleanup(lambda: self.assertEqual(errors, []))
+        result(lambda done: N.activate("/con/1", done, "/dev/w"))
+
+    def test_join_in_the_list(self):
+        win.go("wifi")
+        item = win.pages["wifi"].items["Cafe"]
+        item.row.clicked.emit()
+        self.assertEqual(item.stage, "connect")
+        item.go.click()
+        self.assertEqual(item.stage, "key")
+        self.assertFalse(item.go.isEnabled())
+        item.field.insert("wrong key!")
+        item.go.click()
+        self.assertEqual(item.stage, "busy")
+        self.assertTrue(wait(lambda: item.stage == "key"))
+        self.assertIn("isn't correct", item.wrong.text())
+        item.field.selectAll()
+        item.field.insert("open sesame")
+        self.assertTrue(item.go.isEnabled() and not item.wrong.isVisible())
+        item.go.click()
+        self.assertTrue(wait(lambda: item.stage == "on" and item.go.text() == "Disconnect"))
+        self.assertTrue(wait(lambda: not item.share.isHidden()))
+        item.go.click()
+        self.assertTrue(wait(lambda: item.stage == ""))
+        self.assertEqual((said, errors), ([], []))
+        result(lambda done: N.forget(spot("Cafe").saved, done))
+
+    def test_typing_survives_a_scan(self):
+        win.go("wifi")
+        item = win.pages["wifi"].items["Cafe"]
+        item.show_stage("key")
+        item.field.insert("half a k")
+        for strength in (20, 90, 71):
+            NMX.put("/ap/3", "org.freedesktop.NetworkManager.AccessPoint", Strength=V("y", strength))
+            QTest.qWait(150)
+        self.assertIs(win.pages["wifi"].items["Cafe"], item)
+        self.assertEqual((item.field.text(), item.stage), ("half a k", "key"))
+        item.cancel()
+
+    def test_share_button(self):
+        win.go("wifi")
+        self.assertTrue(wait(lambda: not win.pages["wifi"].items["Home"].share.isHidden()))
+        answer("Close")
+        win.pages["wifi"].items["Home"].share.click()
+        self.assertTrue(wait(lambda: said))
+        self.assertEqual(said, ["Wi-Fi security key"])
+
+    def test_company_network(self):
+        win.go("wifi")
+        item = win.pages["wifi"].items["University"]
+        item.show_stage("connect")
+        answer({"identity": "me", "password": "pw"})
+        item.go.click()
+        self.assertTrue(wait(lambda: item.stage == "on" and item.connected()))
+        self.assertTrue(wait(lambda: spot("University").saved))
+        con = spot("University").saved
+        self.assertEqual({k: NMX.plain(con)["802-1x"][k] for k in ("eap", "identity", "phase2-auth", "system-ca-certs")}, {"eap": ["peap"], "identity": "me", "phase2-auth": "mschapv2", "system-ca-certs": True})
+        self.assertTrue(item.share.isHidden())
+        result(lambda done: N.forget(con, done))
+
+    def test_properties(self):
+        from winsettings.pages.connection import open_properties
+        open_properties(win, "/con/2")
+        page = win.pages["wifi-properties"]
+        self.assertEqual(page.state.a.text(), "Office")
+        press("wifi-properties", "Metered connection", Switch)
+        self.assertTrue(wait(lambda: NMX.plain("/con/2")["connection"].get("metered") == 1))
+        answer({"how": "manual", "ip4": "10.0.0.7", "mask4": "255.255.0.0", "gate4": "10.0.0.1", "dns4": "9.9.9.9"})
+        press("wifi-properties", "IP assignment")
+        self.assertTrue(wait(lambda: NMX.plain("/con/2")["ipv4"]["method"] == "manual"))
+        self.assertTrue(wait(lambda: page.view.ip.b.text() == "Manual: 10.0.0.7/16"))
+        self.assertEqual(NMX.plain("/con/2")["ipv4"]["dns-data"], ["9.9.9.9"])
+        answer({"r4": "10.9.0.0/16 via 10.0.0.9 metric 5"})
+        page.view.edit_routes()
+        self.assertTrue(wait(lambda: NMX.plain("/con/2")["ipv4"].get("route-data")))
+        answer({"how": "auto"})
+        press("wifi-properties", "IP assignment")
+        self.assertTrue(wait(lambda: NMX.plain("/con/2")["ipv4"]["method"] == "auto"))
+        answer({"how": "manual", "dns4": "9.9.9.9", "dns6": "2620:fe::fe"})
+        press("wifi-properties", "DNS server assignment")
+        self.assertTrue(wait(lambda: N.saved["/con/2"]["ipv6"].get("dns-data")))
+        page.view.v6.chosen.emit("disabled")
+        self.assertTrue(wait(lambda: NMX.plain("/con/2")["ipv6"]["method"] == "disabled"))
+        self.assertTrue(wait(lambda: N.saved["/con/2"]["ipv6"]["method"] == "disabled"))
+        page.view.shared.click()
+        self.assertTrue(wait(lambda: N.saved["/con/2"]["connection"].get("permissions")))
+        page.view.shared.click()
+        self.assertTrue(wait(lambda: not NMX.plain("/con/2")["connection"].get("permissions")))
+        self.assertEqual(NMX.plain("/con/2")["802-11-wireless-security"]["psk"], "correct horse")
+        self.assertFalse([x for x in NMX.log if x[0] == "refused" and "/con/2" == x[1] and "gateway" in x[2]])
+
+    def test_known(self):
+        win.go("known-networks")
+        page = win.pages["known-networks"]
+        self.assertEqual(set(page.shown()), {"/con/1", "/con/2", "/con/3"})
+        page.find.setText("off")
+        self.assertEqual(list(page.rows), ["/con/2"])
+        page.find.setText("")
+        answer({"name": "Cabin", "kind": "sae", "key": "abc", "hidden": True})
+        press("known-networks", "Add a new network")
+        self.assertTrue(wait(lambda: any(r.a.text() == "Cabin" for r in page.rows.values())))
+        path = next(p for p, r in page.rows.items() if r.a.text() == "Cabin")
+        answer("Forget")
+        press("known-networks", "Cabin")
+        self.assertTrue(wait(lambda: path not in NMX.settings))
+
+    def test_ethernet(self):
+        win.go("ethernet")
+        answer({"on": True, "eap": "ttls", "inner_ttls": "pap", "identity": "me", "password": "x"})
+        press("ethernet", "Authentication settings")
+        self.assertTrue(wait(lambda: NMX.plain("/con/4").get("802-1x", {}).get("phase2-auth") == "pap"))
+        self.assertTrue(wait(lambda: "802-1x" in N.saved["/con/4"]))
+        answer({"on": False})
+        press("ethernet", "Authentication settings")
+        self.assertTrue(wait(lambda: "802-1x" not in NMX.plain("/con/4")))
+
+    def test_vpn(self):
+        from winsettings import vpnkinds
+        from winsettings.pages import vpn
+        win.go("vpn")
+        page = win.pages["vpn"]
+        self.assertTrue(page.rows["/con/5"].b if hasattr(page.rows["/con/5"], "b") else True)
+        page.toggle("/con/5")
+        self.assertTrue(wait(lambda: page.rows["/con/5"].go.text() == "Disconnect"))
+        page.toggle("/con/5")
+        self.assertTrue(wait(lambda: page.rows["/con/5"].go.text() == "Connect"))
+        answer({"remote": "other.example.com"})
+        page.edit("/con/5")
+        self.assertTrue(wait(lambda: NMX.plain("/con/5")["vpn"]["data"]["remote"] == "other.example.com"))
+        self.assertEqual(NMX.plain("/con/5")["vpn"]["secrets"], {"password": "x"})
+        self.assertEqual(NMX.plain("/con/5")["vpn"]["data"]["username"], "me")
+        key, other = vpnkinds.new_key(), vpnkinds.public_key(vpnkinds.new_key())
+        path = os.path.join(HOME, "a very long name for a tunnel.conf")
+        with open(path, "w") as f:
+            f.write(f"[Interface]\nPrivateKey = {key}\nAddress = 10.7.0.2/32, fd00::2/128\nDNS = 10.7.0.1, corp.example\n[Peer]\nPublicKey={other} # home\n"
+                    "AllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn.example.com:51820\nPersistentKeepalive = 25\n")
+        before = set(NMX.settings)
+        vpn.import_file(win, path)
+        self.assertTrue(wait(lambda: set(NMX.settings) - before))
+        con, = set(NMX.settings) - before
+        got = NMX.plain(con)
+        self.assertLessEqual(len(got["connection"]["interface-name"]), 15)
+        self.assertEqual((got["wireguard"]["private-key"], got["wireguard"]["peers"][0]["persistent-keepalive"], got["ipv4"]["dns-search"]), (key, 25, ["corp.example"]))
+        self.assertTrue(wait(lambda: con in page.rows))
+        answer({"address": "10.7.0.3/32"})
+        page.edit(con)
+        self.assertTrue(wait(lambda: NMX.plain(con)["ipv4"]["address-data"][0]["address"] == "10.7.0.3"))
+        self.assertEqual(NMX.plain(con)["wireguard"]["private-key"], key)
+        with open(path, "w") as f:
+            f.write("nothing")
+        answer("OK")
+        said.clear()
+        vpn.import_file(win, path)
+        self.assertTrue(wait(lambda: said and not dialog()))
+        answer("Remove")
+        page.remove(con)
+        self.assertTrue(wait(lambda: con not in NMX.settings))
+
+    def test_every_kind_of_vpn(self):
+        from winsettings import vpnkinds
+        for kind, (_, fields) in vpnkinds.KINDS.items():
+            values = {k: s[0][0] if isinstance(s, list) else s == "yes" or "v" for k, _, s in fields}
+            part = vpnkinds.plugin_part(kind, values)
+            path, error = result(lambda done: N.add({**nmedit.new("x", "vpn", False), "vpn": part, "ipv4": {"method": V("s", "auto")}, "ipv6": {"method": V("s", "auto")}}, done))
+            self.assertIsNone(error, kind)
+            result(lambda done: N.forget(path, done))
+
+    def test_adapters(self):
+        win.go("network-status")
+        page = win.pages["network-status"]
+        answer("Disable")
+        page.cards["/dev/w"].flip.click()
+        self.assertTrue(wait(lambda: page.cards["/dev/w"].flip.text() == "Enable"))
+        self.assertIsNone(N.wifi())
+        page.cards["/dev/w"].flip.click()
+        self.assertTrue(wait(lambda: N.wifi() and page.cards["/dev/w"].flip.text() == "Disable"))
+
+    def test_hotspot(self):
+        from winsettings.pages.hotspot import guests
+        self.assertEqual(guests("Station 02:aa:00:00:00:01 (on wlan9)\n\trx bytes: 1\n", "IP address  HW type Flags HW address Mask Device\n10.42.0.7 0x1 0x2 02:aa:00:00:00:01 * wlan9\n"),
+                         [("02:AA:00:00:00:01", "10.42.0.7")])
+        win.go("hotspot")
+        answer({"name": "Mine", "word": "a password", "band": "bg"}, "Turn on")
+        win.pages["hotspot"].sw.click()
+        self.assertTrue(wait(lambda: win.pages["hotspot"].on))
+        self.assertEqual(NMX.plain(N.hotspot()[0])["802-11-wireless"]["band"], "bg")
+        result(lambda done: N.forget(N.hotspot()[0], done))
+
+    def test_usage(self):
+        from winsettings import usage
+        text = '{"jsonversion":"2","interfaces":[{"name":"wlan9","traffic":{"day":[{"date":{"year":2026,"month":12,"day":2},"rx":5,"tx":6},{"date":{"year":2026,"month":12,"day":1},"rx":1,"tx":2}]}}]}'
+        self.assertEqual(usage.understand(text), {"wlan9": [("2026-12-01", 1, 2), ("2026-12-02", 5, 6)]})
+        self.assertEqual(usage.understand("not json"), {})
+
+    def test_dialogs_fit(self):
+        """Every window with fields stays on the screen, whatever is chosen in it."""
+        from winsettings.pages import netbase
+        full = {"ipv4": {"method": "manual", "address-data": [{"address": "10.0.0.2", "prefix": 24}]}, "ipv6": {"method": "manual", "address-data": [{"address": "fd00::2", "prefix": 64}]}}
+        answer({})
+        self.assertTrue(netbase.ip_form(win, full))
+        self.assertLessEqual(shots[-1].height() / shots[-1].devicePixelRatio(), app.primaryScreen().size().height())
+
+
+class Zz(unittest.TestCase):
+    """Last, as it removes everything."""
+
+    def test_reset(self):
+        from winsettings.pages.adapters import reset_all
+        failed, = result(reset_all)
+        self.assertEqual(failed, [])
+        self.assertEqual([(s["connection"]["id"].unpack(), s["connection"]["type"].unpack()) for s in NMX.settings.values()], [("Wired connection", "802-3-ethernet")])
+
+
 if __name__ == "__main__":
     ok = unittest.main(exit=False, verbosity=1).result.wasSuccessful() and not errors
-    BUS.down()
+    BUS.stop()     # down() would wait for connections the window still holds
     shutil.rmtree(HOME, ignore_errors=True)
     sys.stderr.flush()
     os._exit(0 if ok else 1)

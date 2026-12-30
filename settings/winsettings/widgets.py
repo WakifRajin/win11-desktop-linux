@@ -843,8 +843,18 @@ class FluentDialog(FluentWindow):
         else:
             super().keyPressEvent(e)
 
+    def fit_size(self):
+        """As high as the contents need. adjustSize() stops at two thirds of the screen and counts wrapped lines wrongly."""
+        lay = self.layout()
+        lay.invalidate()
+        lay.activate()
+        w = self.width() if self.minimumWidth() == self.maximumWidth() else self.sizeHint().width()
+        self.resize(w, lay.totalHeightForWidth(w) if lay.hasHeightForWidth() else lay.totalSizeHint().height())
+
     def open(self):
-        self.adjustSize()
+        self.ensurePolished()
+        self.setFixedWidth(self.minimumWidth())
+        self.fit_size()
         parent = self.parentWidget()
         area = (parent.window().frameGeometry() if parent else screens.room())
         self.move(area.center() - self.rect().center())

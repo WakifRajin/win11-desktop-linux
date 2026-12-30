@@ -5,6 +5,7 @@ out="$(mktemp -d)"; trap 'rm -rf "$out"' EXIT
 pids=(); names=()
 part() { local name="$1"; shift; "$@" >"$out/$name.log" 2>&1 & pids+=($!); names+=("$name"); }
 part tests python3 test_settings.py
+part network python3 test_network.py
 part light python3 gallery.py "$out/light" light 1180x800
 part small python3 gallery.py "$out/small" dark 480x640
 bad=0

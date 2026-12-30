@@ -178,7 +178,10 @@ class Form(FluentDialog):
 
     def _shrink(self):
         try:
-            self.adjustSize()
+            self.fit_size()
+            low = self.y() + self.height() - self.SHADOW - screens.room().bottom()
+            if low > 0:         # it grew over the edge of the screen
+                self.move(self.x(), max(screens.room().top() - self.SHADOW, self.y() - low))
         except RuntimeError:
             pass
 

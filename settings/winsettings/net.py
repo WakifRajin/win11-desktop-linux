@@ -82,7 +82,7 @@ class Device:
         real = w.get("PermHwAddress") or e.get("PermHwAddress")
         maker, name = hardware_name(self.iface)
         out = [("Manufacturer", maker), ("Description", name), ("Driver", self.p.get("Driver")), ("Driver version", self.p.get("DriverVersion")),
-               ("Firmware version", self.p.get("FirmwareVersion")), ("Physical address (MAC)", mac), ("Address of the hardware", real if real and real != mac else ""),
+               ("Firmware version", self.p.get("FirmwareVersion")), ("Physical address (MAC)", mac), ("Permanent physical address", real if real and real != mac else ""),
                ("Interface", self.iface), ("MTU", str(self.p.get("Mtu") or ""))]
         return [(k, v) for k, v in out if v and v != "N/A"]
 
@@ -193,7 +193,7 @@ class Net(QObject):
 
         def got(v, e):
             self._asking.discard(path)
-            if v:
+            if v and path in self.tree.all(CON):        # it can be removed while the answer is on its way
                 self.saved[path] = v[0]
             if not self._asking:
                 self.changed.emit()
@@ -372,7 +372,7 @@ class Net(QObject):
         self.tree.method(ROOT + "/Settings", NM + ".Settings", "AddConnection", GLib.Variant("(a{sa{sv}})", (parts,)), lambda v, e: done(v[0] if v else None, e))
 
     def forget(self, con, done):
-        self.tree.method(con, CON, "Delete", None, lambda v, e: done(e))
+        self.tree.method(con, CON, "Delete", None, lambda v, e: done(e if con in self.tree.all(CON) else None))     # gone is gone
 
     def edit(self, con, changes, done, secrets=()):
         """Changes some values (see nmedit.merge) and leaves all others as they are.

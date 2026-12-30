@@ -21,8 +21,6 @@ class Vpn(NetPage):
         self.row("vpn", "VPN connections", "Connect to a private network through the internet", push("Add VPN", self.add_vpn, True))
         self.none = self.row("vpn", "No VPN connections", "Add one from a file of your provider, or enter its details.")
         self.rows, self.busy = {}, set()
-        self.section("Advanced settings for all VPN connections")
-        self.row("bell", "Password questions", "When a password is not saved, the desktop asks for it while connecting.")
         if len(kinds.installed()) < 2:
             self.note("This PC can use WireGuard. Other kinds, such as OpenVPN, need a package of your system, for example network-manager-openvpn-gnome.")
         self.watch()

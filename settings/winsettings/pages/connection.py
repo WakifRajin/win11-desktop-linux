@@ -68,6 +68,7 @@ class ConnectionView(QWidget):
                 w.hide()
         if kind != "wifi":
             self.key.hide()
+            self.random_row.hide()      # More options has it for a cable
         look_for_zones(lambda: self.sync())
 
     def _add(self, w):

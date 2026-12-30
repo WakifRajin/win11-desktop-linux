@@ -28,6 +28,9 @@ def packed(parts):
     return V("a{sa{sv}}", parts)
 
 
+UNUSED = ("address-data", "gateway", "dns", "dns-data", "dns-search")
+
+
 def merge(parts, changes):
     """changes: {section: {key: Variant, or None to take it away}, or None to take the section away}."""
     out = {name: dict(keys) for name, keys in parts.items()}
@@ -46,6 +49,11 @@ def merge(parts, changes):
                 part.pop(key, None)
             else:
                 part[key] = value
+    for name in OLD:
+        part = out.get(name, {})
+        if "method" in part and part["method"].unpack() in ("disabled", "ignore"):
+            for key in UNUSED:          # refused for a kind of address that is off
+                part.pop(key, None)
     return out
 
 

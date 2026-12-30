@@ -145,7 +145,7 @@ class Users(Page):
         login.textEdited.connect(lambda t: typed.__setitem__(0, bool(t)))
         for field in (login, fields[0], fields[1]):
             field.textChanged.connect(look)
-        now.toggled.connect(lambda on: ([f.setVisible(on) for f in fields], look(), d.adjustSize()))
+        now.toggled.connect(lambda on: ([f.setVisible(on) for f in fields], look(), d.fit_size()))
         look()
         full.setFocus()
         if not d.run():

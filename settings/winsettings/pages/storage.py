@@ -60,8 +60,7 @@ class Storage(Page):
         self.switch("", "Empty the trash automatically", "", p, "remove-old-trash-files", into=tidy)
         self.choice("", "Delete files that are older than", "", p, "old-files-age", [(1, "1 day"), (7, "7 days"), (14, "14 days"), (30, "30 days"), (60, "60 days")], into=tidy)
         self.link("delete", "Temporary files", "Choose what to delete now", "temporary-files")
-        if system.has("gnome-disks"):
-            self.link("drive", "Disks & volumes", "Drive health, partitions and formatting, in Disks", lambda: system.start(["gnome-disks"]))
+        self.link("drive", "Disks & volumes", "Drives, their health and partitions", "disks")
         if system.has("baobab"):
             self.link("search", "Find large folders", "Open Disk Usage Analyzer", lambda: system.start(["baobab"]))
         self.more = self.expander("drive", "Storage used on other drives", "")

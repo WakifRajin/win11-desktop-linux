@@ -59,19 +59,24 @@ def summary(charge, rate):
 class BatteryGraph(QWidget):
     LEFT, BOTTOM, TOP = 38, 20, 8
 
-    def __init__(self):
+    def __init__(self, unit="%", name="Battery level over time"):
+        """unit "%" runs to 100; any other fits its top to what is shown."""
         super().__init__()
+        self.unit, self.top = unit, 100
         self.runs, self.span, self.end = [], 86400, time.time()
         self.setFixedHeight(180)
         self.setMouseTracking(True)
-        self.setAccessibleName("Battery level over time")
+        self.setAccessibleName(name)
         T.changed.connect(self.update)
 
     def set_data(self, charge, span, end=None):
         self.runs, self.span, self.end = runs(charge), span, end or time.time()
+        if self.unit != "%":
+            high = max((v for run in self.runs for _, v, _ in run), default=0)
+            self.top = next((t for t in (5, 10, 20, 30, 40, 60, 80, 100, 150, 200, 300) if t >= high), high or 10)
         if charge:
             now = max(charge)
-            self.setAccessibleDescription(f"Latest level {now[1]:.0f} percent")
+            self.setAccessibleDescription(f"Latest level {now[1]:.0f} percent" if self.unit == "%" else f"Latest value {now[1]:.1f} {self.unit}")
         self.update()
 
     def _plot(self):
@@ -79,14 +84,14 @@ class BatteryGraph(QWidget):
 
     def _at(self, when, value):
         r = self._plot()
-        return QPointF(r.x() + (when - (self.end - self.span)) / self.span * r.width(), r.bottom() - value / 100 * r.height())
+        return QPointF(r.x() + (when - (self.end - self.span)) / self.span * r.width(), r.bottom() - value / self.top * r.height())
 
     def ticks(self):
         """(time, label) at whole hours or at midnights."""
         start = self.end - self.span
         day = QDateTime.fromSecsSinceEpoch(int(start))
         day.setTime(day.time().fromMSecsSinceStartOfDay(0))
-        step = 86400 if self.span > 86400 else 6 * 3600
+        step = 86400 if self.span > 86400 else 6 * 3600 if self.span > 6 * 3600 else 3600 if self.span > 3600 else 900
         t = day.toSecsSinceEpoch()
         room = self._plot().width() / (self.span / step)
         out, n = [], 0
@@ -102,12 +107,12 @@ class BatteryGraph(QWidget):
         p.setRenderHint(QPainter.Antialiasing)
         r = self._plot()
         p.setFont(T.font(11))
-        for v in (0, 50, 100):
+        for v in (0, self.top / 2, self.top):
             y = round(self._at(self.end, v).y()) + .5
             p.setPen(QPen(T.divider, 1))
             p.drawLine(QPointF(r.x(), y), QPointF(r.right(), y))
             p.setPen(T.text2)
-            p.drawText(QRectF(0, y - 8, self.LEFT - 8, 16), Qt.AlignRight | Qt.AlignVCenter, f"{v}%")
+            p.drawText(QRectF(0, y - 8, self.LEFT - 8, 16), Qt.AlignRight | Qt.AlignVCenter, f"{v:g}%" if self.unit == "%" else f"{v:g} {self.unit}")
         for when, label in self.ticks():
             x = self._at(when, 0).x()
             p.setPen(T.text2)
@@ -138,4 +143,4 @@ class BatteryGraph(QWidget):
             return
         when, value, state = min(points, key=lambda x: abs(self._at(x[0], x[1]).x() - e.x()))
         at = QLocale().toString(QDateTime.fromSecsSinceEpoch(int(when)), "ddd HH:mm")
-        Tip.show_text(e.globalPos(), f"{at}: {value:.0f}%, {STATE_NAMES.get(state, 'state unknown')}", self)
+        Tip.show_text(e.globalPos(), f"{at}: {f'{value:.0f}%' if self.unit == '%' else f'{value:.1f} {self.unit}'}, {STATE_NAMES.get(state, 'state unknown')}", self)

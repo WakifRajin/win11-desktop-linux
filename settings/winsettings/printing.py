@@ -1,6 +1,8 @@
 """Printers and scanners through the CUPS commands and SANE. No widgets in here."""
 import os
 import re
+import shlex
+from urllib.parse import quote, unquote, urlsplit
 
 from . import system
 
@@ -137,12 +139,14 @@ def load(done):
 
 
 def jobs(name, done):
-    commands = [["lpstat", "-o", name]] + ([["lpq", "-P", name]] if "lpq" in system.fakes or system.has("lpq") else [])
+    commands = [["lpstat", "-l", "-o", name]] + ([["lpq", "-P", name]] if "lpq" in system.fakes or system.has("lpq") else [])
 
     def have(r):
         found, names = parse_jobs(r[0][0] or ""), parse_names(r[1][0] or "") if len(r) > 1 else {}
+        held = parse_held(r[0][0] or "")
         for j in found:
             j["name"] = names.get(j["number"], "") or f"Document {j['number']}"
+            j["held"] = j["id"] in held
         done(found)
     gather(commands, have)
 
@@ -164,18 +168,220 @@ def test_page(name, done):
     system.run(["lp", "-d", name, "-t", "Test page", path], lambda t, e: done(e), write=True)
 
 
+# ------------------------------------------------------------------ changes that may need a password
+def exe(program):
+    """The command's name, or its path where only administrators have it on theirs."""
+    return program if program in system.fakes or system.has(program) else system.tool(program) or program
+
+
+def refused(error):
+    return bool(re.search(r"forbidden|unauthorized|not authorized|authentication|password|not allowed|permission denied", str(error), re.I))
+
+
+def admin(args, done):
+    """Members of the printer administrators may do it directly; others are asked for a password. done(error)"""
+    command = [exe(args[0])] + list(args[1:])
+
+    def first(_, error):
+        if error and refused(error):
+            system.as_admin(command, lambda t, e: done(e))
+        else:
+            done(error)
+    # Without a terminal of its own, CUPS cannot stop to ask for a password on one that nobody sees.
+    alone = ["setsid", "-w"] if not system.DRY and command[0] not in system.fakes and system.has("setsid") else []
+    system.run(alone + command, first, write=True)
+
+
 def cancel(job, done):
-    system.run(["cancel", job], lambda t, e: done(e), write=True)
+    admin(["cancel", job], done)
+
+
+def hold(job, on, done):
+    admin(["lp", "-i", job, "-H", "hold" if on else "resume"], done)
+
+
+def pause(name, on, done):
+    admin(["cupsdisable" if on else "cupsenable", name], done)
 
 
 def remove(name, done):
-    """Members of the printer administrators may do it directly; others are asked for a password."""
-    def first(_, error):
-        if error:
-            system.as_admin(["lpadmin", "-x", name], lambda t, e: done(e))
+    admin(["lpadmin", "-x", name], done)
+
+
+def add(name, uri, model, title, location, done):
+    admin(["lpadmin", "-p", name, "-v", uri, "-m", model, "-D", title, "-L", location, "-o", "printer-is-shared=false", "-E"], done)
+
+
+def modify(name, changes, done):
+    """changes: lpadmin's own arguments, such as ["-D", "Office"]."""
+    admin(["lpadmin", "-p", name, *changes], done)
+
+
+def server_shares(done):
+    """done(True if this PC's print service offers shared printers to others)."""
+    system.run([exe("cupsctl")], lambda t, e: done("_share_printers=1" in (t or "")))
+
+
+def share_server(done):
+    admin(["cupsctl", "--share-printers"], done)
+
+
+# ----------------------------------------------------------------------------------------- details
+def details(name, done):
+    """done({option: value}) of everything CUPS says about one printer."""
+    system.run(["lpoptions", "-p", name], lambda t, e: done(parse_details(t or "")))
+
+
+def parse_details(text):
+    try:
+        words = shlex.split(text)
+    except ValueError:
+        return {}
+    return dict(w.split("=", 1) for w in words if "=" in w)
+
+
+def supplies(d):
+    """[(name, percent or None, colour or "")] of ink and toner, where the printer reports them."""
+    def split(key):
+        return [x.replace("\\", "") for x in re.split(r"(?<!\\),", d.get(key, ""))] if d.get(key) else []
+    names, levels, colours = split("marker-names"), split("marker-levels"), split("marker-colors")
+    out = []
+    for i, name in enumerate(names):
+        try:
+            level = int(levels[i])
+        except (IndexError, ValueError):
+            level = -1
+        colour = colours[i] if i < len(colours) and re.fullmatch(r"#[0-9a-fA-F]{6}", colours[i]) else ""
+        out.append((name, level if 0 <= level <= 100 else None, colour))
+    return out
+
+
+# ------------------------------------------------------------------------------------ new printers
+SCHEMES = ("ipp", "ipps", "http", "https", "socket", "lpd", "smb", "usb", "dnssd", "hp", "serial", "parallel", "cups-pdf")
+
+
+class Found:
+    def __init__(self, uri, title="", model="", ident="", location=""):
+        self.uri, self.model, self.ident, self.location = uri, "" if model == "Unknown" else model, ident, location
+        self.title = title or model or unquote(urlsplit(uri).netloc.split("._")[0]) or uri
+
+    @property
+    def way(self):
+        scheme = self.uri.split(":")[0]
+        if scheme in ("usb", "hp", "serial", "parallel"):
+            return "Connected to this PC"
+        return "Network printer" if scheme != "cups-pdf" else "Prints into a PDF file"
+
+
+def driverless_capable(uri):
+    """Printers that say themselves how they want to be printed to (IPP Everywhere)."""
+    return uri.split(":")[0] in ("ipp", "ipps") or (uri.startswith("dnssd:") and re.search(r"_ipps?\._tcp", uri) is not None)
+
+
+def parse_devices(text):
+    """`lpinfo -l -v` -> [Found], without the bare names of the ways to connect."""
+    out = []
+    for block in re.split(r"^Device: ", text, flags=re.M)[1:]:
+        have = dict(re.findall(r"^\s*([\w-]+) = ?(.*)$", block, re.M))
+        uri = have.get("uri", "").strip()
+        if ":/" in uri and uri.split(":")[0] in SCHEMES:
+            info = have.get("info", "").strip()
+            out.append(Found(uri, info, have.get("make-and-model", "").strip(), have.get("device-id", "").strip(), have.get("location", "").strip()))
+    return out
+
+
+def parse_driverless(text):
+    """Lines of `driverless`: an address each."""
+    return [Found(line.strip()) for line in text.splitlines() if re.match(r"(ipps?|dnssd)://\S+$", line.strip())]
+
+
+def find(done):
+    """done([Found]) of the printers that are connected or announce themselves."""
+    commands = [[exe("lpinfo"), "--timeout", "8", "-l", "-v"]]
+    if "driverless" in system.fakes or system.has("driverless"):
+        commands.append(["driverless"])
+
+    def have(r):
+        out = parse_devices(r[0][0] or "")
+        titles = {f.title.casefold() for f in out}
+        for f in parse_driverless(r[1][0] or "") if len(r) > 1 else []:
+            if f.uri not in {x.uri for x in out} and f.title.casefold() not in titles:
+                out.append(f)
+        done(sorted(out, key=lambda f: f.title.casefold()))
+    gather(commands, have)
+
+
+def parse_models(text):
+    """`lpinfo -m` -> [(driver, what it is for)]."""
+    out = []
+    for line in text.splitlines():
+        model, _, title = line.strip().partition(" ")
+        if model and model not in ("everywhere", "raw"):
+            out.append((model, title.strip() or model))
+    return out
+
+
+def models(done, ident=""):
+    """done([(driver, title)], error). ident: the printer's own description, to get what fits it."""
+    command = [exe("lpinfo")] + (["--device-id", ident] if ident else []) + ["-m"]
+
+    def have(text, error):
+        if error and refused(error):
+            system.as_admin(command, lambda t, e: done(parse_models(t or ""), e))
         else:
-            done(None)
-    system.run(["lpadmin", "-x", name], first, write=True)
+            done(parse_models(text or ""), error)
+    system.run(command, have)
+
+
+def queue_name(title, taken=()):
+    """CUPS names have no spaces, slashes or “#”."""
+    base = re.sub(r"[\s/#\\'\"\x00-\x1f\x7f]+", "_", title).strip("_-")[:100] or "Printer"
+    name, n = base, 1
+    have = {x.casefold() for x in taken}
+    while name.casefold() in have:
+        n += 1
+        name = f"{base}_{n}"
+    return name
+
+
+PROTOCOLS = (("ipp", "IPP (most network printers)"), ("ipps", "IPP, encrypted"), ("socket", "TCP/IP port (AppSocket)"), ("lpd", "LPD"), ("smb", "Shared by a Windows PC (SMB)"))
+
+
+def make_address(kind, host, path=""):
+    """The address CUPS uses, from what was typed; a whole address is taken as it is."""
+    host = host.strip()
+    if "://" in host:
+        return host
+    host, path = host.strip("/"), path.strip().strip("/")
+    if host.count(":") > 1 and not host.startswith("["):        # an IPv6 address
+        host = f"[{host}]"
+    if kind in ("ipp", "ipps"):
+        return f"{kind}://{host}/{quote(path or 'ipp/print')}"
+    if kind == "socket":
+        return f"socket://{host}" if re.search(r"(\]|^[^:]*):\d+$", host) else f"socket://{host}:9100"
+    if kind == "lpd":
+        return f"lpd://{host}/{quote(path or 'lp')}"
+    return f"smb://{quote(host, safe='/')}/{quote(path)}"
+
+
+def bad_address(uri):
+    """What is wrong with it, or ""."""
+    try:
+        parts = urlsplit(uri)
+        password = parts.password
+    except ValueError:
+        return "That is not an address."
+    if password is not None:
+        return "Leave out the password: it would be stored where others can read it."
+    if parts.scheme not in SCHEMES:
+        return "The address should start with ipp://, ipps://, socket://, lpd:// or smb://."
+    if re.search(r"\s", uri):
+        return "An address has no spaces."
+    if parts.scheme not in ("usb", "hp", "serial", "parallel", "cups-pdf") and not parts.netloc:
+        return "Type the name or the address of the printer."
+    if parts.scheme == "smb" and not parts.path.strip("/"):
+        return "Type the name of the shared printer too."
+    return ""
 
 
 def scanners(done):
@@ -183,3 +389,14 @@ def scanners(done):
         done([])
         return
     system.run(["scanimage", "-L"], lambda t, e: done(parse_scanners(t or "")))
+
+
+def parse_held(text):
+    """The jobs that wait to be released, from `lpstat -l -o`."""
+    held, job = set(), None
+    for line in text.splitlines():
+        if line[:1].strip():
+            job = line.split()[0]
+        elif job and "job-hold-until-specified" in line:
+            held.add(job)
+    return held

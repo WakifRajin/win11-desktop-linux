@@ -32,6 +32,8 @@ class SpotItem(QWidget):
         self.share.clicked.connect(lambda: show_key(page.win, self.spot.saved))
         self.more = FlatButton("more", "", "More options", mono=True, pad=8)
         self.more.attach_menu(self.menu)
+        self.link = push("Connect", self.act, True)     # beside the name; while a key is typed the buttons are below it
+        self.row.put(self.link)
         self.row.put(self.share)
         self.row.put(self.props)
         self.row.put(self.more)
@@ -53,8 +55,9 @@ class SpotItem(QWidget):
             inner.addWidget(w)
         buttons = QHBoxLayout()
         buttons.setSpacing(8)
-        self.go, self.no = push("Connect", self.act, True), push("Cancel", self.cancel)
-        buttons.addWidget(self.go)
+        self.next, self.no = push("Next", self.act, True), push("Cancel", self.cancel)
+        self.go = self.link
+        buttons.addWidget(self.next)
         buttons.addWidget(self.no)
         buttons.addStretch(1)
         inner.addLayout(buttons)
@@ -96,17 +99,20 @@ class SpotItem(QWidget):
     def show_stage(self, stage, wrong=""):
         """"" closed, connect, key, busy, on (the network in use)"""
         self.stage = stage
-        self.box.setVisible(bool(stage))
         key = stage == "key"
+        new = stage == "connect" and not self.spot.saved
+        self.box.setVisible(key or stage == "busy" or new or bool(wrong))
         self.line.setVisible(key or stage == "busy")
         self.line.setText("Enter the network security key" if key else "Checking network requirements")
         self.field.setVisible(key)
-        self.auto.setVisible(stage == "connect" and not self.spot.saved)
+        self.auto.setVisible(new)
         self.busy.setVisible(stage == "busy")
         self.no.setVisible(stage in ("key", "busy"))
-        self.go.setVisible(stage != "busy")
-        self.go.accent = stage != "on"
-        self.go.setText({"key": "Next", "on": "Disconnect" if self.connected() else "Cancel"}.get(stage, "Connect"))
+        self.go = self.next if key else self.link
+        self.next.setVisible(key)
+        self.link.setVisible(stage in ("connect", "on"))
+        self.link.accent = stage != "on"
+        self.link.setText("Connect" if stage != "on" else "Disconnect" if self.connected() else "Cancel")
         self.wrong.setText(wrong)
         self.wrong.setVisible(bool(wrong))
         self.go.updateGeometry()
@@ -226,7 +232,7 @@ class Wifi(NetPage):
         active = next((s for s in spots.values() if s.active), None)
         self.now.setVisible(bool(active and active.saved))
         if active:
-            self.now.set_title(f"{active.ssid} properties")
+            self.now.set_title(f"{active.ssid.strip()} properties")
             self.now.set_text(f"Connected, {'secured' if active.locked else 'open'}" if dev.on else "Connecting")
         self.list.setVisible(on and bool(dev))
         self.list.set_text("" if spots else "Looking for networks")

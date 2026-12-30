@@ -328,6 +328,8 @@ class Pages(unittest.TestCase):
         self.assertTrue(item.go.isEnabled() and not item.wrong.isVisible())
         item.go.click()
         self.assertTrue(wait(lambda: item.stage == "on" and item.go.text() == "Disconnect"))
+        self.assertIn(item.go, item.row.controls, "beside the name, not alone below it")
+        self.assertFalse(item.box.isVisible())
         self.assertTrue(wait(lambda: not item.share.isHidden()))
         item.go.click()
         self.assertTrue(wait(lambda: item.stage == ""))

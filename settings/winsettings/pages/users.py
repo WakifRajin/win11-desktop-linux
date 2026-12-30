@@ -1,14 +1,16 @@
 """Accounts > Other users."""
 import os
 
-from PyQt5.QtCore import QRectF, Qt
+from PyQt5.QtCore import QDateTime, QLocale, QRectF, Qt
 from PyQt5.QtGui import QColor, QFont, QPainter, QPainterPath, QPixmap
-from PyQt5.QtWidgets import QLineEdit
+from PyQt5.QtWidgets import QFileDialog, QLineEdit
 
-from .. import user
-from ..controls import DropButton, Expander, InfoBar, Page, Spinner, draw_cover
+from .. import locales, system, user
+from ..controls import DropButton, Expander, InfoBar, Page, Spinner, Switch, ask_text, draw_cover
+from ..disk import HOME, user_folder
 from ..theme import T
 from ..widgets import Check, FluentDialog, PushButton, Radio, TextField
+from .accounts import square_picture
 
 KINDS = [(user.STANDARD, "Standard user"), (user.ADMIN, "Administrator")]
 SHORTEST = 6
@@ -72,12 +74,19 @@ class Users(Page):
         self.none.hide()
         self.spot = self.add(InfoBar())
         self.cards = []
-        self.seen = None
+        self.seen, self.languages = None, []
+        if system.has("malcontent-control"):
+            self.section("Family")
+            self.link("people", "Family safety", "Limit apps and websites for a child’s account", lambda: system.start(["malcontent-control"]))
         if not user.is_admin():
             self.note("You are a standard user. Changing accounts asks for the password of an administrator.")
 
     def opened(self):
+        def have(codes, error):
+            self.languages, self.seen = codes or [], None
+            self.load()
         self.load()
+        system.work(locales.installed, have)
 
     def load(self):
         user.list_others(self.have)
@@ -87,7 +96,8 @@ class Users(Page):
         self.trouble.say("The list of accounts could not be read. The accounts service may not be running." if error else "", "caution")
         self.add_row.setEnabled(not error)
         self.none.setVisible(not accounts and not error)
-        now = [(a["path"], a.get("RealName"), a.get("AccountType"), a.get("online"), a.get("IconFile")) for a in accounts]
+        now = [(a["path"], a.get("RealName"), a.get("AccountType"), a.get("online"), a.get("IconFile"), a.get("Language"), a.get("AutomaticLogin"),
+                a.get("PasswordMode"), a.get("LoginTime"), len(self.languages)) for a in accounts]
         if now == self.seen:
             return
         self.seen = now
@@ -160,6 +170,39 @@ class Users(Page):
             self.done(error, "The account was added, but its password was not set. Set it from the list." if exists else "The account was not added.")
         user.create(login.text(), full.text().strip(), kind.value, password, made)
 
+    def rename(self, a):
+        name = ask_text(self.win, "Full name", f"The name shown on the sign-in screen for {a.get('UserName', '')}.", a.get("RealName", ""), "Save",
+                        check=lambda t: "This name cannot contain a colon or comma." if set(t) & set(":,") else "")
+        if name and name != a.get("RealName"):
+            user.set_full_name(a["path"], name, lambda e: self.done(e, "The name was not changed."))
+
+    def picture(self, a):
+        path, _ = QFileDialog.getOpenFileName(self.win, "Choose a picture", user_folder("PICTURES") or HOME, "Pictures (*.jpg *.jpeg *.png *.webp *.bmp *.gif)")
+        if path:
+            self.use_picture(a, path)
+
+    def use_picture(self, a, path):
+        def ready(out, error):
+            if error:
+                self.win.complain(error, "The picture was not changed.")
+            else:
+                user.set_icon(a["path"], out, lambda e: self.done(e, "The picture was not changed."))
+        system.work(lambda: square_picture(path), ready)
+
+    def set_language(self, a, code):
+        user.set_language(a["path"], code, lambda e: self.done(e, "The language was not changed."))
+
+    def set_auto(self, a, on):
+        if on and not self.win.ask(f"Sign in {name_of(a)} automatically?", "Anyone who turns this PC on can then use this account and see its files.", yes="Turn on"):
+            self.seen = None
+            self.load()
+            return
+        user.set_automatic_login_of(a["path"], on, lambda e: self.done(e, "This was not changed."))
+
+    def next_sign_in(self, a):
+        if self.win.ask("Set a new password at the next sign-in?", f"{name_of(a)} chooses a password when they next sign in. Until then no password is needed for this account.", yes="Continue"):
+            user.set_password(a["path"], "", lambda e: self.done(e, "The password was not reset."))
+
     def set_type(self, a, kind):
         user.set_type(a["path"], kind, lambda e: self.done(e, "The account type was not changed."))
 
@@ -212,9 +255,29 @@ class Card(Expander):
         self.kind = DropButton(KINDS, a.get("AccountType", user.STANDARD))
         self.kind.chosen.connect(lambda v: page.set_type(a, v))
         self.row("Account type", f"Sign-in name: {a.get('UserName', '')}", self.kind)
+        rename = PushButton("Change name")
+        rename.clicked.connect(lambda: page.rename(a))
+        self.row("Full name", a.get("RealName", ""), rename)
+        browse = PushButton("Choose picture")
+        browse.clicked.connect(lambda: page.picture(a))
+        self.row("Account picture", "", browse)
         b = PushButton("Change password")
         b.clicked.connect(lambda: page.set_password(a))
-        self.row("Password", "", b)
+        later = PushButton("Set at next sign-in")
+        later.clicked.connect(lambda: page.next_sign_in(a))
+        later.setEnabled(a.get("PasswordMode") != user.AT_SIGN_IN)
+        self.row("Password", "To be chosen at the next sign-in" if a.get("PasswordMode") == user.AT_SIGN_IN else "", [later, b])
+        self.auto = Switch(bool(a.get("AutomaticLogin")))
+        self.auto.clicked.connect(lambda v: page.set_auto(a, v))
+        self.row("Sign in automatically", "Start this PC with this account without a password", self.auto)
+        if page.languages:
+            now = locales.plain(a.get("Language") or "")
+            choices = [("", "Same as the system")] + [(c, locales.name(c)) for c in page.languages]
+            self.language = DropButton(choices if now in dict(choices) else choices + [(now, locales.name(now))], now)
+            self.language.chosen.connect(lambda v: page.set_language(a, v))
+            self.row("Language", "Used after the next sign-in", self.language)
+        when = a.get("LoginTime", 0)
+        self.row("Last sign-in", QLocale().toString(QDateTime.fromSecsSinceEpoch(when), QLocale.ShortFormat) if when > 0 else "Not known")
         gone = PushButton("Remove")
         gone.clicked.connect(lambda: page.remove(a))
         gone.setEnabled(not a.get("online"))

@@ -1,22 +1,26 @@
-"""Time & language: clock, regional formats, keyboards."""
+"""Time & language: the clock, the language and the regional format, keyboards."""
 import xml.etree.ElementTree as X
 
 import gi
-from gi.repository import GLib
+from gi.repository import Gio, GLib
 from PyQt5.QtCore import QDate, QDateTime, QLocale, QTime, QTimer
 from PyQt5.QtGui import QFont
 from PyQt5.QtWidgets import QHBoxLayout, QVBoxLayout
 
-from .. import system
-from ..controls import Label, Page, PickDialog, Slider, Switch
+from .. import keys, locales, system, user, worldclocks, xkb
+from ..controls import DropButton, Label, Page, PickDialog, Slider, Spinner, Switch
+from ..locales import name as locale_name
+from ..machine import size_text
 from ..packages import output
 from ..system import INTERFACE, KEYBOARD, G
-from ..widgets import FlatButton, FluentDialog, FluentMenu, PushButton, TextField
+from ..widgets import FlatButton, FluentDialog, FluentMenu, PushButton
 from .personalization import Panel
 
 INPUT, DATE, REGION, CALENDAR = "org.gnome.desktop.input-sources", "org.gnome.desktop.datetime", "org.gnome.system.locale", "org.gnome.desktop.calendar"
 CLOCK = (system.SYSTEM, "org.freedesktop.timedate1", "/org/freedesktop/timedate1", "org.freedesktop.timedate1")
 LOCALE = (system.SYSTEM, "org.freedesktop.locale1", "/org/freedesktop/locale1", "org.freedesktop.locale1")
+SYNC = (system.SYSTEM, "org.freedesktop.timesync1", "/org/freedesktop/timesync1", "org.freedesktop.timesync1.Manager")
+FORMATS = ("LC_NUMERIC", "LC_TIME", "LC_MONETARY", "LC_PAPER", "LC_MEASUREMENT", "LC_NAME", "LC_ADDRESS", "LC_TELEPHONE", "LC_IDENTIFICATION")
 
 
 def zone_name(zone):
@@ -62,13 +66,49 @@ class ClockCard(Panel):
         self.date.setText(QLocale().toString(now, "dddd, MMMM d, yyyy"))
 
 
+class ChangeTime(FluentDialog):
+    """Windows’ “Change date and time”: lists for each part. run() gives a QDateTime or None."""
+
+    def __init__(self, win, now):
+        super().__init__("Change date and time", win, width=420)
+        d, t = now.date(), now.time()
+        months = [(m, QLocale().standaloneMonthName(m)) for m in range(1, 13)]
+        self.month = DropButton(months, d.month())
+        self.day = DropButton([(n, str(n)) for n in range(1, 32)], d.day())
+        self.year = DropButton([(n, str(n)) for n in range(min(2000, d.year()), max(2051, d.year() + 1))], d.year())
+        self.hour = DropButton([(n, f"{n:02}") for n in range(24)], t.hour())
+        self.minute = DropButton([(n, f"{n:02}") for n in range(60)], t.minute())
+        for title, parts in (("Date", ((self.month, "Month"), (self.day, "Day"), (self.year, "Year"))), ("Time (24-hour)", ((self.hour, "Hour"), (self.minute, "Minute")))):
+            self.text(title, 12, colour="text2")
+            line = QHBoxLayout()
+            line.setSpacing(8)
+            for box, part in parts:
+                box.setAccessibleName(part)
+                box.chosen.connect(lambda _: self.check())
+                line.addWidget(box)
+            line.addStretch(1)
+            self.body.addLayout(line)
+        self.ok = self.button("Change", accent=True, fn=lambda: self.finish(self.value()))
+        self.button("Cancel")
+        self.check()
+
+    def value(self):
+        return QDateTime(QDate(self.year.value, self.month.value, self.day.value), QTime(self.hour.value, self.minute.value))
+
+    def check(self):
+        days = QDate(self.year.value, self.month.value, 1).daysInMonth()
+        if self.day.value > days:
+            self.day.set_value(days)
+        self.day.set_choices([(n, str(n)) for n in range(1, days + 1)], self.day.value)
+
+
 class DateTime(Page):
     def build(self):
         self.clock = system.Props(*CLOCK, self)
         self.add(ClockCard())
         auto_zone = Switch()
         d = G(DATE)
-        self.zone_auto = self.row("location", "Set time zone automatically", "Location services find out where you are", auto_zone)
+        self.zone_auto = self.row("location", "Set time zone automatically", "Needs location services, which find out where you are", auto_zone)
         self.zone_auto.setVisible(d.has("automatic-timezone"))
         self.bind(d, "automatic-timezone", lambda v: (auto_zone.setChecked(v), self.sync()))
         auto_zone.clicked.connect(lambda v: d.set("automatic-timezone", v))
@@ -81,16 +121,31 @@ class DateTime(Page):
         self.change = PushButton("Change")
         self.change.clicked.connect(self.set_time)
         self.change_row = self.row("clock", "Set the date and time manually", "", self.change)
+        self.server = self.row("globe", "Time server", "")
+        self.server.hide()
         self.section("Clock on the taskbar")
         s = G(INTERFACE)
         self.choice("clock", "Time format", "", s, "clock-format", [("12h", "12-hour (1:30 PM)"), ("24h", "24-hour (13:30)")])
+        self.switch("calendar", "Show the date in the clock", "", s, "clock-show-date")
         self.switch("clock", "Show seconds in the clock", "Uses more power", s, "clock-show-seconds")
         self.switch("calendar", "Show the weekday", "", s, "clock-show-weekday")
         self.switch("calendar", "Show week numbers in the calendar", "", G(CALENDAR), "show-weekdate")
+        self.clocks = None
+        if worldclocks.available():
+            self.section("Additional clocks")
+            self.clocks = self.expander("globe", "Clocks for other places", "Shown in the calendar by the clock", open_=True)
+            self.fill_clocks()
         self.section("Related settings")
         self.link("globe", "Language & region", "Date and number formats", "language")
         self.clock.changed.connect(self.sync)
         self.sync()
+
+    def opened(self):
+        def got(values, error):
+            name = values.get("ServerName")
+            self.server.setVisible(bool(name))
+            self.server.set_text(name or "")
+        system.get_all(*SYNC, got)
 
     def sync(self):
         if not hasattr(self, "change_row"):
@@ -98,7 +153,8 @@ class DateTime(Page):
         ntp = bool(self.clock.get("NTP"))
         self.auto.setChecked(ntp)
         self.auto.setEnabled(self.clock.get("CanNTP", False))
-        self.auto_row.set_text("Your clock is synchronized with the internet" if self.clock.get("NTPSynchronized") else "")
+        self.auto_row.set_text("Your clock is synchronized with the internet" if self.clock.get("NTPSynchronized") else
+                               "" if self.clock.get("CanNTP", True) else "No time synchronization service is installed")
         self.change_row.setEnabled(not ntp and self.clock.ready)
         self.change_row.set_text("Turn off “Set time automatically” first" if ntp else "")
         zone = self.clock.get("Timezone")
@@ -124,94 +180,179 @@ class DateTime(Page):
                                    key=lambda x: (float(x[1][4:10].replace(":", ".")), x[1])), have)
 
     def set_time(self):
-        d = FluentDialog("Change date and time", self.win, width=360)
-        now = QDateTime.currentDateTime()
-        date, time = TextField(now.toString("yyyy-MM-dd")), TextField(now.toString("HH:mm"))
-        for text, f in (("Date (year-month-day)", date), ("Time (24-hour)", time)):
-            d.text(text, 12, colour="text2")
-            f.setAccessibleName(text)
-            d.body.addWidget(f)
-        ok = d.button("Change", accent=True, fn=lambda: d.finish(True))
-        d.button("Cancel")
+        when = ChangeTime(self.win, QDateTime.currentDateTime()).run()
+        if when and when.isValid():
+            self._call("SetTime", GLib.Variant("(xbb)", (when.toMSecsSinceEpoch() * 1000, False, True)))
 
-        def read():
-            return QDateTime(QDate.fromString(date.text().strip(), "yyyy-MM-dd"), QTime.fromString(time.text().strip(), "H:mm"))
-        for f in (date, time):
-            f.textChanged.connect(lambda: ok.setEnabled(read().isValid()))
-        if d.run() and read().isValid():
-            self._call("SetTime", GLib.Variant("(xbb)", (read().toMSecsSinceEpoch() * 1000, False, True)))
+    # -- clocks for other places
+    def fill_clocks(self):
+        self.clocks.clear()
+        places = worldclocks.saved()
+        for n, place in enumerate(places):
+            city, zone = worldclocks.name_of(place)
+            b = PushButton("Remove")
+            b.setAccessibleName(f"Remove {city}")
+            b.clicked.connect(lambda _, n=n: self.keep_clocks([p for i, p in enumerate(worldclocks.saved()) if i != n]))
+            self.clocks.row(city, zone_name(zone) if zone else "", b)
+        add = PushButton("Add")
+        add.setAccessibleName("Add a clock")
+        add.clicked.connect(self.add_clock)
+        self.clocks.row("Add a clock", "", add)
 
+    def keep_clocks(self, places):
+        worldclocks.save(places)
+        self.fill_clocks()
 
-def locale_name(code):
-    """'en_GB.UTF-8' -> 'English (United Kingdom)'"""
-    q = QLocale(code.split(".")[0])
-    if q.language() == QLocale.C:
-        return code
-    return f"{QLocale.languageToString(q.language())} ({QLocale.countryToString(q.country())})"
+    def add_clock(self):
+        found = worldclocks.cities()
+        chosen = PickDialog(self.win, "Add a clock", [(n, city, more) for n, (_, city, more) in enumerate(found)], ok="Add").run()
+        if chosen is not None:
+            self.keep_clocks([*worldclocks.saved(), found[chosen][0]])
 
 
 class Language(Page):
     def build(self):
         self.props = system.Props(*LOCALE, self)
-        lang = PushButton("Change")
-        lang.clicked.connect(self.pick_language)
+        self.have, self.busy = [], False
         self.section("Language")
-        self.lang = self.row("globe", "System language", "", lang)
+        self.display = DropButton()
+        self.display.chosen.connect(self.set_display)
+        self.lang = self.row("globe", "Windows display language", "Apps and the system use it after you sign in again", self.display)
+        self.add_row = self.button_row("add", "Add a language", "Install translations, spelling and fonts for another language", "Add a language", self.add_language)
+        self.add_row.setVisible(bool(locales.system_kind()))
         if system.has("gnome-language-selector"):
-            self.link("download", "Add a language", "Install translations and fonts for more languages", lambda: system.start(["gnome-language-selector"]))
+            self.link("download", "Language support", "The system’s own tool for languages and input methods", lambda: system.start(["gnome-language-selector"]))
+        self.progress = self.row("download", "Installing", "", Spinner(18))
+        self.progress.hide()
         self.section("Region")
         region = PushButton("Change")
         region.clicked.connect(self.pick_region)
         self.region = self.expander("calendar", "Regional format", "", region, open_=True)
-        self.lines = {k: self.region.row(k) for k in ("Short date", "Long date", "Time", "Numbers", "Currency", "First day of week")}
+        self.lines = {k: self.region.row(k) for k in ("Short date", "Long date", "Short time", "Long time", "First day of week", "Numbers", "Currency", "Measurement")}
+        same = PushButton("Reset")
+        same.clicked.connect(lambda: (G(REGION).reset("region"), self.sync()))
+        self.same = self.region.row("Use the format of the display language", "", same)
+        self.section("Administrative language settings")
+        copy = PushButton("Copy")
+        copy.clicked.connect(self.copy_to_system)
+        self.whole = self.row("key", "Sign-in screen, system accounts and new users", "", copy)
         self.section("Related settings")
         self.link("clock", "Date & time", "Time zone, 24-hour clock", "time")
         self.link("keyboard", "Typing", "Keyboards", "typing")
         self.props.changed.connect(self.sync)
+        user.watch(self.sync)
         G(REGION).changed.connect(lambda _: self.sync())
         self.sync()
 
-    def locale(self):
+    def opened(self):
+        def have(codes, error):
+            self.have = codes or []
+            self.sync()
+        system.work(locales.installed, have)
+
+    def system_locale(self):
         return next((x.split("=", 1)[1] for x in self.props.get("Locale", []) if x.startswith("LANG=")), "") or "en_US.UTF-8"
 
-    def sync(self):
-        self.lang.set_text(locale_name(self.locale()))
-        code = G(REGION).get("region") or self.locale()
-        self.region.set_text(locale_name(code) + ("" if G(REGION).get("region") else ", as the system language"))
-        q, now = QLocale(code.split(".")[0]), QDateTime.currentDateTime()
-        for k, v in (("Short date", q.toString(now.date(), QLocale.ShortFormat)), ("Long date", q.toString(now.date(), QLocale.LongFormat)), ("Time", q.toString(now.time(), QLocale.ShortFormat)),
-                     ("Numbers", q.toString(1234567.89, "f", 2)), ("Currency", q.toCurrencyString(1234.5)), ("First day of week", q.dayName(q.firstDayOfWeek()))):
-            self.lines[k].set_text(v)
+    def mine(self):
+        """The language of this account; without a choice it is the system's."""
+        return locales.plain(user.props().get("Language") or "") or self.system_locale()
 
-    def _pick(self, title, now, then):
-        def have(codes, error):
-            items = sorted(((c, locale_name(c), c.split(".")[0]) for c in codes or [] if "_" in c), key=lambda x: x[1])
-            seen, unique = set(), []
-            for i in items:
-                if i[2] not in seen:
-                    seen.add(i[2])
-                    unique.append(i)
-            code = PickDialog(self.win, title, unique, next((i[0] for i in unique if i[2] == now.split(".")[0]), None)).run()
-            if code:
-                then(code.replace(".utf8", ".UTF-8"))
-        system.work(lambda: output(["localectl", "list-locales"]).split(), have)
+    def sync(self):
+        if not hasattr(self, "whole"):
+            return
+        now = self.mine()
+        match = next((c for c in self.have if c == now), next((c for c in self.have if c.split(".")[0].split("_")[0] == now.split(".")[0]), now))
+        self.display.set_choices([(c, locale_name(c)) for c in (self.have if match in self.have else [match, *self.have])], match)
+        code = G(REGION).get("region") or self.mine()
+        own = bool(G(REGION).get("region"))
+        self.region.set_text(locale_name(code) + ("" if own else ", as the display language"))
+        self.same.setVisible(own)
+        q, at = QLocale(code.split(".")[0]), QDateTime.currentDateTime()
+        metric = q.measurementSystem() == QLocale.MetricSystem
+        for k, v in (("Short date", q.toString(at.date(), QLocale.ShortFormat)), ("Long date", q.toString(at.date(), QLocale.LongFormat)),
+                     ("Short time", q.toString(at.time(), QLocale.ShortFormat)), ("Long time", at.time().toString("h:mm:ss AP" if "a" in q.timeFormat(QLocale.ShortFormat).lower() else "HH:mm:ss")),
+                     ("First day of week", q.dayName(q.firstDayOfWeek())), ("Numbers", q.toString(1234567.89, "f", 2)), ("Currency", q.toCurrencyString(1234.5)),
+                     ("Measurement", "Metric" if metric else "US" if q.measurementSystem() == QLocale.ImperialUSSystem else "Imperial")):
+            self.lines[k].set_text(v)
+        formats = next((x.split("=", 1)[1] for x in self.props.get("Locale", []) if x.startswith("LC_TIME=")), "")
+        self.whole.set_text(f"Language: {locale_name(self.system_locale())}. Formats: {locale_name(formats or self.system_locale())}. Copying yours asks for an administrator.")
+
+    def signed_out_note(self):
+        self.win.ask("Sign out to finish", "The change takes effect after you sign in again.", yes="Got it")
+
+    def set_display(self, code):
+        def done(error):
+            self.win.complain(error, "The language was not changed.")
+            user.props().refresh()
+            self.sync()
+            if not error:
+                self.signed_out_note()
+        if user.props().ready and "Language" in user.props().values:
+            user.set_language(user.props().where[2], code, done)
+        else:       # no accounts service: there is only the system's language
+            values = [x for x in self.props.get("Locale", []) if not x.startswith(("LANG=", "LANGUAGE="))] + ["LANG=" + code]
+            system.call(*LOCALE, "SetLocale", GLib.Variant("(asb)", (values, True)), lambda _, e: (self.props.refresh(), done(e)), write=True, timeout=120000)
 
     def pick_region(self):
-        def put(code):
+        now = G(REGION).get("region") or self.mine()
+        items = [(c, locale_name(c), c.split(".")[0]) for c in self.have]
+        code = PickDialog(self.win, "Regional format", items, next((c for c in self.have if c.split(".")[0] == now.split(".")[0]), None)).run()
+        if code:
             G(REGION).set("region", code)
-            self.win.ask("Sign out to finish", "Apps use the new regional format after you sign in again.", yes="Got it")
-        self._pick("Regional format", G(REGION).get("region") or self.locale(), put)
+            self.sync()
+            self.signed_out_note()
 
-    def pick_language(self):
-        def put(code):
-            def done(_, error):
-                self.win.complain(error, "The language was not changed.")
-                self.props.refresh()
-                if not error:
-                    self.win.ask("Sign out to finish", "The language of the system changes after you sign in again.", yes="Got it")
-            values = [x for x in self.props.get("Locale", []) if not x.startswith(("LANG=", "LANGUAGE="))] + ["LANG=" + code]
-            system.call(*LOCALE, "SetLocale", GLib.Variant("(asb)", (values, True)), done, write=True, timeout=120000)
-        self._pick("System language", self.locale(), put)
+    def copy_to_system(self):
+        if not self.win.ask("Copy your language settings?", "Your display language and regional format are then used on the sign-in screen, by system accounts and by new users.", yes="Copy"):
+            return
+        region = G(REGION).get("region") or self.mine()
+        values = ["LANG=" + self.mine()] + [f"{k}={region}" for k in FORMATS]
+
+        def done(_, error):
+            self.win.complain(error, "The system settings were not changed.")
+            self.props.refresh()
+        system.call(*LOCALE, "SetLocale", GLib.Variant("(asb)", (values, True)), done, write=True, timeout=120000)
+
+    # -- adding one
+    def add_language(self):
+        def have(codes, error):
+            left = [c for c in codes or [] if c not in self.have]
+            if not left:
+                self.win.tell("Add a language", "No list of further languages could be read on this system.")
+                return
+            code = PickDialog(self.win, "Add a language", [(c, locale_name(c), f"{locales.native(c)}  |  {c.split('.')[0]}") for c in left], ok="Next").run()
+            if code:
+                self.working("Checking what has to be downloaded")
+                system.work(lambda: locales.plan(code), lambda plan, e: self.confirm(code, plan, e))
+        system.work(locales.available, have)
+
+    def working(self, text):
+        self.busy = bool(text)
+        self.progress.setVisible(bool(text))
+        self.progress.set_text(text)
+        self.add_row.button.setEnabled(not text)
+
+    def confirm(self, code, plan, error):
+        self.working("")
+        if error or plan is None:
+            self.win.tell("Add a language", "This system cannot add a language from here.", str(error or ""))
+            return
+        if plan.packages:
+            what = "These packages will be downloaded and installed" + (f" ({size_text(plan.size)})" if plan.size else "") + ":\n" + ", ".join(plan.packages[:40]) + \
+                (f" and {len(plan.packages) - 40} more" if len(plan.packages) > 40 else "")
+        else:
+            what = "Nothing needs to be downloaded."
+        if plan.step:
+            what += f"\n\n{plan.step}. An administrator’s password is needed."
+        if not self.win.ask(f"Add {locale_name(code)}?", what, yes="Install"):
+            return
+        self.working(f"Installing {locale_name(code)}. This can take some minutes.")
+
+        def done(_, error):
+            self.working("")
+            self.win.complain(error, "The language was not installed.")
+            self.opened()
+        system.as_admin(plan.command, done)
 
 
 def layouts():
@@ -241,6 +382,23 @@ def layouts():
     return out
 
 
+def view_command(layout):
+    """The program that draws a keyboard layout, or None."""
+    if system.has("tecla"):
+        return ["tecla", layout]
+    if system.has("gkbd-keyboard-display"):
+        return ["gkbd-keyboard-display", "-l", layout.replace("+", "\t")]
+    return None
+
+
+def engine_setup(engine):
+    """The settings window that an input method brings, or None."""
+    try:
+        return Gio.DesktopAppInfo.new(f"ibus-setup-{engine.split(':')[0]}.desktop")
+    except TypeError:
+        return None
+
+
 class Typing(Page):
     def build(self):
         self.names = {}
@@ -249,8 +407,33 @@ class Typing(Page):
         b.clicked.connect(self.add_layout)
         self.card = self.expander("keyboard", "Installed keyboards", "The first one is used when you sign in", b, open_=True)
         s = G(INPUT)
-        s.changed.connect(lambda k: self.sync() if k == "sources" else None)
+        s.changed.connect(self.changed_input)
         self.switch("windows", "Let me use a different input method for each app window", "", s, "per-window")
+        wm = G("org.gnome.desktop.wm.keybindings")
+        if wm.has("switch-input-source"):
+            self.switching = self.link("keyboard", "Switch input method", "", "shortcuts")
+            self.bind(wm, "switch-input-source", lambda v: self.switching.set_text(" or ".join(keys.text(x) for x in v if not x.startswith("XF86")) or "No key combination"))
+        login = PushButton("Copy")
+        login.clicked.connect(self.copy_to_login)
+        self.button_login = self.row("key", "Use these keyboards on the sign-in screen", "Asks for an administrator", login)
+        self.section("Special characters")
+        self.picks = {}
+        if s.has("xkb-options"):
+            for group, icon, title, text in (("alternate", "text", "Alternate characters key", "Hold it to type more characters, such as € or é"),
+                                             ("compose", "text", "Compose key", "Press it, then two characters that are combined into one"),
+                                             ("caps", "keyboard", "Caps Lock key", "What the key does")):
+                d = DropButton(xkb.GROUPS[group][0], "")
+                d.chosen.connect(lambda v, g=group: s.set("xkb-options", xkb.choose(s.get("xkb-options", []), g, v)))
+                self.picks[group] = d
+                self.row(icon, title, text, d)
+        self.options = {}
+        if s.has("xkb-options"):
+            card = self.expander("gear", "More keyboard options", "")
+            for option, title, text in xkb.SWITCHES:
+                w = Switch()
+                w.clicked.connect(lambda v, o=option: s.set("xkb-options", xkb.toggle(s.get("xkb-options", []), o, v)))
+                self.options[option] = w
+                card.row(title, text, w)
         self.section("Keys")
         k = G(KEYBOARD)
         hold = self.expander("rate", "Repeat keys", "Keep typing a character while its key is held down", self.switch_for(k, "repeat"), open_=True)
@@ -268,18 +451,33 @@ class Typing(Page):
         self.sync()
         system.work(layouts, lambda v, e: (self.names.update(v or {}), self.sync()))
 
+    def changed_input(self, key):
+        if key in ("sources", "xkb-options"):
+            self.sync()
+
+    def sources(self):
+        return [tuple(x) for x in G(INPUT).get("sources", [])]
+
     def sync(self):
-        have = [tuple(x) for x in G(INPUT).get("sources", [])]
+        have = self.sources()
         self.card.clear()
         for n, key in enumerate(have):
             more = FlatButton("more", "", "More options", mono=True, pad=8)
+            more.setAccessibleName(f"More options for {self.names.get(key, key[1])}")
             more.attach_menu(lambda n=n: self.menu(n))
             self.card.row(self.names.get(key, key[1]), "Input method" if key[0] == "ibus" else "Keyboard layout", more)
         if not have:
             self.card.row("English (US)", "Chosen by the system")
+        options = G(INPUT).get("xkb-options", [])
+        for group, d in getattr(self, "picks", {}).items():
+            now, choices = xkb.chosen(options, group), xkb.GROUPS[group][0]
+            d.set_choices(choices if now in dict(choices) else choices + [(now, f"Custom ({now})")], now)
+        for option, w in getattr(self, "options", {}).items():
+            w.setChecked(option in options)
 
     def menu(self, n):
-        have = [tuple(x) for x in G(INPUT).get("sources", [])]
+        have = self.sources()
+        kind, code = have[n]
         m = FluentMenu(self)
 
         def move(by):
@@ -287,6 +485,10 @@ class Typing(Page):
             self.put(have)
         m.item("Move up", lambda: move(-1), icon="chev_up", enabled=n > 0)
         m.item("Move down", lambda: move(1), icon="chev_down", enabled=n < len(have) - 1)
+        if kind == "xkb" and view_command(code):
+            m.item("View layout", lambda: system.start(view_command(code)), icon="eye")
+        if kind == "ibus" and engine_setup(code):
+            m.item("Keyboard options", lambda: system.start(["gtk-launch", engine_setup(code).get_id()]), icon="gear")
         m.item("Remove", lambda: (have.pop(n), self.put(have)), icon="delete", enabled=len(have) > 1)
         return m
 
@@ -298,9 +500,21 @@ class Typing(Page):
             s.set("current", 0)
 
     def add_layout(self):
-        have = [tuple(x) for x in G(INPUT).get("sources", [])]
+        have = self.sources()
         items = sorted(((k, v, "Input method" if k[0] == "ibus" else k[1]) for k, v in self.names.items() if k not in have and v), key=lambda x: x[1])
         key = PickDialog(self.win, "Add a keyboard", items, ok="Add").run()
         if key:
             self.put(have + [key])
 
+    def copy_to_login(self):
+        layouts_ = [code for kind, code in self.sources() if kind == "xkb"]
+        if not layouts_:
+            self.win.tell("Sign-in screen", "Add a keyboard layout first. Input methods cannot be used there.")
+            return
+        if not self.win.ask("Use these keyboards on the sign-in screen?", "The keyboard layouts and options are copied to the whole system.", yes="Copy"):
+            return
+        parts = [c.partition("+") for c in layouts_]
+        args = (",".join(p[0] for p in parts), G(INPUT).get("xkb-model", "") or "pc105", ",".join(p[2] for p in parts),
+                ",".join(G(INPUT).get("xkb-options", [])), True, True)
+        system.call(*LOCALE, "SetX11Keyboard", GLib.Variant("(ssssbb)", args), lambda _, e: self.win.complain(e, "The sign-in screen was not changed."),
+                    write=True, timeout=120000)

@@ -23,7 +23,7 @@ def desktops():
 
 
 class Item:
-    __slots__ = ("file", "path", "system_path", "name", "comment", "icon", "command", "program", "enabled", "hidden", "reason")
+    __slots__ = ("file", "path", "system_path", "name", "comment", "icon", "command", "program", "enabled", "hidden", "reason", "delay")
 
     @property
     def source(self):
@@ -76,6 +76,7 @@ def items():
             i.enabled = e.get("Hidden", "").lower() != "true" and e.get("X-GNOME-Autostart-enabled", "").lower() != "false"
             i.name, i.comment, i.icon, i.command = e.get("Name", n[:-8]), e.get("Comment", ""), e.get("Icon", ""), e.get("Exec", "")
             i.program = program_of(split_command(i.command))
+            i.delay = int(e.get("X-GNOME-Autostart-Delay", "0")) if e.get("X-GNOME-Autostart-Delay", "0").isdigit() else 0
             i.hidden = e.get("NoDisplay") == "true" and d != own
             i.reason = why_not(e) if e.get("Exec") else ""
     for i in out.values():      # an override of a hidden system entry is as hidden as the original
@@ -138,6 +139,10 @@ def set_enabled(item, on):
         if text == original or text == with_keys(original, {"Hidden": None}):
             os.remove(own)          # nothing left but a copy of the system's entry
             return
+    _write(own, text)
+
+
+def _write(own, text):
     os.makedirs(user_dir(), exist_ok=True)
     tmp = own + ".tmp"
     with open(tmp, "w", encoding="utf-8", errors="surrogateescape", newline="") as f:
@@ -154,3 +159,64 @@ def add(path):
     os.makedirs(user_dir(), exist_ok=True)
     with open(os.path.join(user_dir(), os.path.basename(path)), "w", encoding="utf-8", errors="surrogateescape") as f:
         f.write(text)
+
+
+def set_delay(item, seconds):
+    """Seconds that the session waits before it starts the entry. Raises OSError or ValueError."""
+    own = os.path.join(user_dir(), item.file)
+    source = own if os.path.exists(own) else item.system_path
+    with open(source, encoding="utf-8", errors="surrogateescape", newline="") as f:
+        text = f.read()
+    _write(own, with_keys(text, {"X-GNOME-Autostart-Delay": str(int(seconds)) if seconds else None}))
+
+
+def honors_delay(path="/usr/share/gnome/gnome-version.xml"):
+    """GNOME 49 hands autostart to systemd, which does not wait."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            m = re.search(r"<platform>(\d+)</platform>", f.read())
+    except OSError:
+        return "GNOME" in desktops()
+    return bool(m) and int(m.group(1)) < 49
+
+
+def set_for_app(file, entry, on):
+    """The switch in an app's options: its own desktop file starts it, or no longer does."""
+    item = next((i for i in items() if i.file == file), None)
+    if item is None:
+        if on:
+            add(entry)
+    elif on or item.system_path:
+        set_enabled(item, on)
+    else:
+        remove(item)
+
+
+def remove(item):
+    """Only for entries that the person added: the system's own are only switched off."""
+    if item.system_path:
+        raise ValueError("This entry belongs to the system.")
+    os.remove(os.path.join(user_dir(), item.file))
+
+
+def bad_command(command):
+    """What is wrong with a command line, or ''."""
+    if "\n" in command or "\r" in command:
+        return "The command must be one line."
+    program = program_of(split_command(command))
+    if not program:
+        return "Enter a program."
+    if not (os.access(program, os.X_OK) if program.startswith("/") else shutil.which(program)):
+        return "This program was not found."
+    return ""
+
+
+def add_command(name, command):
+    name = " ".join(name.split())
+    stem = "win11-" + (re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "command")
+    file, n = stem + ".desktop", 2
+    while os.path.exists(os.path.join(user_dir(), file)):
+        file, n = f"{stem}-{n}.desktop", n + 1
+    # A single % would be read as a field code.
+    command = re.sub(r"%(?![%a-zA-Z])", "%%", command.strip())
+    _write(os.path.join(user_dir(), file), f"[Desktop Entry]\nType=Application\nName={name}\nExec={command}\n")

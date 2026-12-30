@@ -6,10 +6,12 @@ from PyQt5.QtCore import QDateTime, QLocale, QTimer
 from PyQt5.QtWidgets import QVBoxLayout, QWidget
 
 from .. import packages, startup, system
-from ..controls import DropButton, InfoBar, Label, Page, PickDialog, Row, Spinner, Switch, clear_layout
+from ..controls import DropButton, Expander, InfoBar, Label, Page, PickDialog, Row, Spinner, Switch, clear_layout
+from ..forms import Form
 from ..machine import size_text
 from ..manager import M
-from ..widgets import FlatButton, FluentDialog, FluentMenu, PushButton, TextField
+from ..widgets import FlatButton, FluentMenu, PushButton, TextField
+from . import appoptions
 from .notifications import app_icon
 
 FOUND = {"apps": None}
@@ -166,7 +168,7 @@ class Installed(Page):
     def menu(self, a):
         m = FluentMenu(self)
         m.item("Open", lambda: self.launch(a), icon="open")
-        m.item("Advanced options", lambda: self.details(a), icon="gear")
+        m.item("Advanced options", lambda: appoptions.open_for(self.win, a), icon="gear")
         if a.source == "file":
             m.item("Open file location", lambda: system.open_path(os.path.dirname(a.entry)), icon="folder")
         else:
@@ -182,58 +184,50 @@ class Installed(Page):
         except Exception as e:
             self.win.complain(e, f"{a.name} could not be started.")
 
-    def details(self, a):
-        d = FluentDialog(a.name, self.win, width=460)
-        for k, v in (("Publisher", a.publisher), ("Version", a.version), ("Installed as", {"system": "System package", "snap": "Snap", "flatpak": "Flatpak", "file": "An entry without a package"}[a.source]),
-                     ("Package", a.package), ("Size", size_text(a.size) if a.size else ""), ("Entry", a.entry)):
-            if v:
-                d.text(k, 12, colour="text2")
-                d.text(v)
-        if a.source == "snap":
-            d.button("Permissions", fn=lambda: (d.finish(None), system.gnome_panel("applications", a.id)))
-        d.button("Close", accent=True)
-        d.run()
-
-    # -- removing
     def uninstall(self, a):
-        if a.source != "system":
-            if self.win.ask(f"Uninstall {a.name}?", "This app and its related info will be uninstalled.", yes="Uninstall", danger=True):
-                self._remove(a)
-            return
-        self._mark(a, "Checking what belongs to it")
-
-        def simulated(gone, error):
-            self._mark(a, None)
-            if error or not gone:
-                self.win.tell("Uninstall", f"{a.name} cannot be uninstalled now.", str(error or ""))
-                return
-            bad = packages.vital(gone)
-            if bad:
-                self.win.tell("Uninstall", f"{a.name} is part of the system. Removing it would also remove the desktop or something that it needs.", "Would be removed: " + ", ".join(bad[:12]))
-                return
-            others = [g for g in gone if g != a.package.split(":")[0]]
-            more = ("\n\nThese packages need it and will be removed too:\n" + ", ".join(others[:30]) + (f" and {len(others) - 30} more" if len(others) > 30 else "")) if others else ""
-            if self.win.ask(f"Uninstall {a.name}?", "This app and its related info will be uninstalled." + more, yes="Uninstall", danger=True):
-                self._remove(a)
-        system.work(lambda: M.goes_with(a.package), simulated)
+        uninstall(self.win, a, lambda text: self._mark(a, text), lambda error: system.work(packages.installed, self._have))
 
     def _mark(self, a, text):
         (self.busy.add if text else self.busy.discard)(a.id)
         if a.id in self.rows:
             self.rows[a.id].set_text(text or self.describe(a))
 
-    def _remove(self, a):
+
+def uninstall(win, a, mark, after):
+    """Asks, then removes. mark(text or None) says what is going on; after(error) once it was tried."""
+    def remove():
         args, admin = packages.remove_command(a)
-        self._mark(a, "Uninstalling")
+        mark("Uninstalling")
 
         def done(_, error):
-            self._mark(a, None)
-            self.win.complain(error, f"{a.name} was not uninstalled.")
-            system.work(packages.installed, self._have)
+            mark(None)
+            win.complain(error, f"{a.name} was not uninstalled.")
+            after(error)
         if admin:
             system.as_admin(args, done)
         else:
             system.run(args, done, write=True)
+
+    if a.source != "system":
+        if win.ask(f"Uninstall {a.name}?", "This app and its related info will be uninstalled.", yes="Uninstall", danger=True):
+            remove()
+        return
+    mark("Checking what belongs to it")
+
+    def simulated(gone, error):
+        mark(None)
+        if error or not gone:
+            win.tell("Uninstall", f"{a.name} cannot be uninstalled now.", str(error or ""))
+            return
+        bad = packages.vital(gone)
+        if bad:
+            win.tell("Uninstall", f"{a.name} is part of the system. Removing it would also remove the desktop or something that it needs.", "Would be removed: " + ", ".join(bad[:12]))
+            return
+        others = [g for g in gone if g != a.package.split(":")[0]]
+        more = ("\n\nThese packages need it and will be removed too:\n" + ", ".join(others[:30]) + (f" and {len(others) - 30} more" if len(others) > 30 else "")) if others else ""
+        if win.ask(f"Uninstall {a.name}?", "This app and its related info will be uninstalled." + more, yes="Uninstall", danger=True):
+            remove()
+    system.work(lambda: M.goes_with(a.package), simulated)
 
 
 class Defaults(Page):
@@ -257,9 +251,46 @@ class Defaults(Page):
         self.note("Choose which app opens links and files. When there is only one app for something, install another one to have a choice.")
         self.wait = self.row("defaults", "Looking for apps", "", Spinner(18))
         self.boxes = {}
+        self.terminal = None
+        if system.has("xdg-terminal-exec"):
+            self.terminal = DropButton()
+            self.terminal.chosen.connect(self.put_terminal)
+            self.terminal_row = self.row("window_new", "Terminal", "Opens command-line programs", self.terminal)
+        self.section("Related settings")
+        self.button_row("apps", "Set defaults by app", "See and choose what one app opens", "Choose an app", self.by_app)
+        self.button_row("update", "Reset all default apps", "Back to what the system recommends for every file type and link type", "Reset", self.reset_all)
 
     def opened(self):
         system.work(lambda: [packages.handlers(t[3]) for t in packages.TYPES], self._have)
+        if self.terminal:
+            found, now = packages.terminals()
+            self.terminal_row.setVisible(bool(found))
+            self.terminal.set_choices([(a.get_id(), a.get_display_name()) for a in found], now)
+
+    def put_terminal(self, app_id):
+        try:
+            packages.set_terminal(app_id)
+        except OSError as e:
+            self.win.complain(e, "The default app was not changed.")
+
+    def by_app(self):
+        def have(apps, error):
+            if error:
+                self.win.complain(error, "The list of apps could not be read.")
+                return
+            chosen = PickDialog(self.win, "Set defaults by app", [(a.id, a.name, a.publisher) for a in apps], ok="Open").run()
+            app = next((a for a in apps if a.id == chosen), None)
+            if app:
+                appoptions.open_for(self.win, app)
+        system.work(packages.installed, have)
+
+    def reset_all(self):
+        if not self.win.ask("Reset all default apps?", "Every choice you made about which app opens which file or link is forgotten.", yes="Reset", danger=True):
+            return
+        packages.reset_types(packages.chosen_types())
+        self.opened()
+        if self.find.text().strip() and self.types is not None:
+            self.show_types()
 
     def _have(self, found, error):
         self.wait.hide()
@@ -267,12 +298,14 @@ class Defaults(Page):
             return
         if not self.boxes:
             self.into = self.col
-            last = self.col.takeAt(self.col.count() - 1)        # the stretch goes back to the end
-            for (icon, name, text, types), _ in zip(packages.TYPES, found):
+            at = self.col.indexOf(self.wait)                    # above what follows the list
+            for n, (icon, name, text, types) in enumerate(packages.TYPES):
                 d = DropButton()
-                self.boxes[name] = (d, self.row(icon, name, text, d))
+                row = self.row(icon, name, text, d)
+                self.boxes[name] = (d, row)
+                self.col.removeWidget(row)
+                self.col.insertWidget(at + n, row)
                 d.chosen.connect(lambda v, t=types: self.put(v, t))
-            self.col.addItem(last)
         for (icon, name, text, types), (apps, now) in zip(packages.TYPES, found):
             d, r = self.boxes[name]
             r.setVisible(bool(apps))
@@ -309,7 +342,7 @@ class Defaults(Page):
     def show_types(self, most=8):
         clear_layout(self.results)
         self.result_box.show()
-        found = matching_types(self.types, self.find.text())
+        found = matching_types(self.types, self.find.text()) or packages.unclaimed(self.find.text())
         self.matches = found[:most]
         for t, text, ext in self.matches:
             now = Gio.AppInfo.get_default_for_type(t, False)
@@ -325,6 +358,8 @@ class Defaults(Page):
     def choose(self, t, name):
         apps, now = packages.handlers((t,))
         apps = apps or Gio.AppInfo.get_all_for_type(t)
+        # Nothing says that it opens this type: then any app can be chosen.
+        apps = apps or sorted((a for a in Gio.AppInfo.get_all() if a.should_show()), key=lambda a: a.get_display_name().casefold())
         if not apps:
             self.win.tell("Default apps", "No installed app opens this type.")
             return
@@ -336,18 +371,21 @@ class Defaults(Page):
             self.opened()
 
 
+DELAYS = [(0, "No delay"), (5, "5 seconds"), (10, "10 seconds"), (30, "30 seconds"), (60, "1 minute"), (120, "2 minutes")]
+
+
 class Startup(Page):
     def build(self):
         self.info = self.note("Apps can be configured to start when you sign in. In most cases, apps will start minimized or may only start a background task.")
         self.all = Switch()
         self.all.clicked.connect(self.load)
-        self.none = self.row("startup", "No startup apps", "Add one with the button below.")
+        self.none = self.row("startup", "No startup apps", "Add one with the buttons below.")
         self.rows = {}
+        self.delays = startup.honors_delay()
         self.section("More")
         self.system_row = self.row("eye", "Show parts of the system", "Services of the desktop. Turning them off can break something.", self.all)
-        b = PushButton("Add")
-        b.clicked.connect(self.add_app)
-        self.row("add", "Add an app", "Start one of your apps when you sign in", b)
+        self.button_row("add", "Add an app", "Start one of your apps when you sign in", "Add", self.add_app)
+        self.button_row("window_new", "Add a command", "Start a program or script with its own options", "Add", self.add_command)
         self.link("speed", "See their effect in Task Manager", "Startup apps with what they start", lambda: system.start(["win11-task-manager"])) if system.has("win11-task-manager") else None
         self.trouble = self.add(InfoBar())
 
@@ -361,34 +399,61 @@ class Startup(Page):
             r.hide()
             r.deleteLater()
         for n, i in enumerate(sorted(items.values(), key=lambda i: i.name.casefold())):
-            r = self.rows.get(i.file)
-            if not r:
-                s = Switch(i.enabled)
-                r = Row("", i.name, "", s, picture=app_icon(i.icon or "application-x-executable"))
-                r.s = s
-                s.clicked.connect(lambda v, r=r: self.put(r, v))
-                self.rows[i.file] = r
+            r = self.rows.get(i.file) or self._card(i)
             r.item = i
             r.s.setChecked(i.enabled)
-            r.set_text(i.reason or i.comment or i.command)
+            r.set_title(i.name)
+            r.set_text(i.reason or "  |  ".join(x for x in (i.comment or i.command, "System" if i.system_path else "") if x))
+            r.command.set_text(i.command or "None")
+            r.where.set_text("Comes with the system. It can be turned off, not removed." if i.system_path else "Added for your account")
+            if r.delay:
+                r.delay.set_choices(DELAYS if i.delay in dict(DELAYS) else DELAYS + [(i.delay, f"{i.delay} seconds")], i.delay)
+            r.remove.setVisible(not i.system_path)
             self.col.removeWidget(r)
             self.col.insertWidget(self.col.indexOf(self.none) + n, r)
         self.none.setVisible(not items)
 
-    def put(self, r, on):
+    def _card(self, i):
+        s = Switch(i.enabled)
+        r = Expander("", i.name, "", s, picture=app_icon(i.icon or "application-x-executable"))
+        r.s = s
+        s.clicked.connect(lambda v: self.put(r, v))
+        r.command = r.row("Command")
+        r.delay = DropButton(DELAYS, i.delay) if self.delays else None
+        if r.delay:
+            r.delay.chosen.connect(lambda v: self.change(lambda: startup.set_delay(r.item, v)))
+            r.row("Delay after sign-in", "Wait this long before starting it", r.delay)
+        r.remove = PushButton("Remove")
+        r.remove.clicked.connect(lambda: self.remove(r.item))
+        r.where = r.row("Source", "", r.remove)
+        self.rows[i.file] = r
+        return r
+
+    def change(self, what):
         try:
-            startup.set_enabled(r.item, on)
+            what()
         except (OSError, ValueError) as e:
             self.win.complain(e, "This startup app was not changed.")
         self.load()
 
+    def put(self, r, on):
+        self.change(lambda: startup.set_enabled(r.item, on))
+
+    def remove(self, item):
+        if self.win.ask(f"Remove {item.name}?", "It is no longer started when you sign in. The program itself stays installed.", yes="Remove", danger=True):
+            self.change(lambda: startup.remove(item))
+
     def add_app(self):
         apps = sorted((a for a in Gio.AppInfo.get_all() if a.should_show() and a.get_filename()), key=lambda a: a.get_display_name().casefold())
         path = PickDialog(self.win, "Add a startup app", [(a.get_filename(), a.get_display_name(), a.get_description() or "") for a in apps], ok="Add").run()
-        if not path:
-            return
-        try:
-            startup.add(path)
-        except OSError as e:
-            self.win.complain(e, "The app was not added.")
-        self.load()
+        if path:
+            self.change(lambda: startup.add(path))
+
+    def add_command(self):
+        form = Form(self.win, "Add a command", ok="Add", text="The command is run as written, not by a shell.",
+                    check=lambda v: "Enter a name and a command." if not (v["name"] and v["command"]) else startup.bad_command(v["command"]))
+        form.field("name", "Name")
+        form.field("command", "Command", hint="/usr/bin/program --option")
+        got = form.run()
+        if got:
+            self.change(lambda: startup.add_command(got["name"], got["command"]))

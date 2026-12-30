@@ -212,3 +212,20 @@ def delete(uid, remove_files, done):
 
 def set_automatic_login(on, done):
     _admin_call(props().where[2], IFACE, "SetAutomaticLogin", GLib.Variant("(b)", (on,)), lambda _, e: (props().refresh(), done(e)))
+
+
+def set_full_name(path, name, done):
+    _admin_call(path, IFACE, "SetRealName", GLib.Variant("(s)", (name,)), lambda _, e: done(e))
+
+
+def set_icon(path, file, done):
+    _admin_call(path, IFACE, "SetIconFile", GLib.Variant("(s)", (file,)), lambda _, e: done(e))
+
+
+def set_language(path, code, done):
+    """'' means the system's language."""
+    _admin_call(path, IFACE, "SetLanguage", GLib.Variant("(s)", (code,)), lambda _, e: done(e))
+
+
+def set_automatic_login_of(path, on, done):
+    _admin_call(path, IFACE, "SetAutomaticLogin", GLib.Variant("(b)", (on,)), lambda _, e: done(e))

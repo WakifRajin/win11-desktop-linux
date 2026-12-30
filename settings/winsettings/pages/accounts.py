@@ -5,11 +5,13 @@ from PyQt5.QtCore import QRect, Qt
 from PyQt5.QtGui import QFont, QImageReader, QPainter
 from PyQt5.QtWidgets import QFileDialog, QHBoxLayout, QVBoxLayout, QWidget
 
-from .. import system, user
+from .. import passwords, system, user
 from ..controls import Flow, Label, Page, Row, Switch, Tile, ask_text
+from ..forms import Form
 from ..pictures import thumb
 from ..system import SCREENSAVER, G
 from ..widgets import PushButton
+from . import fingerprint
 from .personalization import Panel
 
 FACES = "/usr/share/pixmaps/faces"
@@ -24,6 +26,23 @@ class Portrait(QWidget):
     def paintEvent(self, _):
         from ..window import Avatar
         Avatar.paint(QPainter(self), QRect(0, 0, self.width(), self.height()), self.devicePixelRatioF())
+
+
+def square_picture(path):
+    """The system wants a small square picture: a copy of the file made so. Slow."""
+    reader = QImageReader(path)
+    reader.setAutoTransform(True)
+    image = reader.read()
+    if image.isNull():
+        raise system.Failed("This file is not a picture that can be used.")
+    n = min(image.width(), image.height())
+    image = image.copy((image.width() - n) // 2, (image.height() - n) // 2, n, n).scaled(512, 512, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+    folder = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "win11-settings")
+    os.makedirs(folder, exist_ok=True)
+    out = os.path.join(folder, "account.png")
+    if not image.save(out, "PNG"):
+        raise system.Failed("The picture could not be prepared.")
+    return out
 
 
 class Who(Panel):
@@ -55,7 +74,7 @@ class Accounts(Page):
         self.link("person", "Your info", "Account picture and name", "your-info")
         self.link("key", "Sign-in options", "Password, sign in automatically, screen lock", "sign-in")
         self.link("people", "Other users", "Add people who use this PC, change their account type", "other-users")
-        self.link("mail", "Email & accounts", "Accounts for mail, calendar, contacts and files", lambda: system.gnome_panel("online-accounts"))
+        self.link("mail", "Email & accounts", "Accounts for mail, calendar, contacts and files", "email-accounts")
 
 
 class YourInfo(Page):
@@ -106,36 +125,21 @@ class YourInfo(Page):
             self.use(path)
 
     def use(self, path):
-        """The system wants a small square picture."""
-        def shrink():
-            reader = QImageReader(path)
-            reader.setAutoTransform(True)
-            image = reader.read()
-            if image.isNull():
-                raise system.Failed("This file is not a picture that can be used.")
-            n = min(image.width(), image.height())
-            image = image.copy((image.width() - n) // 2, (image.height() - n) // 2, n, n).scaled(512, 512, Qt.KeepAspectRatio, Qt.SmoothTransformation)
-            folder = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "win11-settings")
-            os.makedirs(folder, exist_ok=True)
-            out = os.path.join(folder, "account.png")
-            if not image.save(out, "PNG"):
-                raise system.Failed("The picture could not be prepared.")
-            return out
-
         def ready(out, error):
             if error:
                 self.win.complain(error, "The picture was not changed.")
             else:
                 user.set_picture(out, lambda e: self.win.complain(e, "The picture was not changed."))
-        system.work(shrink, ready)
+        system.work(lambda: square_picture(path), ready)
 
 
 class SignIn(Page):
     def build(self):
+        self.reader, self.have = None, []
         self.section("Ways to sign in")
-        self.link("key", "Password", "Change it in the user settings of the system, which asks for the present one", lambda: system.gnome_panel("system", "users"))
-        if os.path.isdir("/var/lib/fprint") or system.has("fprintd-enroll"):
-            self.link("access", "Fingerprint", "Set up sign-in with a fingerprint reader", lambda: system.gnome_panel("system", "users"))
+        self.button_row("key", "Password", "Sign in with your account’s password", "Change", self.change_password)
+        self.fingers = self.expander("access", "Fingerprint recognition", "Sign in with your fingerprint")
+        self.fingers.hide()
         self.section("Additional settings")
         self.auto = Switch()
         self.auto.clicked.connect(self.set_auto)
@@ -148,6 +152,71 @@ class SignIn(Page):
         self.link("lock", "Screen lock", "When the screen turns off, and what the lock screen shows", "screen-lock")
         user.watch(self.sync)
         self.sync()
+
+    def opened(self):
+        fingerprint.readers(self.found_reader)
+
+    def found_reader(self, path):
+        self.reader = path
+        self.fingers.setVisible(bool(path))
+        if path:
+            fingerprint.enrolled(path, self.show_fingers)
+
+    def show_fingers(self, have):
+        self.have = have
+        self.fingers.clear()
+        if not fingerprint.pam_module():
+            self.fingers.row("Signing in by finger is not set up", "Install the fingerprint module for sign-in (libpam-fprintd or fprintd-pam).")
+        for key, name in fingerprint.FINGERS:
+            if key in have:
+                b = PushButton("Remove")
+                b.setAccessibleName(f"Remove {name}")
+                b.clicked.connect(lambda _, k=key, n=name: self.remove_finger(k, n))
+                self.fingers.row(name, "", b)
+        add = PushButton("Add a finger" if have else "Set up")
+        add.clicked.connect(self.add_finger)
+        add.setEnabled(len(have) < len(fingerprint.FINGERS))
+        self.fingers.row("Add a fingerprint" if have else "No fingerprint yet", "", add)
+        if have:
+            test = PushButton("Test")
+            test.clicked.connect(lambda: fingerprint.Reading(self.win, self.reader).run())
+            self.fingers.row("Check that the reader knows you", "", test)
+            gone = PushButton("Remove all")
+            gone.clicked.connect(lambda: self.remove_finger(None, "all fingerprints"))
+            self.fingers.row("Remove all fingerprints", "", gone)
+
+    def add_finger(self):
+        fingerprint.choose(self.win, self.reader, self.have)
+        self.opened()
+
+    def remove_finger(self, finger, name):
+        if not self.win.ask(f"Remove {name if finger is None else name.lower()}?", "You can no longer sign in with it.", yes="Remove", danger=True):
+            return
+
+        def done(error):
+            self.win.complain(error, "The fingerprint was not removed.")
+            self.opened()
+        fingerprint.delete(self.reader, finger, done)
+
+    def change_password(self, problem="", present=""):
+        d = Form(self.win, "Change your password", ok="Change", check=password_complaint)
+        d.field("present", "Current password", present, secret=True)
+        d.field("new", "New password", secret=True)
+        d.field("again", "Confirm new password", secret=True)
+        if problem:
+            d.words(problem, "danger", 12)
+        got = d.run()
+        if not got:
+            return
+        def done(_, error):
+            if error is None:
+                self.win.ask("Password changed", "Use the new password the next time you sign in.", yes="Got it")
+            elif isinstance(error, passwords.Refused) and error.reason in ("present", "rule"):
+                # Asked again with what was wrong; a password the system refused is not the present one's fault.
+                self.change_password(str(error), "" if error.reason == "present" else got["present"])
+            else:
+                self.win.complain(error, "The password was not changed.")
+        system.work(lambda: passwords.change(got["present"], got["new"]), done)
 
     def set_auto(self, on):
         self.auto.setChecked(not on)
@@ -164,3 +233,13 @@ class SignIn(Page):
 
     def sync(self):
         self.auto.setChecked(bool(user.props().get("AutomaticLogin")))
+
+
+def password_complaint(v):
+    if not v["new"]:
+        return "Enter a new password."
+    if v["new"] != v["again"]:
+        return "The passwords do not match."
+    if v["new"] == v["present"]:
+        return "The new password is the same as the current one."
+    return ""

@@ -36,6 +36,9 @@ case "${1:-}" in
 --remove)
     "$here/desktop/win11-desktop" off
     [[ ! -e "$extension" ]] || "$here/taskbar/win11-taskbar" uninstall
+    # Made by Settings once a touchpad gesture was changed.
+    gestures="$data/gnome-shell/extensions/win11-gestures@azwad.local"
+    [[ ! -L "$gestures" ]] || { gnome-extensions disable win11-gestures@azwad.local 2>/dev/null || true; unlink "$gestures"; }
     for app in "${apps[@]}"; do
         name="${app%% *}"
         rm -f "${data:?}/applications/${name:?}.desktop" "${data:?}/icons/hicolor/scalable/apps/${name:?}.svg"

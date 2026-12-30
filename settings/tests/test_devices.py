@@ -411,6 +411,30 @@ class Pointing(unittest.TestCase):
         t.click(10.7)
         self.assertTrue(t.open)
 
+    def test_gestures(self):
+        from winsettings import gestures
+        system.fakes["org.gnome.Shell.Extensions.GetExtensionInfo"] = lambda *a: ({},)
+        p = page("touchpad")
+        shell, link = G(gestures.SHELL), os.path.join(os.environ["XDG_DATA_HOME"], "gnome-shell/extensions", gestures.UUID)
+        card, pick, each = p.parts[3]
+        self.assertEqual((pick.value, p.parts[4][1].value), ("system", "nothing"))
+        self.assertTrue(p.again.isHidden())
+        p.preset(3, "apps")
+        self.assertEqual((each["left"].value, each["down"].value, pick.value), ("apps", "desktop", "apps"))
+        self.assertIn(gestures.UUID, shell.get("enabled-extensions"))
+        self.assertTrue(os.path.exists(os.path.join(link, "metadata.json")))
+        self.assertTrue(wait(lambda: not p.again.isHidden()))
+        p.swipe(4, {**p.ways[4], "up": "mute"})
+        self.assertEqual((p.parts[4][1].value, gestures.load()[4]["up"], gestures.load()[3]["left"]), ("custom", "mute", "apps"))
+        p.preset(4, "nothing")
+        p.preset(3, "system")
+        self.assertNotIn(gestures.UUID, shell.get("enabled-extensions"))
+        self.assertTrue(p.again.isHidden())
+        with open(gestures.path(), "w") as f:
+            f.write('{"3": {"up": "explode", "left": "mute"}, "4": 7}')
+        self.assertEqual(gestures.load(), {3: {**gestures.GNOME, "left": "mute"}, 4: gestures.NOTHING})
+        os.unlink(gestures.path())
+
     def test_touchpad(self):
         hardware(TOUCH_PAD)
         s = G(TOUCHPAD)
@@ -428,7 +452,7 @@ class Pointing(unittest.TestCase):
         self.assertFalse(p.drag.isEnabled() or p.lock.isEnabled())
         s.set("tap-to-click", True)
         self.assertIn("Pressing the touchpad to right-click", titles(p.sheet))
-        self.assertIn("Swipe left or right", titles(p.sheet))
+        self.assertIn("Swipe left", titles(p.sheet))
 
     def test_autoplay(self):
         media = G(pages.MEDIA)

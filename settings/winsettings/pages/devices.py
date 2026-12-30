@@ -5,9 +5,9 @@ import time
 from gi.repository import Gio, GLib
 from PyQt5.QtCore import QRectF, QSize, Qt
 from PyQt5.QtGui import QFont, QFontMetrics, QPainter, QPixmap
-from PyQt5.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
+from PyQt5.QtWidgets import QHBoxLayout, QSizePolicy, QVBoxLayout, QWidget
 
-from .. import bt, inputs, machine, system
+from .. import bt, gestures, inputs, machine, system
 from ..bt import B
 from ..controls import DropButton, InfoBar, Label, Page, Row, Scroll, Slider, Spinner, Switch, ask_text
 from ..forms import Facts
@@ -540,16 +540,62 @@ class Touchpad(Mouse):
         self.accel(s, "Enhance pointer precision", "The pointer moves further when your finger moves faster", into=keys)
         self.switch("", "Ignore the touchpad while typing", "So that the palm of your hand does not move the pointer", s, "disable-while-typing", into=keys)
 
-        if wayland_session():
-            self.section("Three-finger gestures")
-            swipes = self.expander("touchpad", "Swipes", "Built into the desktop; they cannot be changed", open_=True)
-            swipes.row("Swipe up", "Show all windows and desktops; swipe up again for all apps")
-            swipes.row("Swipe down", "Go back to your windows")
-            swipes.row("Swipe left or right", "Switch between desktops")
+        self.swipes()
         self.section("Related settings")
         self.link("mouse", "Mouse", "Buttons, mouse pointer speed, scrolling", "mouse")
         s.changed.connect(lambda _: self.depend())
         self.depend()
+
+    # -- three and four fingers
+    def swipes(self):
+        if not wayland_session():
+            self.section("Three- and four-finger gestures")
+            self.row("touchpad", "Swipes need a Wayland session", "On X11 the desktop is not told about them. You can choose the session when you sign in.")
+            return
+        self.section("Three- and four-finger gestures")
+        out = PushButton("Sign out")
+        out.clicked.connect(lambda: system.start(["gnome-session-quit", "--logout"]))        # asks first
+        self.again = self.add(InfoBar("Your gestures start working after you sign in again.", button=out))
+        self.again.hide()
+        self.ways, self.parts = gestures.load(), {}
+        for n, word in ((3, "Three"), (4, "Four")):
+            pick = DropButton([(k, t) for k, t, _ in gestures.PRESETS] + [("custom", "Custom")], "custom")
+            pick.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)        # cut short in a narrow window
+            card = self.expander("touchpad", f"{word}-finger gestures", f"What happens when you swipe with {word.lower()} fingers", pick, open_=True)
+            each = {}
+            for way in gestures.WAYS:
+                d = each[way] = DropButton(gestures.ACTIONS, "nothing")
+                d.chosen.connect(lambda v, n=n, way=way: self.swipe(n, {**self.ways[n], way: v}))
+                card.row(f"Swipe {way}", "", d)
+            pick.chosen.connect(lambda v, n=n: self.preset(n, v))
+            self.parts[n] = (card, pick, each)
+        self.show_swipes()
+
+    def preset(self, n, key):
+        ways = next((w for k, _, w in gestures.PRESETS if k == key), None)
+        if ways:
+            self.swipe(n, dict(ways))
+        else:           # custom: begins with what there is
+            self.parts[n][0].set_open(True)
+            self.show_swipes()
+
+    def swipe(self, n, ways):
+        try:
+            gestures.save({**self.ways, n: ways})
+            self.ways[n] = ways
+        except OSError as e:
+            self.win.complain(e.strerror, "The gestures were not saved.")
+        self.show_swipes()
+
+    def show_swipes(self):
+        for n, (_, pick, each) in self.parts.items():
+            pick.set_value(gestures.preset_of(self.ways[n]))
+            for way, d in each.items():
+                d.set_value(self.ways[n][way])
+        if self.ways == gestures.USUAL:
+            self.again.hide()
+        else:
+            gestures.running(lambda on: self.again.setVisible(not on and self.ways != gestures.USUAL))
 
     def sent(self, value):
         self.on.setChecked(value != "disabled")

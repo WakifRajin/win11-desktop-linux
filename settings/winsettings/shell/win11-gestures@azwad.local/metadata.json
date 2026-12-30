@@ -1,0 +1,8 @@
+{
+  "uuid": "win11-gestures@azwad.local",
+  "name": "Windows 11 Touchpad Gestures",
+  "description": "Does what Settings, Bluetooth & devices, Touchpad says about swipes with three and four fingers.",
+  "version-name": "1.0",
+  "shell-version": ["46", "47", "48", "49", "50", "51"],
+  "session-modes": ["user"]
+}

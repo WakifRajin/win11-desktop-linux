@@ -92,6 +92,11 @@ G = {
     "wifi3": '<path d="M3.9 8.7A5.8 5.8 0 0 1 12.1 8.7M6 10.9A2.8 2.8 0 0 1 10 10.9"/><path stroke-opacity=".3" d="M1.8 6.4A8.8 8.8 0 0 1 14.2 6.4"/><circle cx="8" cy="12.7" r=".6" fill="{c}"/>',
     "wifi2": '<path d="M6 10.9A2.8 2.8 0 0 1 10 10.9"/><path stroke-opacity=".3" d="M1.8 6.4A8.8 8.8 0 0 1 14.2 6.4M3.9 8.7A5.8 5.8 0 0 1 12.1 8.7"/><circle cx="8" cy="12.7" r=".6" fill="{c}"/>',
     "wifi1": '<path stroke-opacity=".3" d="M1.8 6.4A8.8 8.8 0 0 1 14.2 6.4M3.9 8.7A5.8 5.8 0 0 1 12.1 8.7M6 10.9A2.8 2.8 0 0 1 10 10.9"/><circle cx="8" cy="12.7" r=".6" fill="{c}"/>',
+    "qr": '<rect x="2.3" y="2.3" width="4.2" height="4.2"/><rect x="9.5" y="2.3" width="4.2" height="4.2"/><rect x="2.3" y="9.5" width="4.2" height="4.2"/>'
+          '<g fill="{c}" stroke="none"><rect x="3.8" y="3.8" width="1.2" height="1.2"/><rect x="11" y="3.8" width="1.2" height="1.2"/><rect x="3.8" y="11" width="1.2" height="1.2"/>'
+          '<rect x="9" y="9" width="1.7" height="1.7"/><rect x="12.5" y="9" width="1.7" height="1.7"/><rect x="10.75" y="10.75" width="1.7" height="1.7"/>'
+          '<rect x="9" y="12.5" width="1.7" height="1.7"/><rect x="12.5" y="12.5" width="1.7" height="1.7"/></g>',
+    "cellular": '<path d="M2.6 13.2V11M5.3 13.2V9M8 13.2V7"/><path stroke="{a}" d="M10.7 13.2V4.8M13.4 13.2V2.6"/>',
     "ethernet": '<rect x="1.8" y="2.6" width="12.4" height="8.6" rx="1.4"/><path d="M5.2 11.2V8.4H10.8V11.2M8 11.4V14.2M4.6 14.2H11.4"/>',
     "vpn": '<path d="M8 1.7L13.4 3.7V7.8C13.4 11 11.2 13.2 8 14.4C4.8 13.2 2.6 11 2.6 7.8V3.7Z"/><rect x="5.6" y="7" width="4.8" height="3.8" rx=".8"/><path d="M6.6 7V6.2A1.4 1.4 0 0 1 9.4 6.2V7"/>',
     "hotspot": '<circle cx="8" cy="8" r="1.1"/><path d="M5.3 10.7A3.8 3.8 0 1 1 10.7 10.7M3.4 12.6A6.5 6.5 0 1 1 12.6 12.6"/>',

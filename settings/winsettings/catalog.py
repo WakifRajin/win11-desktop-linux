@@ -30,13 +30,20 @@ PAGES = {
     "autoplay": ("AutoPlay", "devices", "devices", "AutoPlay"),
     "printers": ("Printers & scanners", "devices", "printers", "Printers"),
 
-    "wifi": ("Wi-Fi", "network", "network", "Wifi"),
-    "known-networks": ("Manage known networks", "wifi", "network", "Known"),
-    "ethernet": ("Ethernet", "network", "network", "Ethernet"),
-    "vpn": ("VPN", "network", "network", "Vpn"),
-    "hotspot": ("Mobile hotspot", "network", "network", "Hotspot"),
+    "wifi": ("Wi-Fi", "network", "wifi", "Wifi"),
+    "known-networks": ("Manage known networks", "wifi", "wifi", "Known"),
+    "ethernet": ("Ethernet", "network", "connection", "Ethernet"),
+    "vpn": ("VPN", "network", "vpn", "Vpn"),
+    "hotspot": ("Mobile hotspot", "network", "hotspot", "Hotspot"),
     "proxy": ("Proxy", "network", "network", "Proxy"),
-    "network-status": ("Advanced network settings", "network", "network", "Advanced"),
+    "wifi-properties": ("Network properties", "wifi", "connection", "Properties"),
+    "vpn-properties": ("VPN options", "vpn", "vpn", "VpnProperties"),
+    "airplane": ("Airplane mode", "network", "network", "Airplane"),
+    "cellular": ("Cellular", "network", "cellular", "Cellular"),
+    "network-status": ("Advanced network settings", "network", "adapters", "Advanced"),
+    "data-usage": ("Data usage", "network-status", "adapters", "Usage"),
+    "hardware": ("Hardware and connection properties", "network-status", "adapters", "Hardware"),
+    "network-reset": ("Network reset", "network-status", "adapters", "Reset"),
 
     "background": ("Background", "personalization", "personalization", "Background"),
     "colors": ("Colors", "personalization", "personalization", "Colors"),
@@ -86,7 +93,7 @@ NAV = (("home", "home"), ("system", "system"), ("devices", "bluetooth"), ("netwo
 OTHER = {
     "": "home", "bluetooth": "devices", "bluetooth-and-devices": "devices", "connecteddevices": "devices", "mousetouchpad": "mouse", "devices-touchpad": "touchpad",
     "wi-fi": "wifi", "network-wifi": "wifi", "network-wifisettings": "known-networks", "network-ethernet": "ethernet", "network-vpn": "vpn",
-    "network-mobilehotspot": "hotspot", "network-proxy": "proxy", "network-airplanemode": "network", "network-advancedsettings": "network-status",
+    "network-mobilehotspot": "hotspot", "network-proxy": "proxy", "network-airplanemode": "airplane", "network-cellular": "cellular", "datausage": "data-usage", "network-status-reset": "network-reset", "network-advancedsettings": "network-status",
     "nightlight": "night-light", "apps-volume": "volume-mixer", "powersleep": "power", "batterysaver": "power", "battery": "power", "storagesense": "storage",
     "quiethours": "notifications", "personalization-background": "background", "personalization-colors": "colors", "personalization-start": "start", "personalization-themes": "themes", "otherusers": "other-users",
     "colours": "colors", "appsfeatures": "installed-apps", "defaultapps": "default-apps", "startupapps": "startup", "startup-apps": "startup",
@@ -137,13 +144,37 @@ ITEMS = [
     ("mouse", "Scrolling direction", "natural wheel"),
     ("touchpad", "Taps", "tap to click"),
     ("touchpad", "Touchpad", "disable enable laptop"),
-    ("network", "Wi-Fi", "wireless internet"),
+    ("network", "Wi-Fi", "wireless internet wlan"),
     ("network", "Airplane mode", "radio off flight"),
     ("network", "Mobile hotspot", "share internet tether"),
     ("network", "VPN", "virtual private network"),
     ("network", "Proxy", "server port"),
+    ("wifi", "Show available networks", "connect join wifi wireless internet"),
+    ("wifi", "Share this network with a QR code", "wifi password phone scan"),
+    ("wifi", "Hidden network", "ssid not shown connect"),
     ("wifi", "Manage known networks", "forget wifi password saved"),
-    ("network-status", "IP address, DNS and MAC address", "gateway ipv4 ipv6 hardware adapter"),
+    ("known-networks", "Add a new network", "wifi ssid by hand"),
+    ("wifi-properties", "View Wi-Fi security key", "password share qr code show"),
+    ("wifi-properties", "Random hardware addresses", "mac address privacy track"),
+    ("wifi-properties", "Metered connection", "data limit save"),
+    ("wifi-properties", "IP assignment", "static ip address dhcp manual gateway ipv4 ipv6 subnet"),
+    ("wifi-properties", "DNS server assignment", "name server dns over tls encrypted resolver"),
+    ("wifi-properties", "Priority", "prefer network order"),
+    ("wifi-properties", "Network band", "2.4 5 ghz frequency"),
+    ("wifi-properties", "Routes", "static route gateway"),
+    ("wifi-properties", "IPv6", "disable turn off"),
+    ("wifi-properties", "Largest packet (MTU)", "size jumbo"),
+    ("ethernet", "Network profiles", "wired connection add static"),
+    ("ethernet", "Authentication settings", "802.1x wired sign in certificate"),
+    ("vpn", "VPN connections", "add import openvpn wireguard ovpn l2tp pptp ikev2"),
+    ("hotspot", "Properties", "hotspot name password band"),
+    ("proxy", "Use setup script", "pac automatic configuration"),
+    ("proxy", "Use a proxy server", "http https socks port"),
+    ("network-status", "Data usage", "traffic bytes sent received"),
+    ("network-status", "Hardware and connection properties", "ip address mac address gateway driver firmware"),
+    ("network-status", "Network reset", "repair forget everything factory"),
+    ("network-status", "Virtual adapters", "docker bridge tunnel"),
+    ("network-status", "Check the internet connection", "connectivity captive portal"),
     ("background", "Personalize your background", "wallpaper picture solid color desktop"),
     ("background", "Choose a fit for your desktop image", "fill stretch center tile span"),
     ("colors", "Choose your mode", "dark light theme"),
@@ -204,7 +235,7 @@ ITEMS = [
 WORDS = {"printers": "print printer scanner default queue", "themes": "theme icons cursor sounds look", "start": "pinned apps groups category list recommended", "fonts": "font typeface install", "shortcuts": "hotkeys keys key combination custom", "other-users": "family add account user", "installed-apps": "uninstall remove program", "default-apps": "browser mail music video photo", "startup": "apps autostart sign in login", "update": "check for updates upgrade software apt",
          "update-history": "installed packages", "about": "version specifications", "devices": "add device pair", "sign-in": "password login"}
 # Where the row is called something else than what people look for.
-ROWS = {"Screen, sleep & lid": "Screen, sleep & lid timeouts", "Rename this PC": "Device specifications", "IP address, DNS and MAC address": "IP assignment", "Choose a picture": "Choose a file",
+ROWS = {"Share this network with a QR code": "Show available networks", "Screen, sleep & lid": "Screen, sleep & lid timeouts", "Rename this PC": "Device specifications", "Choose a picture": "Choose a file",
         "24-hour clock": "Time format", "Keyboards": "Installed keyboards", "Flash the screen for alerts": "Flash the screen during audio notifications"}
 
 
@@ -218,8 +249,11 @@ def resolve(name):
     return name if name in PAGES else None
 
 
+called = {}         # pages that show one of several things carry its name while they do
+
+
 def title(page):
-    return PAGES[page][0]
+    return called.get(page) or PAGES[page][0]
 
 
 def parents(page):

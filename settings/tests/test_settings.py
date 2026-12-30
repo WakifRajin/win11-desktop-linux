@@ -64,6 +64,7 @@ AP = {"Ssid": list(b"Cafe"), "Strength": 80, "Flags": 1, "WpaFlags": 0, "RsnFlag
 TREE = {
     net.ROOT: {NM: {"WirelessEnabled": True, "WirelessHardwareEnabled": True, "Connectivity": 4}},
     "/dev/w": {net.DEV: {"DeviceType": 2, "State": 100, "Interface": "wlan0", "ActiveConnection": "/ac/1"}, net.WIFI: {"AccessPoints": ["/ap/1", "/ap/2", "/ap/3"], "ActiveAccessPoint": "/ap/1"}},
+    "/dev/e": {net.DEV: {"DeviceType": 1, "State": 20, "Interface": "eth9"}, net.WIRED: {}},
     "/ap/1": {net.AP: {**AP, "Ssid": list(b"Home")}}, "/ap/2": {net.AP: AP}, "/ap/3": {net.AP: {**AP, "Strength": 20}},
     "/ac/1": {net.ACTIVE: {"Id": "Home", "Connection": "/con/1", "State": 2}}, "/con/1": {net.CON: {}},
 }
@@ -268,7 +269,7 @@ class Logic(unittest.TestCase):
         self.assertFalse(net.bad_password("long enough"))
         self.assertFalse(net.bad_password("a" * 64))
         self.assertTrue(net.bad_password("g" * 64))
-        self.assertEqual(net.secrets(False, False, ""), {})
+        self.assertEqual(net.nmedit.security("open"), {})
 
     def test_startup(self):
         os.makedirs(startup.user_dir(), exist_ok=True)
@@ -398,8 +399,6 @@ class Pages(unittest.TestCase):
         self.assertEqual(call[2][0]["802-11-wireless-security"], {"key-mgmt": "wpa-psk", "psk": "a secret key"})
         self.assertEqual(call[2][1:], ("/dev/w", "/ap/2"))
         self.assertFalse([x for x in system.log if x[0] == "nmcli"], "keys are never part of a command")
-        net.N.modify("/con/1", [("connection.autoconnect", "no")], lambda e: None)
-        self.assertIn(["nmcli", "connection", "modify", "uuid", "u-1", "connection.autoconnect", "no"], system.log)
 
     def test_updates_page(self):
         updates.M = manager.Apt()

@@ -25,6 +25,11 @@ def has(program):
     return shutil.which(program) is not None
 
 
+def tool(program):
+    """The path of a program that some systems keep in folders for administrators, or None."""
+    return shutil.which(program) or shutil.which(program, path="/usr/sbin:/sbin:/usr/local/sbin")
+
+
 # ---------------------------------------------------------------------- background work
 class _Relay(QObject):
     done = pyqtSignal(object, object, object)

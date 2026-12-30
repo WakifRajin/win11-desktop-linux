@@ -259,7 +259,7 @@ class Net(QObject):
 
     def summary(self):
         """Name and state for the header and the network page."""
-        devs = sorted(self.devices(), key=lambda d: (not d.on, d.type))
+        devs = sorted(self.devices() + self.devices(BROADBAND), key=lambda d: (not d.on, d.type))
         d = next((d for d in devs if d.on), None)
         if d:
             full = self.manager.get("Connectivity", 4)
@@ -267,7 +267,7 @@ class Net(QObject):
             if d.type == WLAN:
                 s = next((s for s in self.spots() if s.active), None)
                 return (s.ssid if s else d.name), state + (", secured" if s and s.locked and state == "Connected" else ", open" if s and state == "Connected" else "")
-            return "Ethernet", state
+            return ("Ethernet" if d.type == ETHERNET else d.name or "Cellular"), state
         if any(d.connecting for d in devs):
             return next(d for d in devs if d.connecting).name or "Network", "Connecting"
         return "Network", "Not connected" if self.there or self.tree.ready else "Checking"
@@ -275,6 +275,9 @@ class Net(QObject):
     # -- changes
     def set_wifi(self, on):
         self.tree.put(ROOT, NM, "WirelessEnabled", "b", on)
+
+    def set_wwan(self, on):
+        self.tree.put(ROOT, NM, "WwanEnabled", "b", on)
 
     def scan(self):
         dev = self.wifi()

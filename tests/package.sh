@@ -23,14 +23,21 @@ dpkg-deb -x "$deb" "$work/pkg"
 cp /usr/share/icons/hicolor/index.theme "$work/pkg/usr/share/icons/hicolor/"
 gtk-update-icon-cache -q -f "$work/pkg/usr/share/icons/hicolor"
 
+bad=0
+expect() { if [[ "$2" == *"$3"* ]]; then echo "ok    $1"; else echo "FAIL  $1: $2, not $3"; bad=1; fi; }
+missing=""
+for app in "file-explorer explorer win11-file-explorer" "task-manager taskman win11-task-manager" "settings winsettings win11-settings" "desktop win11desktop win11-desktop"; do
+    read -r folder module name <<< "$app"
+    missing+="$(cd "$here/../$folder" && find "$module" -type f ! -path '*/__pycache__/*' | while read -r f; do cmp -s "$f" "$work/pkg/usr/share/$name/$f" || echo "$f "; done)"
+done
+expect "every file of the apps is in the package" "[$missing]" "[]"
+
 export WIN11_TEST_DIR="$work/shell" WIN11_TEST_SHOTS="$work" TEST_NEW=1 TEST_NOEXT=1
 # Without this user's own copies of the apps.
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 with() { bwrap --dev-bind / / --proc /proc --unshare-user --uid 0 --gid 0 --cap-add ALL "$here/package.sh" --root "$work/pkg" "$@"; }
 state() { "$sh" eval "[Main.layoutManager.panelBox.visible ? 'top bar' : 'no top bar', T.ext('ubuntu-dock@ubuntu.com').state === 1 ? 'dock' : 'no dock', T.bar?._bars?.length ? 'taskbar' : 'no taskbar'].join(', ')"; }
 pins() { "$sh" in gsettings get org.gnome.shell favorite-apps | grep -o "win11[a-z-]*\|org.gnome.Nautilus" | tr '\n' ' '; }
-bad=0
-expect() { if [[ "$2" == *"$3"* ]]; then echo "ok    $1"; else echo "FAIL  $1: $2, not $3"; bad=1; fi; }
 trap '"$sh" stop' EXIT
 
 echo "-- installed, first login"

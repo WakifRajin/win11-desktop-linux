@@ -52,7 +52,14 @@
 .win11-light.win11-overflow .panel-button:hover, .win11-light.win11-overflow .panel-button:focus { background-color: rgba(0,0,0,0.05); box-shadow: none; }
 .win11-taskbar .system-status-icon, .win11-overflow .system-status-icon { icon-size: 16px; padding: 0; margin: 0 3px; }
 .win11-taskbar .panel-status-indicators-box, .win11-taskbar .panel-status-menu-box { spacing: 3px; }
-.win11-taskbar .panel-button.screen-recording-indicator, .win11-taskbar .panel-button.screen-sharing-indicator { background-color: #c42b1c; color: #ffffff; }
+.win11-taskbar .panel-button.screen-recording-indicator, .win11-taskbar .panel-button.screen-sharing-indicator { padding: 0 10px; border-radius: 5px; }
+.win11-taskbar .screen-recording-indicator StBoxLayout, .win11-taskbar .screen-sharing-indicator StBoxLayout { spacing: 8px; }
+.win11-taskbar .screen-recording-indicator StIcon, .win11-taskbar .screen-sharing-indicator StIcon { icon-size: 16px; }
+.win11-taskbar .screen-recording-indicator StLabel { font-size: 12px; font-feature-settings: "tnum"; }
+.win11-dark .win11-stop { color: #ff6b6b; }
+.win11-light .win11-stop { color: #c42b1c; }
+.win11-dark .panel-button:hover .win11-stop { color: #ff8a8a; }
+.win11-light .panel-button:hover .win11-stop { color: #a4262c; }
 .win11-widgets { padding-left: 8px; }
 .win11-overflow .panel-button { height: 36px; min-width: 24px; margin: 2px; }
 
@@ -461,3 +468,13 @@
 .win11-window-shadow { border-radius: 8px; box-shadow: 0 2px 18px 0 rgba(0, 0, 0, 0.28); }
 .win11-window-shadow:focus { box-shadow: 0 4px 24px 1px rgba(0, 0, 0, 0.45); }
 .win11-display-number { width: 150px; height: 150px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.1); background-color: #2c2c2c; color: #ffffff; font-size: 76px; font-weight: 600; text-align: center; padding-top: 22px; }
+
+/* -- volume, brightness and the like: small, right above the taskbar -- */
+.win11-osd { padding: 0 15px; margin: 0 0 12px; height: 46px; spacing: 12px; font-weight: normal; font-size: 13px; text-align: left; }
+.win11-osd > * { spacing: 0; }
+.win11-osd StIcon { icon-size: 16px; }
+.win11-osd StLabel:ltr, .win11-osd StLabel:rtl { margin: 0; }
+.win11-osd .win11-osd-number { min-width: 24px; text-align: center; font-feature-settings: "tnum"; }
+.win11-osd .level { margin: 0 !important; min-width: 96px; width: 96px; height: 4px; -barlevel-height: 4px; -barlevel-overdrive-separator-width: 0; }
+.win11-dark.win11-osd .level { -barlevel-active-background-color: #4cc2ff !important; -barlevel-background-color: #9a9a9a !important; -barlevel-overdrive-color: #ff99a4 !important; }
+.win11-light.win11-osd .level { -barlevel-active-background-color: #0067c0 !important; -barlevel-background-color: #868686 !important; -barlevel-overdrive-color: #c42b1c !important; }

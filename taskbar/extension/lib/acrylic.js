@@ -11,6 +11,8 @@ import GObject from 'gi://GObject';
 import Mtk from 'gi://Mtk';
 import St from 'gi://St';
 
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+
 import {scaleFactor} from './flyout.js';
 import {withPicture} from './theme.js';
 import {backend, Color, stagePicture} from './versions.js';
@@ -77,6 +79,9 @@ const Glass = GObject.registerClass({Implements: [Clutter.Content]}, class Win11
     }
 });
 
+// On its way out: menus, panels and windows all go by fading.
+const isLeaving = actor => actor.get_transition('opacity')?.get_interval()?.peek_final_value() === 0;
+
 export class Acrylic {
     constructor(theme, settings) {
         this._theme = theme;
@@ -125,7 +130,7 @@ export class Acrylic {
         this._glass.set(widget, {radius, within, shadow, away, behind: null});
         this._mark(widget);
         widget.connectObject('destroy', () => this._forget(widget),
-            'notify::mapped', () => widget.mapped ? this._appear(widget) : this._clear(widget),
+            'notify::mapped', () => widget.mapped ? this._appear(widget) : this._vanish(widget),
             'notify::size', () => this._queue(widget), this);
         if (widget.mapped)
             this._appear(widget);
@@ -149,17 +154,34 @@ export class Acrylic {
         if (glass?.later)
             global.compositor.get_laters().remove(glass.later);
         this._glass.delete(widget);
+        this._gone(widget);
     }
 
     _clear(widget) {
         const glass = this._glass.get(widget);
         if (glass) {
-            glass.behind = glass.place = null;
+            glass.behind = glass.place = glass.seen = null;
             if (glass.later)
                 global.compositor.get_laters().remove(glass.later);
             glass.later = 0;
         }
         widget.content = null;
+    }
+
+    _vanish(widget) {
+        this._clear(widget);
+        this._gone(widget);
+    }
+
+    // What is still open and had this one in its picture needs another.
+    _gone(widget) {
+        for (const [other, glass] of this._glass) {
+            if (glass.seen?.delete(widget) && glass.shadow && other.mapped && !this._outermost(other, isLeaving)) {
+                glass.behind = glass.place = null;
+                glass.wait = 2;     // frames, for extensions that blur too: they still have the old picture in the next one
+                this._queue(other);
+            }
+        }
     }
 
     // Many are made visible and hidden again at once, so it waits for the next picture of the screen. The first one of a
@@ -174,13 +196,19 @@ export class Acrylic {
         if (!glass || glass.later || !widget.mapped || !this.on)
             return;
         glass.later = global.compositor.get_laters().add(3 /* BEFORE_REDRAW */, () => {
+            if (glass.wait > 0 && widget.mapped) {
+                glass.wait--;
+                global.stage.queue_redraw();
+                return GLib.SOURCE_CONTINUE;
+            }
+            glass.wait = 0;
             glass.later = 0;
             if (!widget.mapped || !this.on)
                 return GLib.SOURCE_REMOVE;
             const fresh = !glass.behind;
             const began = GLib.get_monotonic_time();
             this._try(() => {
-                glass.behind ??= this._screen(glass.within, glass.screens ??= []);
+                glass.behind ??= this._screen(glass, widget, glass.screens ??= []);
                 this._put(widget, glass);
             });
             if (fresh)
@@ -197,19 +225,35 @@ export class Acrylic {
         });
     }
 
+    // The outermost of this actor and all it is in that is so.
+    _outermost(actor, is) {
+        let found = null;
+        for (let a = actor; a && a !== Main.uiGroup; a = a.get_parent()) {
+            if (is(a))
+                found = a;
+        }
+        return found;
+    }
+
+    // What has no place in a picture that will be looked at for long: what is just leaving, and small tips.
+    _passing() {
+        const all = [...Main.uiGroup.get_children(), ...global.get_window_actors(), Main.messageTray._bannerBin]
+            .filter(a => a?.visible && (isLeaving(a) || a.has_style_class_name?.('win11-tooltip')));
+        return new Set([...all, ...[...this._glass.keys()].filter(w => w.mapped).map(w => this._outermost(w, isLeaving)).filter(Boolean)]);
+    }
+
     // The screen without this widget. Clipped to nothing: setting its opacity would end the animation it appears with.
-    _screen(widget, again) {
-        const {width, height} = global.stage, clip = widget.has_clip ? widget.get_clip() : null;
-        widget.set_clip(0, 0, 0, 0);
+    _screen(glass, widget, again) {
+        const {width, height} = global.stage, passing = this._passing();
+        glass.seen = new Set([...this._glass.keys()].filter(w => w !== widget && w.mapped && ![...passing].some(a => a.contains(w))));
+        const clips = [...passing.add(glass.within)].map(a => [a, a.has_clip ? a.get_clip() : null]);
+        clips.forEach(([a]) => a.set_clip(0, 0, 0, 0));
         try {
             const all = new Mtk.Rectangle({x: 0, y: 0, width, height});
             const picture = stagePicture(all, 1 / SMALL, Clutter.PaintFlag.NO_CURSORS).get_texture();
             return {texture: this._blurred(picture, again), x: 0, y: 0, width, height};
         } finally {
-            if (clip)
-                widget.set_clip(...clip);
-            else
-                widget.remove_clip();
+            clips.forEach(([a, clip]) => clip ? a.set_clip(...clip) : a.remove_clip());
         }
     }
 

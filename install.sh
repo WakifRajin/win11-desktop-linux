@@ -39,6 +39,7 @@ case "${1:-}" in
     # Made by Settings once a touchpad gesture was changed.
     gestures="$data/gnome-shell/extensions/win11-gestures@azwad.local"
     [[ ! -L "$gestures" ]] || { gnome-extensions disable win11-gestures@azwad.local 2>/dev/null || true; unlink "$gestures"; }
+    (cd "$here/desktop" && /usr/bin/python3 -c 'from win11desktop import leftovers; leftovers.drop_focus()') || true
     for app in "${apps[@]}"; do
         name="${app%% *}"
         rm -f "${data:?}/applications/${name:?}.desktop" "${data:?}/icons/hicolor/scalable/apps/${name:?}.svg"

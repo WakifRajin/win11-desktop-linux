@@ -87,6 +87,7 @@ One bar at the bottom instead of both the Ubuntu dock and the top bar.
 - **Your apps** in the middle: click to open, focus or minimize, hover for previews, right-click for the jump list
   and to pin, drag to reorder.
 - **Quick settings** for network, sound, battery and more, with tiles you can rearrange.
+- The small **volume and brightness** display above the taskbar when you press the keys for them.
 - **Calendar and notifications** behind the clock, and a **tray** for app icons.
 - **Snap layouts**, **Alt+Tab** and **Task View** with desktops, described below.
 
@@ -237,6 +238,9 @@ bash /tmp/win11-desktop-installer.run --remove
 On Ubuntu and Debian, `win11-desktop off` and then `sudo apt remove win11-desktop` does the same. If you forget the first
 of the two, your old desktop returns the next time you log in.
 
+Settings you changed stay as you set them. If you changed what the lid or the power button does, that choice is in
+`/etc/systemd/logind.conf.d/90-win11-settings.conf`; delete that file to go back to the usual.
+
 > [!TIP]
 > If the desktop itself ever stops responding, press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>F3</kbd>, log in, run
 > `win11-desktop off`, and go back with <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>F1</kbd> or <kbd>F2</kbd>.
@@ -318,7 +322,8 @@ takes priority over the package.
 - The mobile hotspot tile
 - Mounting and ejecting drives, and connecting to network folders
 - Pairing a real Bluetooth device, or using a real printer, from Settings
-- Joining a Wi-Fi network, a VPN or a hotspot from Settings
+- Joining a Wi-Fi network, a VPN, a dial-up connection or a hotspot from Settings
+- Swipes with three and four real fingers, which were tested with made-up ones
 - Uninstalling apps, installing updates and changing or adding accounts from Settings
 - HDR, color profiles, fingerprint readers, drawing tablets, Remote Desktop, firewall changes, adding a language and mounting drives from Settings, which were tested with made-up devices and services
 - Plugging monitors in and out while the desktop icons are shown

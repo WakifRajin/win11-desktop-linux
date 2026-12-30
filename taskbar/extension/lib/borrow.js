@@ -7,6 +7,29 @@ import GLib from 'gi://GLib';
 // The same keys, however they are written.
 export const accelerator = text => (text.toLowerCase().match(/<[^>]+>|[^<>]+/g) ?? []).sort().join('');
 
+const MEDIA_KEYS = 'org.gnome.settings-daemon.plugins.media-keys';
+
+// GNOME's service for the media keys looks at the "-static" shortcuts only when the ones without it change, so those are
+// changed and put back.
+export function readVolumeKeysAgain() {
+    const schema = Gio.SettingsSchemaSource.get_default().lookup(MEDIA_KEYS, true);
+    if (!schema)
+        return;
+    const settings = new Gio.Settings({schema_id: MEDIA_KEYS});
+    for (const key of ['up', 'down', 'mute'].flatMap(w => [`volume-${w}-quiet`, `volume-${w}`])) {
+        if (!schema.has_key(key))
+            continue;
+        const own = settings.get_user_value(key);
+        settings.set_strv(key, [...settings.get_strv(key), '']);
+        Gio.Settings.sync();
+        if (own)
+            settings.set_value(key, own);
+        else
+            settings.reset(key);
+    }
+    Gio.Settings.sync();
+}
+
 export class Borrowed {
     constructor(settings) {
         this._settings = settings;
@@ -48,6 +71,7 @@ export class Borrowed {
 
     giveBack(only = () => true) {
         const notes = this._notes();
+        let volume = false;
         for (const [name, was] of Object.entries(notes)) {
             if (!only(name))
                 continue;
@@ -58,8 +82,11 @@ export class Borrowed {
             else
                 settings.reset(key);
             delete notes[name];
+            volume ||= name.startsWith(`${MEDIA_KEYS} volume-`);
         }
         this._write(notes);
         Gio.Settings.sync();
+        if (volume)
+            readVolumeKeysAgain();
     }
 }

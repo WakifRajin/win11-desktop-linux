@@ -19,6 +19,8 @@ import {LauncherEntries} from './lib/launcherEntries.js';
 import {isNative, NativeWindows, wantsNative} from './lib/nativeWindows.js';
 import {Pickers} from './lib/pickers.js';
 import {OldApps} from './lib/oldApps.js';
+import {OldIcons} from './lib/oldIcons.js';
+import {Osd} from './lib/osd.js';
 import {BORROWS, Snap} from './lib/snap.js';
 import {StartMenu} from './lib/startMenu.js';
 import {Switching} from './lib/switching.js';
@@ -50,6 +52,7 @@ export default class Win11TaskbarExtension extends Extension {
         this._mutter = new Gio.Settings({schema_id: 'org.gnome.mutter'});
         this._mutter.connectObject('changed::experimental-features', () => this._syncNative(), this);
         this._syncNative();
+        attempt(() => (this.oldIcons ??= new OldIcons()));
         if (this._conflicts().length === 0)
             this._start();
         else
@@ -84,6 +87,7 @@ export default class Win11TaskbarExtension extends Extension {
         this.start = new StartMenu(this);
         attempt(() => (this.touches = new Touches(this)));
         attempt(() => (this.snip = new Snip()));
+        attempt(() => (this.osd = new Osd(this)));
         attempt(() => (this.keysThrough = new KeysThrough(this)));
         this._bars = [];
         this._buildBars();
@@ -115,6 +119,11 @@ export default class Win11TaskbarExtension extends Extension {
         this.native = null;
         if (this._icons)
             this._tearDown();
+        // The lock screen switches extensions off too, and that is what it is for.
+        if (Main.sessionMode.currentMode !== 'unlock-dialog') {
+            attempt(() => this.oldIcons?.destroy());
+            this.oldIcons = null;
+        }
         this._unparkConflicts();
         this.settings = this.borrowed = null;
     }
@@ -140,6 +149,7 @@ export default class Win11TaskbarExtension extends Extension {
             () => this.start.close(0),
             () => this.touches?.destroy(),
             () => this.snip?.destroy(),
+            () => this.osd?.destroy(),
             () => this.keysThrough?.destroy(),
             () => this.snap?.destroy(),
             () => this.switching?.destroy(),
@@ -157,7 +167,7 @@ export default class Win11TaskbarExtension extends Extension {
             () => this.acrylic?.destroy(),
             () => this.theme.destroy(),
         ].forEach(attempt);
-        this._takeover = this.acrylic = this.appGlass = this.pickers = this.touches = this.keysThrough = this.snap = this.switching = this.oldApps = null;
+        this._takeover = this.osd = this.acrylic = this.appGlass = this.pickers = this.touches = this.keysThrough = this.snap = this.switching = this.oldApps = null;
         this.start = this.tray = this.desktop = this.launchers = this.tooltips = this.theme = null;
         this.flyouts = this.subFlyouts = null;
         this._icons = null;

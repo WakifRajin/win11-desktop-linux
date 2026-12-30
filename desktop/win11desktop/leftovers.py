@@ -32,6 +32,11 @@ PICKER_FOLDER = DATA / "win11-file-explorer/portals"
 PICKER_DROP_IN = Path(GLib.get_user_config_dir()) / "systemd/user/xdg-desktop-portal.service.d/win11-file-explorer.conf"
 EXPLORER_SERVICE = DATA / "dbus-1/services/org.freedesktop.FileManager1.service"
 
+# Made by Settings.
+GESTURES = DATA / "gnome-shell/extensions/win11-gestures@azwad.local"
+FOCUS_AUTOSTART = Path(GLib.get_user_config_dir()) / "autostart/win11-focus-end.desktop"
+FOCUS_NOTE = Path(GLib.get_user_state_dir()) / "win11-settings/focus.json"
+
 KEYS = "org.gnome.settings-daemon.plugins.media-keys"
 SLOT = "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/win11-task-manager/"
 
@@ -184,6 +189,33 @@ def drop_picker():
             subprocess.run(["systemctl", "--user", *words], check=False, timeout=20, stderr=subprocess.DEVNULL)
 
 
+def drop_gestures():
+    """The extension for touchpad gestures: a link into Settings, which is gone."""
+    if not GESTURES.is_symlink() or GESTURES.exists():
+        return
+    GESTURES.unlink()
+    shell = settings("org.gnome.shell")
+    if shell and GESTURES.name in shell.get_strv("enabled-extensions"):
+        shell.set_strv("enabled-extensions", [u for u in shell.get_strv("enabled-extensions") if u != GESTURES.name])
+        Gio.Settings.sync()
+
+
+def drop_focus():
+    """Ends a focus session that nothing is left to end, so that notifications come again."""
+    if not FOCUS_AUTOSTART.exists():
+        return
+    try:
+        before = json.loads(FOCUS_NOTE.read_text()).get("before")
+    except (OSError, ValueError, AttributeError):
+        before = False
+    banners = settings("org.gnome.desktop.notifications")
+    if before and banners:
+        banners.set_boolean("show-banners", True)
+        Gio.Settings.sync()
+    FOCUS_NOTE.unlink(missing_ok=True)
+    FOCUS_AUTOSTART.unlink()
+
+
 def main():
     if installed():
         return 0
@@ -194,6 +226,8 @@ def main():
     if EXPLORER_SERVICE.is_symlink() and not EXPLORER_SERVICE.exists():
         EXPLORER_SERVICE.unlink()
     drop_picker()
+    drop_gestures()
+    drop_focus()
     for path in (AUTOSTART, STATE, TASKBAR_BEFORE, COPY):
         path.unlink(missing_ok=True)
     for folder in (TASKBAR_BEFORE.parent, FOLDER):

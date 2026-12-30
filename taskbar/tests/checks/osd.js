@@ -1,0 +1,64 @@
+// The small window for volume and brightness: like in Windows 11, and GNOME's own again without the taskbar.
+const look = new Gio.Settings({schema_id: 'org.gnome.desktop.interface'}), out = {};
+await T.until(() => !Main.overview.visible && T.bar.acrylic._wallpaper);
+const manager = Main.osdWindowManager, bar = T.bar._bars[0], {monitor} = bar, s = St.ThemeContext.get_for_stage(global.stage).scale_factor;
+const osd = manager._osdWindows[monitor.index], box = osd._hbox, number = box.get_children().find(c => c.has_style_class_name('win11-osd-number'));
+const themed = name => Gio.Icon.new_for_string(name);
+// Since 49 there are other names for it.
+const show = (icon, label, level, max = 1) => manager._showOsdWindow ? manager._showOsdWindow(monitor.index, themed(icon), label, level, max) : manager.showAll(themed(icon), label, level, max);
+const near = name => T.shot(name, [Math.round(monitor.x + monitor.width / 2 - 220 * s), monitor.y + monitor.height - 130 * s, 440 * s, 130 * s]);
+for (const theme of ['dark', 'light']) {
+    look.set_string('color-scheme', `prefer-${theme}`);
+    await T.wait(500);
+    show('audio-volume-medium-symbolic', 'Speakers', 0.5);
+    const start = box.translation_y;
+    await T.wait(400);
+    const [x, y, w, h] = T.box(box), top = T.box(bar)[1];
+    out[`${theme}: comes up from below`] = start > 0 && box.translation_y === 0 || start;
+    out[`${theme}: as large as in Windows`] = Math.abs(w / s - 192) <= 6 && Math.abs(h / s - 48) <= 2 || `${w / s} ${h / s}`;
+    out[`${theme}: in the middle, just above the taskbar`] = Math.abs(x + w / 2 - monitor.x - monitor.width / 2) <= 1 && Math.abs(top - y - h - 12 * s) <= 2 || [x, w, top - y - h].join();
+    out[`${theme}: number, and no name`] = number.visible && number.text === '50' && !osd._label.visible;
+    out[`${theme}: our icon, small`] = T.box(osd._icon)[2] === 16 * s && !(osd._icon.gicon instanceof Gio.ThemedIcon) || T.box(osd._icon)[2];
+    out[`${theme}: glass`] = !!box.content;
+    await near(`osd-${theme}`);
+    const c = osd._level.get_theme_node().get_color('-barlevel-active-background-color');
+    out[`${theme}: the blue of Windows`] = [c.red, c.green, c.blue].join() === (theme === 'dark' ? '76,194,255' : '0,103,192') || [c.red, c.green, c.blue].join();
+    show('audio-volume-high-symbolic', null, 1);
+    await T.wait(300);
+    const wide = T.box(box)[2];
+    await near(`osd-${theme}-full`);
+    show('audio-volume-muted-symbolic', null, 0);
+    await T.wait(300);
+    out[`${theme}: keeps its size`] = wide === w && T.box(box)[2] === w || [w, wide, T.box(box)[2]].join();
+    await near(`osd-${theme}-muted`);
+    show('display-brightness-symbolic', null, 0.7);
+    await T.wait(300);
+    await near(`osd-${theme}-brightness`);
+    show('audio-volume-overamplified-symbolic', null, 1.2, 1.5);
+    await T.wait(300);
+    out[`${theme}: louder than full`] = number.text === '120' && T.box(box)[2] === w || `${number.text} ${T.box(box)[2]}`;
+    await near(`osd-${theme}-louder`);
+    show('airplane-mode-symbolic', 'Airplane mode on', undefined);
+    await T.wait(300);
+    out[`${theme}: words without a bar`] = !number.visible && osd._label.visible && !osd._level.visible;
+    await near(`osd-${theme}-words`);
+    await T.wait(1700);
+    out[`${theme}: goes by itself`] = !osd.visible;
+}
+// Pressed again just as it leaves, it stays.
+show('audio-volume-medium-symbolic', null, 0.4);
+await T.wait(300);
+osd.cancel();
+await T.wait(30);
+show('audio-volume-medium-symbolic', null, 0.45);
+await T.wait(500);
+out['stays when it is wanted again while leaving'] = osd.visible && osd.opacity === 255 && box.translation_y === 0 || `${osd.visible} ${osd.opacity} ${box.translation_y}`;
+osd.cancel();
+await T.wait(400);
+T.bar.osd.destroy();
+out["GNOME's own again"] = !box.has_style_class_name('win11-osd') && !box.has_style_class_name('win11-flyout') && !Object.hasOwn(osd, 'show') && !Object.hasOwn(osd, 'setLevel') && box.get_n_children() === 2;
+show('audio-volume-medium-symbolic', null, 0.5);
+await T.wait(300);
+out['and it works'] = osd.visible;
+osd.cancel();
+return out;

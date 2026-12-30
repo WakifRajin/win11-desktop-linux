@@ -105,6 +105,9 @@ extensions, never in the running desktop.
     tests/run.sh calendar                           the calendar with and without notifications
     tests/run.sh quick quickmore quickedit          the quick settings panel
     tests/run.sh lock                               locking while icons come and go
+    tests/run.sh oldtrayicons                      locking with old-style tray icons
+    tests/run.sh glassclean signs                  no panel shows another one through its glass; recording and sharing
+    tests/run.sh osd                               the small window for volume and brightness
     tests/run.sh snap snapmore                      snapping, snap layouts, snap groups
     tests/run.sh taskview                           Alt+Tab, Task View and desktops
     tests/run.sh desktopicons settingsapp           with the desktop icons, and the Settings app
@@ -114,6 +117,7 @@ extensions, never in the running desktop.
     tests/x11.sh bar start plain                    in an X11 session; plain: a program without a menu entry
     SIZE=3072x1728 SCALE=2 tests/x11.sh edges       clicking and dragging at the edges of a window
     tests/aftercrash.sh                             on again after GNOME switched extensions off
+    tests/volumekeys.sh                             the volume keys make no sound (with a made-up sound card)
     tests/lifecycle.sh                              install from source, log in, off, on, uninstall
 
 They copy the GNOME settings and extensions of whoever runs them, so what they

@@ -10,6 +10,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import {InjectionManager} from 'resource:///org/gnome/shell/extensions/extension.js';
 
+import {readVolumeKeysAgain} from './borrow.js';
 import {attempt, isPressOutside, NAMED, onPressOutside, riseBehind, scaleFactor, slideIn} from './flyout.js';
 import {QuickPanel} from './quickPanel.js';
 import {VERTICAL} from './versions.js';
@@ -54,6 +55,7 @@ export class Takeover {
         const keys = 'org.gnome.desktop.wm.keybindings', now = new Gio.Settings({schema_id: keys}).get_strv('show-desktop');
         if (!now.some(k => /^<Super>d$/i.test(k)))
             borrowed.set(keys, 'show-desktop', new GLib.Variant('as', [...now, '<Super>d']));
+        this._quietVolumeKeys();
         this._setUpBanners();
 
         // Moving the pointer along the bar must not flip between open menus.
@@ -97,6 +99,27 @@ export class Takeover {
             Main.layoutManager._trackActor(panelBox, {affectsStruts: true, trackFullscreen: true});
         Main.layoutManager._updateBoxes();
         Main.layoutManager._updatePanelBarrier();
+    }
+
+    // GNOME makes a sound at every press of the volume keys, Windows only when its slider is let go. GNOME has a second set
+    // of the same shortcuts, without the sound.
+    _quietVolumeKeys() {
+        const id = 'org.gnome.settings-daemon.plugins.media-keys';
+        const schema = Gio.SettingsSchemaSource.get_default().lookup(id, true);
+        let changed = false;
+        for (const what of ['up', 'down', 'mute']) {
+            const loud = `volume-${what}-static`, quiet = `volume-${what}-quiet-static`;
+            if (!schema?.has_key(loud) || !schema.has_key(quiet))
+                continue;
+            const settings = new Gio.Settings({schema_id: id}), keys = settings.get_strv(loud).filter(k => k);
+            if (!keys.length)
+                continue;
+            this._host.borrowed.set(id, loud, new GLib.Variant('as', []));
+            this._host.borrowed.set(id, quiet, new GLib.Variant('as', [...new Set([...settings.get_strv(quiet).filter(k => k), ...keys])]));
+            changed = true;
+        }
+        if (changed)
+            readVolumeKeysAgain();
     }
 
     _hideDash() {
@@ -249,7 +272,8 @@ export class Takeover {
                 menu._boxPointer?.setPosition(this._host.tray.anchor, 0.5);
             this._fit(menu);
             riseBehind(this._host.currentBar(), menu.actor);
-            slideIn(menu.box);
+            if (menu.box)
+                slideIn(menu.box);
         };
         // Since 51 a menu tells that it is open before it is put in its place.
         if (NAMED) {
@@ -322,12 +346,14 @@ export class Takeover {
             menu._boxPointer._userArrowSide = menu._win11Side;
         delete menu._win11Side;
         menu.disconnectObject(this);
-        menu.box.disconnectObject(this);
+        menu.box?.disconnectObject(this);       // not every menu has one
         menu.actor.disconnectObject(this);
         menu.actor.remove_style_class_name('win11-native');
         this._host.theme.untrack(menu.actor);
-        menu.box.remove_all_transitions();
-        menu.box.translation_y = 0;
+        if (menu.box) {
+            menu.box.remove_all_transitions();
+            menu.box.translation_y = 0;
+        }
     }
 
     destroy() {

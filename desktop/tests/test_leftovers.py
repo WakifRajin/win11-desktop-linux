@@ -45,5 +45,41 @@ class Picker(unittest.TestCase):
         self.assertTrue(all(os.path.exists(p) for p in (self.service, self.folder + "/portals.conf", self.drop_in)))
 
 
+class Settings(unittest.TestCase):
+    def setUp(self):
+        self.home = tempfile.TemporaryDirectory()
+        self.addCleanup(self.home.cleanup)
+        h = self.home.name
+        self.link = h + "/.local/share/gnome-shell/extensions/win11-gestures@azwad.local"
+        self.autostart = h + "/.config/autostart/win11-focus-end.desktop"
+        self.note = h + "/.local/state/win11-settings/focus.json"
+        for path in (self.link, self.autostart, self.note):
+            os.makedirs(os.path.dirname(path))
+        for path, text in ((self.autostart, "[Desktop Entry]\n"), (self.note, '{"before": true, "token": "1", "ends": 5}')):
+            with open(path, "w") as f:
+                f.write(text)
+
+    def run_it(self):
+        code = ("from win11desktop import leftovers as l; s, b = l.settings('org.gnome.shell'), l.settings('org.gnome.desktop.notifications')\n"
+                "s and s.set_strv('enabled-extensions', ['other', l.GESTURES.name]); b.set_boolean('show-banners', False)\n"
+                "l.settings = {'org.gnome.shell': s, 'org.gnome.desktop.notifications': b}.get\n"
+                "l.drop_gestures(); l.drop_focus(); print(s.get_strv('enabled-extensions') if s else None, b.get_boolean('show-banners'))")
+        env = {k: v for k, v in os.environ.items() if not k.startswith("XDG_")}
+        env.update(HOME=self.home.name, GSETTINGS_BACKEND="memory")
+        return subprocess.run([sys.executable, "-c", code], cwd=HERE, env=env, check=True, capture_output=True, text=True).stdout.strip()
+
+    def test_gone_with_the_package(self):
+        os.symlink("/usr/share/nowhere", self.link)
+        said = self.run_it()
+        self.assertTrue(said.endswith("True"), said)
+        self.assertNotIn("gestures", said)
+        self.assertFalse(any(os.path.lexists(p) for p in (self.link, self.autostart, self.note)))
+
+    def test_gestures_of_another_copy_stay(self):
+        os.symlink(HERE, self.link)
+        self.assertIn("gestures", self.run_it())
+        self.assertTrue(os.path.exists(self.link))
+
+
 if __name__ == "__main__":
     unittest.main()

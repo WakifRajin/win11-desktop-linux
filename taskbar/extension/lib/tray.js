@@ -23,11 +23,18 @@ const NAMES = {
     'KiwiMenuButton': 'Kiwi Menu',
 };
 
+// GNOME's signs for a recording and a shared screen: a click on them ends it.
+const SIGNS = {
+    'screenRecording': {tip: 'Stop recording', icons: ['stop-symbolic']},
+    'screenSharing': {tip: 'Your screen is being shared. Click to stop.', icons: ['screen-share-symbolic', 'stop-symbolic']},
+};
+
 export class Tray {
     constructor(host) {
         this._host = host;
         this._items = new Map();
         this._layoutId = 0;
+        this._signs = new Map();
         this._whiteIcons = new WhiteIcons(host.theme);
 
         this.left = new St.BoxLayout({style_class: 'win11-widgets', y_expand: true});
@@ -94,8 +101,45 @@ export class Tray {
             this._quickTip = indicator;
             this._host.tooltips.attach(indicator, () => indicator.menu.isOpen ? '' : 'Network, sound, battery and quick settings');
         }
+        if (SIGNS[role])
+            this._dress(role, indicator);
         this._whiteIcons.watch(container);
         this.queueLayout();
+    }
+
+    // Small icons of our own on these: outside its top bar GNOME's are shown very large.
+    _dress(role, indicator) {
+        const {tip, icons} = SIGNS[role];
+        if (this._signs.has(indicator))
+            return;
+        const theirs = (indicator._box?.get_children() ?? []).filter(c => c instanceof St.Icon);
+        const before = theirs.map(icon => [icon, icon.gicon, icon.icon_name]);
+        theirs.forEach((icon, i) => {
+            const name = icons.at(i - theirs.length);
+            if (!name)
+                return;
+            icon.gicon = this._host.icon(name);
+            if (name === 'stop-symbolic')
+                icon.add_style_class_name('win11-stop');
+        });
+        this._host.tooltips.attach(indicator, tip);
+        this._signs.set(indicator, before);
+        indicator.connectObject('destroy', () => this._signs.delete(indicator), this);
+    }
+
+    _undress() {
+        for (const [indicator, icons] of this._signs) {
+            indicator.disconnectObject(this);
+            this._host.tooltips.detach(indicator);
+            for (const [icon, gicon, name] of icons) {
+                icon.remove_style_class_name('win11-stop');
+                if (name)
+                    icon.icon_name = name;
+                else
+                    icon.gicon = gicon;
+            }
+        }
+        this._signs.clear();
     }
 
     remove(role, container) {
@@ -268,6 +312,7 @@ export class Tray {
         if (this._quickTip)
             this._host.tooltips.detach(this._quickTip);
         this._quickTip = null;
+        this._undress();
         this._clock?.destroy();
         this._clock = null;
         this._overflow.close(0);

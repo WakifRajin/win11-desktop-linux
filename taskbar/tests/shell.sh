@@ -133,6 +133,9 @@ P
         # extension on if there is one, whatever the real desktop has by now.
         for key in dynamic-workspaces workspaces-only-on-primary edge-tiling; do gsettings reset org.gnome.mutter $key; done
         gsettings reset org.gnome.desktop.wm.preferences num-workspaces
+        for key in up down mute; do for kind in static quiet-static; do
+            gsettings reset org.gnome.settings-daemon.plugins.media-keys volume-$key-$kind 2>/dev/null
+        done; done
         tiling=tilingshell@ferrarodomenico.com
         if [ -d "$REAL_HOME/.local/share/gnome-shell/extensions/$tiling" ]; then
             gsettings set org.gnome.shell disabled-extensions "$(gsettings get org.gnome.shell disabled-extensions | sed "s/'$tiling', //; s/, '$tiling'//; s/\['$tiling'\]/[]/")"

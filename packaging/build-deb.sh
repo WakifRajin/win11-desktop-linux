@@ -24,7 +24,7 @@ app() {
     install -Dm 755 "$here/$2/$3" "$to/$3"
     # The system's own Python has the required modules; another one earlier in PATH may not.
     sed -i '1s|.*|#!/usr/bin/python3|' "$to/$3"
-    (cd "$here/$2" && find "$4" \( -name '*.py' -o -name '*.json' -o -name '*.js' \) -exec install -Dm 644 '{}' "$to/{}" \;)
+    (cd "$here/$2" && find "$4" -name '*.py' -exec install -Dm 644 '{}' "$to/{}" \;)
     ln -s "../share/$1/$3" "$root/usr/bin/$1"
     install -Dm 644 "$here/$2/$1.desktop" "$share/applications/$1.desktop"
     install -Dm 644 "$here/$2/icon.svg" "$share/icons/hicolor/scalable/apps/$1.svg"

@@ -198,6 +198,19 @@ class Small(unittest.TestCase):
         control(page, "Default rendering", PushButton).click()
         self.assertNotEqual(s.get("font-antialiasing"), "grayscale")
 
+    def test_title_bar_font(self):
+        from winsettings.pages import fonts
+        page, w, dialog = go("fonts"), G(WM), fonts.PickDialog
+        w.set("titlebar-uses-system-font", True)
+        page.families = {"Sans": {"styles": {"Regular": "/x"}, "mono": False}}
+        fonts.PickDialog = lambda *a: type("D", (), {"run": lambda self: "Sans"})()
+        try:
+            page.pick("titlebar-font", "Title bar font", w)
+        finally:
+            fonts.PickDialog = dialog
+        self.assertTrue(w.get("titlebar-font").startswith("Sans "))
+        self.assertFalse(w.get("titlebar-uses-system-font"))
+
     def test_storage_sound_power(self):
         h = G("org.gnome.settings-daemon.plugins.housekeeping")
         page = go("storage")

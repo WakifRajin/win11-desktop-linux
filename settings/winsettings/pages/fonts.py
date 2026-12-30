@@ -368,7 +368,7 @@ class Fonts(Page):
             card.row("Title bar font", "For windows whose title bar is drawn by the desktop", b)
             self.bind(w, "titlebar-font", lambda v: (b.setText(split_font(v)[0]), b.updateGeometry()))
         reset = PushButton("Reset")
-        reset.clicked.connect(lambda: ([s.reset(k) for k in keys], w.reset("titlebar-font")))
+        reset.clicked.connect(lambda: ([s.reset(k) for k in keys], w.reset("titlebar-font"), w.reset("titlebar-uses-system-font")))
         card.row("Default rendering", "Go back to what the system came with", reset)
 
     def opened(self):
@@ -478,3 +478,5 @@ class Fonts(Page):
         family = PickDialog(self.win, title, items, now).run()
         if family:
             schema.set(key, f"{family} {size}")
+            if key == "titlebar-font":
+                schema.set("titlebar-uses-system-font", False)      # or the choice is ignored

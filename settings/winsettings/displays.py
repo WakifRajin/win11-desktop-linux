@@ -3,7 +3,10 @@
 Positions are counted in the units of the window manager's layout: real pixels, or pixels divided by the scale.
 """
 import math
+import os
 import re
+
+from gi.repository import Gio
 
 from . import wayland
 
@@ -11,6 +14,7 @@ NAME, PATH, IFACE = "org.gnome.Mutter.DisplayConfig", "/org/gnome/Mutter/Display
 APPLY = "(uua(iiduba(ssa{sv}))a{sv})"
 CHECK, TEMPORARY, PERSISTENT = 0, 1, 2
 LOGICAL, PHYSICAL, UI_LOGICAL = 1, 2, 3         # the last one is Ubuntu's fractional scaling on X11
+SDR, HDR = 0, 1              # colour modes: the normal one, and BT.2100
 TURNS = {0: "Landscape", 1: "Portrait", 2: "Landscape (flipped)", 3: "Portrait (flipped)"}
 
 
@@ -19,6 +23,7 @@ class Mode:
         self.id, self.w, self.h, self.rate, self.best_scale, self.scales, p = raw
         self.current, self.preferred = p.get("is-current", False), p.get("is-preferred", False)
         self.interlaced = p.get("is-interlaced", False)
+        self.variable = p.get("refresh-rate-mode") == "variable"       # the rate then follows what is shown, up to this one
 
 
 class Monitor:
@@ -29,6 +34,12 @@ class Monitor:
         self.modes = [Mode(m) for m in modes]
         self.builtin = p.get("is-builtin", False)
         self.name = p.get("display-name") or self.connector
+        # What the desktop can set for this screen; None where it does not report it. All of it is sent back with every change.
+        self.underscan = p.get("is-underscanning")
+        self.color_mode, self.color_modes = p.get("color-mode"), list(p.get("supported-color-modes", []))
+        self.rgb_range = p.get("rgb-range")
+        self.leased = p.get("is-for-lease", False)
+        self.mm = (p.get("width-mm", 0), p.get("height-mm", 0))
         now = next((m for m in self.modes if m.current), None)
         self.best = next((m for m in self.modes if m.preferred), self.modes[0] if self.modes else None)
         self.mode = now or self.best
@@ -40,17 +51,17 @@ class Monitor:
         return sorted(sizes, key=lambda s: (s[0] * s[1], s[0]), reverse=True)
 
     def rates(self):
-        """The modes of the current size, one for each rate, fastest first."""
+        """The modes of the current size, one for each rate, fastest first; variable ones only while that is on."""
         out = {}
         for m in sorted(self.modes, key=lambda m: m.interlaced):
-            if (m.w, m.h) == (self.mode.w, self.mode.h):
+            if (m.w, m.h) == (self.mode.w, self.mode.h) and m.variable == self.mode.variable:
                 out.setdefault(round(m.rate, 2), m)
         return [out[r] for r in sorted(out, reverse=True)]
 
     def use_size(self, w, h):
         """The fastest mode not above the present rate, else the nearest."""
         have = [m for m in self.modes if (m.w, m.h) == (w, h)]
-        have.sort(key=lambda m: (m.interlaced, abs(m.rate - self.mode.rate)))
+        have.sort(key=lambda m: (m.variable != self.mode.variable, m.interlaced, abs(m.rate - self.mode.rate)))
         self.use_mode(have[0])
 
     def use_mode(self, mode):
@@ -58,12 +69,26 @@ class Monitor:
         if mode.scales and not any(abs(s - self.scale) < .01 for s in mode.scales):
             self.scale = min(mode.scales, key=lambda s: abs(s - self.scale))
 
+    # -- variable refresh rate and HDR
+    def can_vary(self):
+        return any(m.variable for m in self.modes if (m.w, m.h) == (self.mode.w, self.mode.h))
+
+    def partner(self, variable):
+        """The mode of this size that is, or is not, variable, with the rate nearest to the present one."""
+        have = [m for m in self.modes if (m.w, m.h) == (self.mode.w, self.mode.h) and m.variable == variable]
+        return min(have, key=lambda m: (m.interlaced, abs(m.rate - self.mode.rate)), default=None)
+
+    @property
+    def can_hdr(self):
+        return HDR in self.color_modes
+
 
 class State:
     def __init__(self, raw):
         self.serial, monitors, logical, p = raw
         self.monitors = sorted((Monitor(m) for m in monitors), key=lambda m: not m.builtin)      # numbered in this order: a laptop's own screen is 1
         self.layout = p.get("layout-mode", PHYSICAL)
+        self.renderer = p.get("renderer", "")
         self.can_layout = p.get("supports-changing-layout-mode", False)
         self.one_scale = p.get("global-scale-required", False)
         self.x11 = p.get("x11-fractional-scaling", False)
@@ -281,6 +306,17 @@ class State:
     def set_mode(self, monitor, mode):
         self._resize(lambda: monitor.use_mode(mode))
 
+    def set_variable(self, monitor, on):
+        for m in self.used:
+            if m.group == monitor.group and m.partner(on):
+                m.use_mode(m.partner(on))
+
+    def set_hdr(self, monitor, on):
+        monitor.color_mode = HDR if on else SDR
+
+    def set_underscan(self, monitor, on):
+        monitor.underscan = on
+
     def zoomed(self, borrowed):
         """The first screen that would show only an enlarged part of its picture.
 
@@ -293,9 +329,23 @@ class State:
 
     # -- asking for it
     def request(self, method):
-        logical = [(g[0].x, g[0].y, g[0].scale, g[0].turn, any(m.primary for m in g), [(m.connector, m.mode.id, {}) for m in g]) for g in self.groups()]
         from gi.repository import GLib
+
+        def kept(m):
+            """What is left out here goes back to its default, so everything that was reported is repeated."""
+            out = {}
+            if m.underscan is not None:
+                out["underscanning"] = GLib.Variant("b", bool(m.underscan))
+            if m.color_mode is not None:
+                out["color-mode"] = GLib.Variant("u", m.color_mode)
+            if m.rgb_range is not None:
+                out["rgb-range"] = GLib.Variant("u", m.rgb_range)
+            return out
+        logical = [(g[0].x, g[0].y, g[0].scale, g[0].turn, any(m.primary for m in g), [(m.connector, m.mode.id, kept(m)) for m in g]) for g in self.groups()]
         extra = {"layout-mode": GLib.Variant("u", self.layout)} if self.can_layout else {}
+        leased = [(m.connector, m.vendor, m.product, m.serial) for m in self.monitors if m.leased]
+        if leased:
+            extra["monitors-for-lease"] = GLib.Variant("a(ssss)", leased)
         return GLib.Variant(APPLY, (self.serial, method, logical, extra))
 
 
@@ -303,6 +353,40 @@ def borrowed(text):
     """The screens on another graphics chip than the one that draws the desktop, from "xrandr --verbose"."""
     parts = re.split(r"^(\S+) (?:dis)?connected.*$", text or "", flags=re.M)
     return {name for name, about in zip(parts[1::2], parts[2::2]) if "PRIME Synchronization" in about}
+
+
+def sizes(text):
+    """{connector: (width, height) in millimetres} from "xrandr --verbose"."""
+    found = re.findall(r"^(\S+) connected\b[^\n]*?(\d+)mm x (\d+)mm", text or "", flags=re.M)
+    return {name: (int(w), int(h)) for name, w, h in found if int(w) and int(h)}
+
+
+def inches(mm):
+    """The diagonal, or "" when the screen does not say how large it is. Some give their shape (16 x 9) instead of a size."""
+    w, h = mm
+    return f"{math.hypot(w, h) / 25.4:.1f}″" if w > 50 and h > 50 else ""
+
+
+def connection(connector):
+    for start, name in (("eDP", "Internal"), ("LVDS", "Internal"), ("DSI", "Internal"), ("HDMI", "HDMI"), ("DisplayPort", "DisplayPort"), ("DP", "DisplayPort"),
+                        ("DVI", "DVI"), ("VGA", "VGA"), ("Virtual", "Virtual")):
+        if connector.startswith(start):
+            return name
+    return ""
+
+
+def fraction_feature(x11):
+    """The name under which this desktop's window manager keeps fractional scaling as something to be switched on, or ""."""
+    source = Gio.SettingsSchemaSource.get_default()
+    schema = source and source.lookup("org.gnome.mutter", True)
+    if not schema or not schema.has_key("experimental-features"):
+        return ""
+    name = "x11-randr-fractional-scaling" if x11 else "scale-monitor-framebuffer"
+    return name if name in (schema.get_key("experimental-features").get_description() or "") else ""
+
+
+def on_x11(state):
+    return state.renderer == "xrandr" or os.environ.get("XDG_SESSION_TYPE") == "x11"
 
 
 def percent(scale):

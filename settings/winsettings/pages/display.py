@@ -4,10 +4,13 @@ from PyQt5.QtGui import QFont, QPainter
 from PyQt5.QtWidgets import QAbstractButton, QHBoxLayout, QWidget
 
 from .. import displays, system, wayland
-from ..controls import DropButton, InfoBar, Label, Page, Slider, keyboard_used
-from ..system import COLOR, G
+from ..controls import DropButton, InfoBar, Label, Page, Slider, Switch, keyboard_used
+from ..forms import Facts
+from ..system import COLOR, MUTTER, G
 from ..theme import T
 from ..widgets import Check, PushButton, focus_ring, rounded
+
+NO_NIGHT = "This display or graphics driver doesn’t support Night light"
 
 SESSION = system.SESSION
 SCREEN = (SESSION, "org.gnome.SettingsDaemon.Power", "/org/gnome/SettingsDaemon/Power", "org.gnome.SettingsDaemon.Power.Screen")
@@ -151,7 +154,7 @@ class Badge(QAbstractButton):
 
 class Display(Page):
     def build(self):
-        self.state, self.selected, self.borrowed = None, None, set()
+        self.state, self.selected, self.borrowed, self.mm = None, None, set(), {}
         self.trouble = self.add(InfoBar())
         self.arrange = self.add(Arrangement())
         self.arrange.picked.connect(self._picked)
@@ -173,25 +176,30 @@ class Display(Page):
             t.addWidget(w)
         self.section("Brightness & color")
         self.screen = system.Props(*SCREEN, self)
-        bright = Slider(0, 100, 50)
-        self.bright_row = self.row("sun", "Brightness", "Adjust the brightness of the built-in display", bright)
+        self.config = system.Props(SESSION, displays.NAME, displays.PATH, displays.IFACE, self)
+        self.bright = Slider(0, 100, 50)
+        self.bright_row = self.row("sun", "Brightness", "Adjust the brightness of the built-in display", self.bright)
         self.bright_row.hide()
-
-        def shown():
-            v = self.screen.get("Brightness", -1)
-            self.bright_row.setVisible(v is not None and v >= 0)
-            bright.set_value(v)
-        self.screen.changed.connect(shown)
-        bright.moved.connect(lambda v: self.screen.set("Brightness", "i", int(v)))
+        self.screen.changed.connect(self.show_brightness)
+        self.config.changed.connect(self.show_brightness)
+        self.config.changed.connect(self.show_night)
+        self.bright.moved.connect(self.set_brightness)
         color = G(COLOR)
+        self.night = None
         if color:
-            night = self.link("moon", "Night light", "Use warmer colors to help block blue light", "night-light")
-            s = self.switch_for(color, "night-light-enabled")
-            night.put(s)
+            self.night = self.link("moon", "Night light", "Use warmer colors to help block blue light", "night-light")
+            self.night.put(self.switch_for(color, "night-light-enabled"))
+        self.hdr = Switch()
+        self.hdr_row = self.row("palette", "Use HDR", "Brighter and more vivid colors in videos and games that support it", self.hdr)
+        self.hdr.clicked.connect(lambda v: self.change(lambda s, m: s.set_hdr(m, v)))
         self.scale_title = self.section("Scale & layout")
         self.scale = DropButton()
         self.scale_row = self.row("scale", "Scale", "Change the size of text, apps, and other items", self.scale)
         self.scale.chosen.connect(lambda v: self.change(lambda s, m: s.set_scale(m, v)))
+        self.fraction = Switch()
+        self.fraction_row = self.row("scale", "Fractional scaling", "Offer sizes such as 125% and 150%. Some apps may look less sharp.", self.fraction)
+        self.fraction.clicked.connect(self.set_fraction)
+        G(MUTTER).changed.connect(lambda k: k == "experimental-features" and self.features_changed())
         self.size = DropButton()
         self.row("resolution", "Display resolution", "Adjust the resolution to fit your connected display", self.size)
         self.size.chosen.connect(lambda v: self.change(lambda s, m: s.set_size(m, *v)))
@@ -201,14 +209,23 @@ class Display(Page):
         self.rate = DropButton()
         self.row("rate", "Refresh rate", "A higher rate gives smoother motion, but also uses more power", self.rate)
         self.rate.chosen.connect(lambda v: self.change(lambda s, m: s.set_mode(m, next(x for x in m.modes if x.id == v))))
+        self.vary = Switch()
+        self.vary_row = self.row("rate", "Variable refresh rate", "The display follows the pace of what is shown, which makes games and videos smoother", self.vary)
+        self.vary.clicked.connect(lambda v: self.change(lambda s, m: s.set_variable(m, v)))
+        self.under = Switch()
+        self.under_row = self.row("display", "Underscanning", "Shrinks the picture for a TV that cuts off its edges", self.under)
+        self.under.clicked.connect(lambda v: self.change(lambda s, m: s.set_underscan(m, v)))
         self.multi = self.expander("displays", "Multiple displays", "Choose the presentation mode for your displays")
         self.main = Check("Make this my main display")
         self.main.clicked.connect(self._main)
         self.multi.row("Main display", "It shows the desktop icons, and the status icons of the taskbar", self.main)
         self.section("Related settings")
         self.info = self.expander("display", "Advanced display", "Display information, refresh rate")
-        self.facts = self.info.row("Display information", "")
-        self.link("palette", "Color profiles", "Manage the color profiles of your displays and printers", lambda: system.gnome_panel("color"))
+        self.facts = Facts()
+        self.info.add(self.facts)
+        self.link("palette", "Color profiles", "Manage the color profiles of your displays and printers", "color-profiles")
+        for w in (self.hdr_row, self.fraction_row, self.vary_row, self.under_row):
+            w.hide()
         self.scale_row.setEnabled(False)
         system.bus(SESSION, lambda con: con and con.signal_subscribe(displays.NAME, displays.IFACE, "MonitorsChanged", displays.PATH, None, 0,
                                                                      lambda *a: QTimer.singleShot(250, self.load)))
@@ -217,7 +234,7 @@ class Display(Page):
     # -- reading
     def load(self):
         if system.has("xrandr"):
-            system.run(["xrandr", "--verbose"], lambda text, _: setattr(self, "borrowed", displays.borrowed(text)))
+            system.run(["xrandr", "--verbose"], self._from_xrandr)
         system.call(SESSION, displays.NAME, displays.PATH, displays.IFACE, "GetCurrentState", None, self._loaded)
 
     def _loaded(self, raw, error):
@@ -234,6 +251,11 @@ class Display(Page):
         self.selected = self.state.by_connector(keep) or self._here() or next((m for m in self.state.used if m.primary), None) or (self.state.used or self.state.monitors or [None])[0]
         self.apply.hide()
         self.sync()
+
+    def _from_xrandr(self, text, _):
+        self.borrowed, self.mm = displays.borrowed(text), displays.sizes(text)
+        if self.state and self.selected:
+            self.show_facts()
 
     def _here(self):
         """The display this window is on, so that a change is seen where it is made."""
@@ -267,8 +289,95 @@ class Display(Page):
         self.rate.set_choices([(x.id, f"{x.rate:.2f} Hz".replace(".00 ", " ")) for x in m.rates()], m.mode.id)
         self.main.setChecked(m.primary)
         self.main.setEnabled(not m.primary and m.on)
-        self.facts.set_title(m.name)
-        self.facts.set_text(f"{m.connector}, {m.mode.w} × {m.mode.h}, {m.mode.rate:.2f} Hz, scale {m.scale * 100:.0f}%")
+        self.hdr_row.setVisible(m.on and m.can_hdr)
+        self.hdr.setChecked(m.color_mode == displays.HDR)
+        self.vary_row.setVisible(m.on and m.can_vary())
+        self.vary.setChecked(m.mode.variable)
+        self.under_row.setVisible(m.on and m.underscan is not None)
+        self.under.setChecked(bool(m.underscan))
+        self.show_fraction()
+        self.show_brightness()
+        self.show_facts()
+
+    def show_facts(self):
+        s, m = self.state, self.selected
+        mm = m.mm if all(m.mm) else self.mm.get(m.connector, (0, 0))
+        kind = displays.connection(m.connector)
+        rate = f"{m.mode.rate:.2f} Hz".replace(".00 ", " ")
+        pairs = [("Display name", m.name), ("Connection", f"{kind} ({m.connector})" if kind else m.connector)]
+        pairs += [(k, v) for k, v in (("Manufacturer", m.vendor), ("Model", m.product)) if v and v != "unknown"]
+        if m.serial and m.serial.strip("0x") and m.serial != "unknown":
+            pairs.append(("Serial number", m.serial))
+        if displays.inches(mm):
+            pairs.append(("Screen size", f"{displays.inches(mm)} ({mm[0]} × {mm[1]} mm)"))
+        if m.on:
+            pairs += [("Desktop mode", f"{m.mode.w} × {m.mode.h}, {rate}"), ("Refresh rate", f"Variable, up to {rate}" if m.mode.variable else rate),
+                      ("Scale", displays.percent(m.scale))]
+        else:
+            pairs.append(("Desktop mode", "This display is not used"))
+        if m.best:
+            pairs.append(("Recommended resolution", f"{m.best.w} × {m.best.h}"))
+        if m.color_mode is not None:
+            pairs.append(("Color space", "High dynamic range (HDR)" if m.color_mode == displays.HDR else "Standard dynamic range (SDR)"))
+        self.facts.set_pairs(pairs)
+        self.info.set_text(f"Display information for display {s.monitors.index(m) + 1}" if len(s.monitors) > 1 else "Display information, refresh rate")
+
+    # -- brightness, night light, fractional scaling
+    def backlight(self):
+        """(serial, what the window manager says about the light of the chosen display), where it controls that itself (GNOME 49 on)."""
+        try:
+            serial, items = self.config.get("Backlight")
+            name = self.selected.connector
+            found = next(d for d in items if d.get("connector") == name and d.get("value", -1) >= 0 and d.get("max", 0) > d.get("min", 0))
+            return serial, found
+        except (TypeError, ValueError, AttributeError, StopIteration):
+            return None
+
+    def show_brightness(self):
+        light = self.backlight()
+        if light:
+            d = light[1]
+            value = round((d["value"] - d.get("min", 0)) / (d["max"] - d.get("min", 0)) * 100)
+            builtin = self.selected.builtin
+        else:       # the settings daemon knows the light of the built-in display only
+            value, builtin = self.screen.get("Brightness", -1), True
+        self.bright_row.setVisible(value is not None and value >= 0)
+        self.bright_row.set_text("Adjust the brightness of the built-in display" if builtin else "Adjust the brightness of the selected display")
+        self.bright.set_value(value)
+
+    def set_brightness(self, percent):
+        light = self.backlight()
+        if not light:
+            self.screen.set("Brightness", "i", int(percent))
+            return
+        serial, d = light
+        d["value"] = round(d.get("min", 0) + percent / 100 * (d["max"] - d.get("min", 0)))
+        from gi.repository import GLib
+        system.call(SESSION, displays.NAME, displays.PATH, displays.IFACE, "SetBacklight", GLib.Variant("(usi)", (serial, self.selected.connector, d["value"])), write=True)
+
+    def show_night(self):
+        if self.night and self.config.get("NightLightSupported") is False:
+            self.night.set_text(NO_NIGHT)
+            self.night.controls[0].setEnabled(False)
+
+    def show_fraction(self):
+        mutter = G(MUTTER)
+        name = displays.fraction_feature(displays.on_x11(self.state)) if self.state else ""
+        on = name in mutter.get("experimental-features", [])
+        self.fraction_row.setVisible(bool(name) and mutter.writable("experimental-features"))
+        self.fraction.setChecked(on)
+
+    def set_fraction(self, on):
+        """Only this one word of the list is changed; the others may be somebody's."""
+        mutter = G(MUTTER)
+        name = displays.fraction_feature(displays.on_x11(self.state))
+        have = [x for x in mutter.get("experimental-features", []) if x != name]
+        mutter.set("experimental-features", have + [name] if on else have)
+
+    def features_changed(self):
+        if self.state:
+            self.show_fraction()
+            QTimer.singleShot(400, self.load)       # the window manager offers other sizes now
 
     # -- changing
     def change(self, how):
@@ -325,8 +434,15 @@ class Display(Page):
             self.badges.append(b)
         QTimer.singleShot(3000, lambda: [b.close() for b in self.badges])
 
+    def resizeEvent(self, e):
+        """In a narrow window the words go above the buttons instead of into a thin column beside them."""
+        super().resizeEvent(e)
+        lay = self.tools.layout()
+        lay.setDirection(QHBoxLayout.TopToBottom if self.width() < 560 else QHBoxLayout.LeftToRight)
+
     def opened(self):
         self.screen.refresh()
+        self.config.refresh()
 
     def _picked(self, m):
         self.selected = m
@@ -344,6 +460,9 @@ class NightLight(Page):
     def build(self):
         s = G(COLOR)
         self.switch("moon", "Night light", "Screens emit blue light, which can keep you up at night. Night light displays warmer colors to help you sleep.", s, "night-light-enabled")
+        config = system.Props(SESSION, displays.NAME, displays.PATH, displays.IFACE, self)
+        missing = self.add(InfoBar())
+        config.changed.connect(lambda: missing.say(NO_NIGHT + "." if config.get("NightLightSupported") is False else "", "caution"))
         self.section("Color")
         warm = Slider(0, 100, 50)
         self.bind(s, "night-light-temperature", lambda v: warm.set_value(round((self.HIGH - v) / (self.HIGH - self.LOW) * 100)))

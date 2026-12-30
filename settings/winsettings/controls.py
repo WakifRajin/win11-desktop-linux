@@ -982,6 +982,11 @@ class Page(Scroll):
     def closed(self):
         """Another page was opened, or the window was closed."""
 
+    @classmethod
+    def side(cls, width):
+        """The room on each side of the content: what a wide window has to spare is shared out evenly."""
+        return max(cls.SIDE if width > 620 else 16, (width - cls.MOST) // 2)
+
     def only_wide(self, widget, width):
         """Left out while the page is narrower than this."""
         self.wide.append((widget, width))
@@ -991,9 +996,8 @@ class Page(Scroll):
         super().resizeEvent(e)
         for widget, width in self.wide:
             widget.setVisible(self.width() >= width)
-        side = self.SIDE if self.width() > 620 else 16
-        bar = self.verticalScrollBar().sizeHint().width()
-        self.col.setContentsMargins(side, 8, max(side, self.width() - side - self.MOST) - bar, 36)
+        side, bar = self.side(self.width()), self.verticalScrollBar().sizeHint().width()
+        self.col.setContentsMargins(side, 8, side - bar, 36)
 
     # -- building blocks ------------------------------------------------------------
     def add(self, widget):

@@ -6,7 +6,7 @@ from PyQt5.QtGui import QFont, QFontMetrics, QKeySequence, QPainter, QPainterPat
 from PyQt5.QtWidgets import QAbstractButton, QApplication, QHBoxLayout, QLineEdit, QShortcut, QVBoxLayout, QWidget
 
 from . import catalog, prefs, screens, system, user, wayland
-from .controls import animations_on, draw_cover, keyboard_used
+from .controls import Page, animations_on, draw_cover, keyboard_used
 from .frames import Move
 from .icons import art, glyph
 from .theme import T
@@ -377,7 +377,7 @@ class Crumbs(QWidget):
         return f
 
     def _side(self):
-        return 36 if self.width() > 620 else 16
+        return Page.side(self.width())      # the title begins where the cards do
 
     def _spots(self):
         """(page, place, text). Where even the smallest letters are too wide, three dots stand for the first parts."""

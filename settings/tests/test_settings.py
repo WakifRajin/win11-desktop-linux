@@ -462,6 +462,19 @@ class Pages(unittest.TestCase):
         QTest.keyClick(d, Qt.Key_Down)
         self.assertEqual((d.value, got[-1]), (2, 2))
 
+    def test_wide_pages_are_centred(self):
+        win.go("about")         # one that is not shown is not laid out
+        page = win.pages["about"]
+        size, bar = page.size(), page.verticalScrollBar().sizeHint().width()
+        for width in (500, 800, 1072, 1300, 1900):
+            page.resize(width, 600)
+            m = page.col.contentsMargins()
+            self.assertEqual(m.left(), m.right() + bar)
+            self.assertLessEqual(width - 2 * m.left(), page.MOST + 1)
+        page.resize(size)
+        self.assertEqual((page.side(1900), page.side(1000), page.side(500)), (450, 36, 16))
+        self.assertEqual(win.crumbs._side(), page.side(win.crumbs.width()))      # the title stands above the cards
+
     def test_narrow(self):
         size = win.size()
         win.showNormal()            # GNOME maximizes a new window that nearly fills a small screen

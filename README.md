@@ -166,8 +166,9 @@ computer. When it is on, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd> opens i
 ### Settings
 
 A Settings app laid out like the Windows 11 one, which changes the real settings of your GNOME desktop: display,
-sound, Bluetooth, printers, network, themes, fonts, Start, keyboard shortcuts, apps, accounts, updates and more. With the
-taskbar on, its menus open this app.
+sound, Bluetooth, printers, themes, fonts, Start, keyboard shortcuts, apps, accounts, updates and more. The network pages go
+down to IP addresses, VPN, hotspot, data usage and joining Wi-Fi with a QR code; there are also pages for disks, battery health,
+the firewall, Remote Desktop, languages and device security. With the taskbar on, its menus open this app and Start finds its settings.
 
 | Home | Personalization |
 |---|---|
@@ -319,6 +320,7 @@ takes priority over the package.
 - Pairing a real Bluetooth device, or using a real printer, from Settings
 - Joining a Wi-Fi network, a VPN or a hotspot from Settings
 - Uninstalling apps, installing updates and changing or adding accounts from Settings
+- HDR, color profiles, fingerprint readers, drawing tablets, Remote Desktop, firewall changes, adding a language and mounting drives from Settings, which were tested with made-up devices and services
 - Plugging monitors in and out while the desktop icons are shown
 - Updating the package with the real password prompt (the installation itself is tested in a sandbox)
 - Task Manager actions that need an administrator's password

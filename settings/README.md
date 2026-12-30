@@ -15,24 +15,27 @@ win11-settings display
 
 Links such as `ms-settings:bluetooth` work too. If Settings is already open, its window switches to that page.
 
-Pages: `home`, `display`, `sound`, `notifications`, `power`, `storage`, `multitasking`, `about`, `bluetooth`, `network`,
-`wifi`, `personalization`, `background`, `colors`, `themes`, `lockscreen`, `start`, `taskbar`, `fonts`, `apps`, `installed-apps`, `default-apps`,
-`startup`, `accounts`, `time`, `language`, `accessibility`, `privacy`, `update`. The full list is in
-[catalog.py](winsettings/catalog.py).
+Some of the pages: `home`, `display`, `color-profiles`, `sound`, `notifications`, `focus`, `power`, `battery`, `storage`, `disks`,
+`multitasking`, `remote-desktop`, `developers`, `about`, `bluetooth`, `printers`, `mouse`, `touchpad`, `pen`, `network`, `wifi`,
+`ethernet`, `vpn`, `hotspot`, `proxy`, `personalization`, `background`, `colors`, `themes`, `lockscreen`, `start`, `taskbar`, `fonts`,
+`apps`, `installed-apps`, `default-apps`, `startup`, `accounts`, `sign-in`, `email-accounts`, `time`, `language`, `typing`,
+`accessibility`, `privacy`, `firewall`, `device-security`, `update`. The full list is in [catalog.py](winsettings/catalog.py).
+
+Every page and most single settings are also found by the search in the app and by Start.
 
 ## What is in it
 
 | Category | What you can change |
 |---|---|
-| System | Displays (arrangement, scale, resolution, refresh rate, orientation, brightness, night light), sound and volume mixer, notifications, power, battery level over time and battery health, storage and temporary files, multitasking, about |
-| Bluetooth & devices | Pair, connect and remove devices, printers and scanners with their queue, mouse, touchpad, tablet, AutoPlay |
-| Network & internet | Wi-Fi, known networks, Ethernet, VPN, mobile hotspot, airplane mode, proxy |
+| System | Displays (arrangement, scale, resolution, refresh rate, HDR, variable refresh rate, orientation, brightness, night light, color profiles), sound devices with balance and tests, volume mixer, notifications for each app, focus sessions, power, lid and buttons, battery level over time and battery health, storage and temporary files, disks and volumes, multitasking, Remote Desktop, SSH, about |
+| Bluetooth & devices | Pair, connect and remove devices, add printers and see their queue, scanners, mouse, touchpad, pen and touch, AutoPlay |
+| Network & internet | Wi-Fi with joining in place, hidden and enterprise networks and QR codes, known networks, Ethernet, IP and DNS addresses, VPN, mobile hotspot, cellular, airplane mode, proxy, data usage, adapters and their details, network reset |
 | Personalization | Background, light and dark mode, accent color, ready and saved themes, lock screen, Start, taskbar, fonts |
-| Apps | Installed apps with search, sorting and uninstall, default apps, startup apps |
-| Accounts | Your picture and name, sign-in options, other users |
-| Time & language | Clock, time zone, language and region, keyboards, keyboard shortcuts |
-| Accessibility | Text size, contrast, pointer, magnifier, screen reader, keyboard and mouse help |
-| Privacy & security | Screen lock, firewall, location, camera, microphone, file history |
+| Apps | Installed apps with search, sorting and uninstall, options and permissions of each app, default apps by kind, file type or app, startup apps and commands |
+| Accounts | Your picture and name, password, fingerprint, automatic sign-in, email and online accounts, other users |
+| Time & language | Clock, time zone, clocks of other places, display language and adding one, regional formats, keyboards and special keys, keyboard shortcuts |
+| Accessibility | Text size, contrast, pointer, text cursor, magnifier, screen reader, audio, keyboard and mouse help |
+| Privacy & security | Screen lock, firewall with its rules, device security (secure boot, TPM, encryption), location, camera, microphone and other permissions, diagnostics, file history |
 | System Update | Available updates, history |
 
 Changes made elsewhere, such as in GNOME Settings or on the taskbar, show up here at once, and the other way round.
@@ -56,9 +59,24 @@ Changes made elsewhere, such as in GNOME Settings or on the taskbar, show up her
 - **Updates** are installed by the updater of your system, and it asks for your password.
 - **Uninstalling** shows what would be removed first. It refuses when parts the desktop needs would go too.
 - **Sound** needs PipeWire, which Ubuntu uses.
-- Changing your own password, adding a printer and a few rare settings open the matching panel of GNOME Settings.
+- **Adding an online account** opens the window of GNOME, because only that one can show the sign-in pages of Google and others.
+- **Device security** only shows what the computer reports. Secure boot and drive encryption cannot be changed from a running system.
+- **Remote Desktop** uses the one of GNOME (`gnome-remote-desktop`), with a user name and password of its own.
 
 What your computer does not have is hidden or explained.
+
+## Optional programs
+
+Nothing else has to be installed. When these are there, the pages for them work: `cups` (printers), `bluez` (Bluetooth), `colord` (color
+profiles), `udisks2` (disks), `fprintd` (fingerprint), `vnstat` (data usage of the last days), `ufw` or `firewalld` (firewall),
+`gnome-remote-desktop`, `openssh-server`, `fwupd` (firmware security level), `flatpak` and `snap` (permissions of their apps).
+
+## Files it writes
+
+Almost everything is kept where GNOME keeps it. Two files are its own:
+
+- `~/.config/autostart/win11-focus-end.desktop`, only during a focus session, so that Do not disturb ends even after a restart
+- `/etc/systemd/logind.conf.d/90-win11-settings.conf`, once you change what the lid or the power button does. It asks for your password.
 
 ## Tests
 
@@ -66,4 +84,13 @@ What your computer does not have is hidden or explained.
 tests/run.sh
 ```
 
-They run without a screen, keep settings in memory and only note down the commands that would change something.
+They run without a screen, keep settings in memory and only note down the commands that would change something. Networks, printers,
+Bluetooth devices, accounts and other services are made-up ones.
+
+To run something on a real desktop that nobody sees, with pictures of its screen in a folder:
+
+```bash
+tests/session.sh wayland /tmp/pictures python3 "$PWD/tests/test_network.py"
+```
+
+`native` is Wayland with fractional scaling, `x11` is an X11 session.

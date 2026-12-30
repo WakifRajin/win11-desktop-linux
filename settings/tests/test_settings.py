@@ -299,14 +299,16 @@ class Pages(unittest.TestCase):
         self.assertEqual([x for x in system.log if x[0] not in ("org.freedesktop.NetworkManager.Device.Wireless.RequestScan",)], [], "opening a page changes nothing")
 
     def test_every_search_result_exists(self):
-        """Rows that depend on the computer may be missing; most of them must be there."""
+        """Only what needs the taskbar, which these tests do not have, or an optional service may be missing."""
+        optional = {"Windows 11 Desktop version", "Title bar window shake", "Windows keyboard shortcuts", "Transparency effects", "Taskbar alignment", "Search", "Task view",
+                        "Open Start with the Windows key", "Pinned apps", "Reset pinned apps", "Remote login"}
         missing = []
-        for page, title, _ in catalog.ITEMS:
+        for page, title, _ in catalog.items():
             p = win.make(page)
             title = catalog.ROWS.get(title, title)
             if not any(r.a.text().casefold() == title.casefold() for r in p.sheet.findChildren(Row)):
                 missing.append((page, title))
-        self.assertLess(len(missing), 11, missing)
+        self.assertEqual([m for m in missing if m[1] not in optional], [])
 
     def test_two_way(self):
         win.go("notifications")
@@ -462,8 +464,7 @@ class Pages(unittest.TestCase):
     def test_narrow(self):
         size = win.size()
         win.resize(560, 700)
-        pump()
-        self.assertTrue(win.title.menu.isVisible())
+        self.assertTrue(wait(win.title.menu.isVisible))
         self.assertFalse(win.nav.isVisible())
         win.toggle_nav()
         self.assertTrue(win.nav.isVisible())
@@ -475,8 +476,7 @@ class Pages(unittest.TestCase):
             pump(5)
             self.assertLessEqual(page.sheet.width(), page.viewport().width(), name)
         win.resize(size)
-        pump()
-        self.assertTrue(win.nav.isVisible())
+        self.assertTrue(wait(win.nav.isVisible))
 
     def test_missing_settings_do_no_harm(self):
         none = system.Schema("org.example.none")

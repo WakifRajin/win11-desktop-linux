@@ -6,6 +6,11 @@ pids=(); names=()
 part() { local name="$1"; shift; "$@" >"$out/$name.log" 2>&1 & pids+=($!); names+=("$name"); }
 part tests python3 test_settings.py
 part network python3 test_network.py
+part devices python3 test_devices.py
+part display python3 test_display_sound.py
+part system python3 test_system_pages.py
+part apps python3 test_apps_accounts.py
+part privacy python3 test_privacy_access.py
 part light python3 gallery.py "$out/light" light 1180x800
 part small python3 gallery.py "$out/small" dark 480x640
 bad=0

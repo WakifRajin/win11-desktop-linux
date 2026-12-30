@@ -220,7 +220,6 @@ ITEMS = [
     ("time", "Time zone", "clock region"),
     ("time", "Set time automatically", "ntp internet clock sync"),
     ("time", "24-hour clock", "am pm format"),
-    ("language", "System language", "display language locale"),
     ("language", "Regional format", "date currency number"),
     ("typing", "Keyboards", "layout input language add"),
     ("typing", "Repeat keys", "delay rate"),
@@ -242,14 +241,110 @@ ITEMS = [
     ("file-history", "Recent files", "history privacy clear"),
     ("file-history", "Delete old trash automatically", "recycle bin"),
     ("screen-lock", "Lock automatically", "password timeout"),
+    ("display", "Use HDR", "high dynamic range colors"),
+    ("display", "Fractional scaling", "125 150 percent scale"),
+    ("display", "Variable refresh rate", "vrr freesync gsync adaptive sync"),
+    ("display", "Underscanning", "tv overscan edges cut off"),
+    ("display", "Advanced display", "display information screen size connection hertz"),
+    ("color-profiles", "Use color management", "colour icc"),
+    ("color-profiles", "Add a profile", "icc colour printer"),
+    ("color-profiles", "Add from a file", "icc icm import install colour profile"),
+    ("sound", "Add a new output device", "pair bluetooth speaker headphones"),
+    ("sound", "Louder than 100%", "over amplification boost volume"),
+    ("sound", "Test your speakers", "left right test sound"),
+    ("sound", "Mono audio", "mono stereo hearing"),
+    ("sound", "Input level", "microphone meter"),
+    ("sound", "Test your microphone", "record mic"),
+    ("sound", "All sound devices", "disable enable profile configuration sound card balance"),
+    ("sound", "Alert volume", "system sounds loudness"),
+    ("sound", "Alert sound", "beep click string swing hum bell"),
+    ("sound", "Sound scheme", "sound theme"),
+    ("volume-mixer", "System sounds", "alert volume"),
+    ("volume-mixer", "Output device", "app speaker routing"),
+    ("notifications", "Show notifications on the lock screen", "lock privacy"),
+    ("focus", "Session duration", "focus session timer concentrate quiet hours"),
+    ("focus", "Eye breaks", "screen break reminder wellbeing"),
+    ("focus", "Movement breaks", "stand up reminder wellbeing"),
+    ("focus", "Daily screen time limit", "wellbeing screen time"),
+    ("power", "Lid & power button controls", "close lid power button hibernate"),
+    ("power", "Limit charging to protect the battery", "charge threshold 80 battery health"),
+    ("power", "Change brightness automatically when lighting changes", "ambient light sensor"),
+    ("power", "Keyboard backlight", "keys light"),
+    ("power", "Apps keeping this PC awake", "inhibit not sleeping"),
+    ("battery", "Battery health", "capacity wear cycles"),
+    ("multitasking", "Hot corner", "overview top left"),
+    ("multitasking", "Desktops only on the main display", "workspaces monitor"),
+    ("multitasking", "Pressing Alt + Tab switches between", "apps windows switcher"),
+    ("devices", "Add device", "bluetooth pair new"),
+    ("mouse", "Enhance pointer precision", "acceleration"),
+    ("mouse", "Double-click speed", "click time"),
+    ("mouse", "Press both buttons for a middle click", "emulation"),
+    ("mouse", "Drag distance", "threshold"),
+    ("touchpad", "Cursor speed", "touchpad sensitivity"),
+    ("touchpad", "Scroll & zoom", "two finger edge natural pinch"),
+    ("touchpad", "Leave touchpad on when a mouse is connected", "disable external mouse"),
+    ("autoplay", "Use AutoPlay for all media and devices", "cd dvd camera usb"),
+    ("remote-desktop", "Certificate fingerprint", "rdp certificate"),
+    ("remote-desktop", "Remote login", "rdp sign in from another device"),
+    ("firewall", "Incoming connections", "default policy block allow"),
+    ("firewall", "Add a rule", "open port allow app block address"),
+    ("device-security", "Secure boot", "uefi"),
+    ("device-security", "Trusted Platform Module (TPM)", "security processor chip"),
+    ("device-security", "Device encryption", "bitlocker luks disk"),
+    ("device-security", "Processor weaknesses", "spectre meltdown vulnerabilities"),
+    ("developers", "SSH server", "openssh remote shell terminal"),
+    ("developers", "Show hidden files", "file explorer dot files"),
+    ("developers", "Show file name extensions", "file explorer"),
+    ("privacy", "Connectivity checking", "captive portal network check"),
+    ("other-permissions", "Background apps", "flatpak snap permission"),
+    ("other-permissions", "Screenshots", "capture permission"),
+    ("other-permissions", "Screen recording", "screencast share permission"),
+    ("diagnostics", "Crash reporting on this PC", "apport abrt whoopsie"),
+    ("accessibility", "Text cursor", "caret blink"),
+    ("magnifier", "Cross hairs", "crosshair pointer lines"),
+    ("magnifier", "Follow the text cursor", "caret tracking"),
+    ("a11y-mouse", "Click by resting the pointer", "dwell hover click"),
+    ("a11y-mouse", "Right-click by holding", "secondary click long press"),
+    ("default-apps", "Reset all default apps", "restore recommended defaults"),
+    ("default-apps", "Set defaults by app", "file types of one app"),
+    ("startup", "Add an app", "autostart sign in login"),
+    ("startup", "Add a command", "script autostart login"),
+    ("sign-in", "Fingerprint recognition", "fingerprint reader enroll"),
+    ("time", "Set the date and time manually", "change clock"),
+    ("time", "Time server", "ntp"),
+    ("time", "Show seconds in the clock", "taskbar clock"),
+    ("time", "Show week numbers in the calendar", "week"),
+    ("time", "Clocks for other places", "additional world clocks time zones"),
+    ("language", "Windows display language", "system language locale"),
+    ("language", "Add a language", "install locale translation spelling"),
+    ("language", "Sign-in screen, system accounts and new users", "welcome screen administrative copy settings"),
+    ("typing", "Compose key", "special characters accents"),
+    ("typing", "Alternate characters key", "altgr euro accents"),
+    ("typing", "Caps Lock key", "escape ctrl remap"),
+    ("typing", "Switch input method", "language keyboard shortcut"),
+    ("typing", "Use these keyboards on the sign-in screen", "login layout"),
 ]
 
 # More words for whole pages.
-WORDS = {"printers": "print printer scanner default queue", "themes": "theme icons cursor sounds look", "start": "pinned apps groups category list recommended", "fonts": "font typeface install", "shortcuts": "hotkeys keys key combination custom", "other-users": "family add account user", "installed-apps": "uninstall remove program", "default-apps": "browser mail music video photo", "startup": "apps autostart sign in login", "update": "check for updates upgrade software apt",
+WORDS = {"pen": "drawing tablet stylus wacom touchscreen pressure", "autoplay": "cd dvd camera removable media usb", "remote-desktop": "rdp share screen control connect",
+         "firewall": "ufw firewalld block ports", "focus": "timer concentrate do not disturb quiet", "disks": "drive partition mount eject usb ssd health smart format unlock rename",
+         "battery": "health capacity cycles statistics wear", "color-profiles": "icc icm calibration colour", "email-accounts": "google microsoft nextcloud calendar contacts online",
+         "device-security": "secure boot tpm encryption", "developers": "ssh terminal", "other-permissions": "flatpak snap portal screen recording",
+         "printers": "print printer scanner default queue", "themes": "theme icons cursor sounds look", "start": "pinned apps groups category list recommended", "fonts": "font typeface install", "shortcuts": "hotkeys keys key combination custom", "other-users": "family add account user", "installed-apps": "uninstall remove program", "default-apps": "browser mail music video photo", "startup": "apps autostart sign in login", "update": "check for updates upgrade software apt",
          "update-history": "installed packages", "about": "version specifications", "devices": "add device pair", "sign-in": "password login"}
 # Where the row is called something else than what people look for.
 ROWS = {"Share this network with a QR code": "Show available networks", "Screen, sleep & lid": "Screen, sleep & lid timeouts", "Rename this PC": "Device specifications", "Choose a picture": "Choose a file",
         "24-hour clock": "Time format", "Keyboards": "Installed keyboards", "Flash the screen for alerts": "Flash the screen during audio notifications"}
+
+# Rows that only newer versions of GNOME have, with the settings they stand for.
+NEWER = {"Eye breaks": "org.gnome.desktop.break-reminders", "Movement breaks": "org.gnome.desktop.break-reminders", "Daily screen time limit": "org.gnome.desktop.screen-time-limits"}
+
+
+def items():
+    """ITEMS without what this version of GNOME lacks."""
+    from gi.repository import Gio
+    source = Gio.SettingsSchemaSource.get_default()
+    return [x for x in ITEMS if x[1] not in NEWER or (source and source.lookup(NEWER[x[1]], True))]
 
 
 def resolve(name):
@@ -286,7 +381,7 @@ def entries_json():
         return " › ".join(way) or "Settings"
     pages = [[p, title(p), WORDS.get(p, ""), where(p)] for p in PAGES]
     names = {t.casefold() for _, t, _, _ in pages}
-    return json.dumps(pages + [[p, t, more, where(p, True)] for p, t, more in ITEMS if t.casefold() not in names])
+    return json.dumps(pages + [[p, t, more, where(p, True)] for p, t, more in items() if t.casefold() not in names])
 
 
 def search(text, most=8):
@@ -295,7 +390,7 @@ def search(text, most=8):
     if not words:
         return []
     found = {}
-    entries = [(p, None, PAGES[p][0], WORDS.get(p, "")) for p in PAGES] + [(p, t, t, more) for p, t, more in ITEMS]
+    entries = [(p, None, PAGES[p][0], WORDS.get(p, "")) for p in PAGES] + [(p, t, t, more) for p, t, more in items()]
     for page, row, shown, more in entries:
         name = shown.casefold()
         hay = f"{name} {more} {' '.join(title(x) for x in parents(page)).casefold()}"

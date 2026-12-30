@@ -45,6 +45,7 @@ def main():
         win.go(name)
         took = time.monotonic() - start
         QTest.qWait(1500 if len(pages) < 12 else 350)
+        app.processEvents()         # a list that has just arrived is laid out first
         win.grab().save(f"{out}/{name}-{mode}.png")
         if took > .25:
             print(f"{name}: {took * 1000:.0f} ms to open")

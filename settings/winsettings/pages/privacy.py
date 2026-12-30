@@ -1,68 +1,65 @@
 """Privacy & security."""
 import os
 
-from gi.repository import Gio, GLib
+from gi.repository import GLib
 
-from .. import system
+from .. import firewalls, permstore, system
 from ..controls import DropButton, Page, Switch
 from ..system import NOTIFICATIONS, PRIVACY, SCREENSAVER, G
 from ..widgets import PushButton
 from .notifications import app_icon
 
 LOCATION = "org.gnome.system.location"
-STORE = (system.SESSION, "org.freedesktop.impl.portal.PermissionStore", "/org/freedesktop/impl/portal/PermissionStore", "org.freedesktop.impl.portal.PermissionStore")
+NM = (system.SYSTEM, "org.freedesktop.NetworkManager", "/org/freedesktop/NetworkManager", "org.freedesktop.NetworkManager")
 HONEST = "This applies to sandboxed apps, such as Snap and Flatpak apps that ask first. Other desktop apps cannot be held back by it."
 
 
 class Privacy(Page):
     def build(self):
         self.section("Security")
+        self.link("shield", "Device security", "Secure boot, security processor, data encryption", "device-security")
+        self.firewall = self.link("shield", "Firewall", "Checking", "firewall")
         self.link("lock", "Screen lock", "When this PC asks for your password again", "screen-lock")
-        if system.has("ufw"):
-            self.firewall = self.row("shield", "Firewall", "Checking")
-            system.run(["systemctl", "is-active", "ufw"], lambda t, e: self._firewall())
-        if system.has("software-properties-gtk"):
-            self.link("update", "Security updates", "How updates are installed", "update")
+        self.link("update", "Security updates", "How updates are installed", "update")
         self.section("Permissions of the desktop")
         self.link("history", "File history & trash", "Recent files, how long the trash is kept", "file-history")
         self.link("info", "Diagnostics & feedback", "Problem reports", "diagnostics")
+        self.checking = Switch()
+        self.checking.clicked.connect(self.set_checking)
+        self.connectivity = self.row("globe", "Connectivity checking", "Now and then ask a web server whether the internet can be reached, to find sign-in pages of public networks", self.checking)
+        self.connectivity.hide()
         self.section("App permissions")
         self.link("location", "Location", "Location services, apps that use them", "location")
         self.link("camera", "Camera", "", "camera")
         self.link("mic", "Microphone", "", "microphone")
         self.link("bell", "Notifications", "", "notifications")
+        self.link("apps", "Other permissions", "Background apps, screenshots, screen recording and more", "other-permissions")
 
-    def _firewall(self):
-        """ufw keeps its state where everyone can read it."""
-        try:
-            with open("/etc/ufw/ufw.conf", encoding="utf-8") as f:
-                on = any(line.strip().lower() == "enabled=yes" for line in f)
-        except OSError:
-            on = None
-        self.firewall.set_text("Turned on" if on else "The state could not be read" if on is None else "Turned off. Programs on other computers in your network may reach open ports of this PC.")
-        if on is not None:
-            b = PushButton("Turn off" if on else "Turn on")
-            b.clicked.connect(lambda: self.set_firewall(not on, b))
-            self.firewall.put(b)
-            self.firewall.button = b
+    def opened(self):
+        firewalls.state(self.show_firewall)
+        system.get_all(*NM, self.show_checking)
 
-    def set_firewall(self, on, button):
-        if not on and not self.win.ask("Turn off the firewall?", "Other computers in your network will be able to reach open ports of this PC.", yes="Turn off", danger=True):
-            return
+    def show_firewall(self, kind, on):
+        name = {"ufw": "ufw", "firewalld": "firewalld"}.get(kind, "")
+        self.firewall.set_text("No firewall is installed" if not kind else "The state could not be read" if on is None else f"{'Turned on' if on else 'Turned off'} ({name})")
 
+    def show_checking(self, values, error):
+        there = bool(values.get("ConnectivityCheckAvailable"))
+        self.connectivity.setVisible(there)
+        self.checking.setChecked(bool(values.get("ConnectivityCheckEnabled")))
+
+    def set_checking(self, on):
         def done(_, error):
-            self.win.complain(error, "The firewall was not changed.")
-            if not error:
-                self.firewall.controls.remove(button)       # or a search result would try to focus it
-                button.hide()
-                button.deleteLater()
-                self._firewall()
-        system.as_admin(["ufw", "--force", "enable"] if on else ["ufw", "disable"], done)
+            self.win.complain(error, "Connectivity checking was not changed.")
+            if error:
+                system.get_all(*NM, self.show_checking)
+        system.set_prop(*NM, "ConnectivityCheckEnabled", GLib.Variant("b", on), done)
 
 
 class Permission(Page):
     """One permission with its switch and the apps that asked for it."""
     table, entry = "devices", ""
+
     def master(self):
         pass
 
@@ -70,41 +67,51 @@ class Permission(Page):
         self.master()
         self.section("Apps")
         self.none = self.row("apps", "No app has asked for this yet", "Apps appear here once they ask.")
+        self.clear_all = self.button_row("delete", "Remove all choices", "The apps will ask again the next time they need it", "Remove", self.forget)
+        self.clear_all.hide()
         self.rows = {}
 
     def opened(self):
+        permstore.lookup(self.table, self.entry, self._have)
 
-        system.call(*STORE, "Lookup", GLib.Variant("(ss)", (self.table, self.entry)), self._have)
-
-    def _have(self, value, error):
-        have = (value or ({},))[0]
+    def _have(self, have):
         for gone in set(self.rows) - set(have):
             r = self.rows.pop(gone)
             r.hide()
+            self.col.removeWidget(r)
             r.deleteLater()
         for app, rights in sorted(have.items()):
-            if app in self.rows or not app:
+            if not app:
                 continue
-            try:
-                info = Gio.DesktopAppInfo.new(app + ".desktop")
-            except TypeError:
-                info = None
-            s = Switch(self.allowed(rights))
-            s.clicked.connect(lambda v, a=app, r=rights: self.put(a, r, v))
-            icon = info.get_icon().to_string() if info and info.get_icon() else ""
-            r = self.row("", info.get_display_name() if info else app, "", s, picture=app_icon(icon or "application-x-executable"))
+            if app in self.rows:
+                self.rows[app].controls[0].setChecked(permstore.allowed(rights))
+                self.rows[app].rights = rights
+                continue
+            name, icon = permstore.app_name(app)
+            s = Switch(permstore.allowed(rights))
+            s.clicked.connect(lambda v, a=app: self.put(a, v))
+            r = self.row("", name, "", s, picture=app_icon(icon))
+            r.rights = rights
             self.col.insertWidget(self.col.indexOf(self.none), r)
             self.rows[app] = r
         self.none.setVisible(not self.rows)
+        self.clear_all.setVisible(bool(self.rows))
 
-    @staticmethod
-    def allowed(rights):
-        return bool(rights) and rights[0] not in ("no", "NONE")
+    def put(self, app, on):
+        def done(error):
+            self.win.complain(error, "The permission was not changed.")
+            if error:
+                self.opened()
+        permstore.put(self.table, self.entry, app, self.rights(self.rows[app].rights, on), done)
 
-    def put(self, app, rights, on):
+    def forget(self):
+        if not self.win.ask("Remove all choices?", "The apps will ask again the next time they need it.", yes="Remove"):
+            return
 
-        rights = self.rights(rights, on)
-        system.call(*STORE, "SetPermission", GLib.Variant("(sbssas)", (self.table, True, self.entry, app, rights)), lambda _, e: self.win.complain(e), write=True)
+        def done(error):
+            self.win.complain(error, "The choices were not removed.")
+            self.opened()
+        permstore.forget_entry(self.table, self.entry, done)
 
     def rights(self, old, on):
         return ["yes" if on else "no"]
@@ -179,14 +186,38 @@ class ScreenLock(Page):
         self.switch("", "Lock when this PC goes to sleep", "", s, "ubuntu-lock-on-suspend", into=card)
         self.link("clock", "Screen timeout", "When the screen turns off", "power")
         self.switch("bell", "Notifications on the lock screen", "", G(NOTIFICATIONS), "show-in-lock-screen")
-        p = G(PRIVACY)
-        self.switch("plug", "Block new USB devices while locked", "Needs USBGuard, which is not part of every system", p, "usb-protection") if system.has("usbguard") else None
-        self.switch("eye", "Privacy screen", "Makes the display hard to read from the side, where it can do that", p, "privacy-screen") if os.path.isdir("/proc/acpi/ibm") else None
+        self.privacy_screen = self.switch("eye", "Privacy screen", "Makes the display hard to read from the side", G(PRIVACY), "privacy-screen")
+        if self.privacy_screen:
+            self.privacy_screen.hide()      # until the display says that it has one
+
+    def opened(self):
+        if self.privacy_screen:
+            system.call(system.SESSION, "org.gnome.Mutter.DisplayConfig", "/org/gnome/Mutter/DisplayConfig", "org.gnome.Mutter.DisplayConfig", "GetCurrentState", None,
+                        lambda v, e: self.privacy_screen.setVisible(has_privacy_screen(v)))
+
+
+def has_privacy_screen(state):
+    try:
+        return any("privacy-screen-state" in m[2] for m in state[1])
+    except (TypeError, IndexError):
+        return False
 
 
 class Diagnostics(Page):
+    REPORTERS = (("apport", "Apport, which collects reports of crashes"), ("abrtd", "ABRT, which collects reports of crashes"), ("whoopsie", "Whoopsie, which sends crash reports to Ubuntu"))
+
     def build(self):
         self.switch("info", "Send problem reports", "Report technical problems to the makers of your system automatically", G(PRIVACY), "report-technical-problems")
         self.switch("apps", "Send software usage statistics", "", G(PRIVACY), "send-software-usage-stats")
+        self.reporters = self.row("chip", "Crash reporting on this PC", "Looking")
         self.link("delete", "Delete stored error reports", "Under Temporary files", "temporary-files")
         self.note("This Settings app itself collects nothing and sends nothing.")
+
+    def opened(self):
+        names = [n for n, _ in self.REPORTERS]
+
+        def got(text, error):
+            states = dict(zip(names, (text or "").split()))
+            on = [words for n, words in self.REPORTERS if states.get(n) == "active"]
+            self.reporters.set_text("Running: " + "; ".join(on) if on else "No crash reporting service is running")
+        system.run(["systemctl", "is-active", *names], got)

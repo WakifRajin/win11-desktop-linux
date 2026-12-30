@@ -1,4 +1,6 @@
 """Accessibility."""
+import re
+
 from .. import looks, system
 from ..controls import DropButton, Label, Page, Slider, Switch
 from ..system import INTERFACE, G
@@ -7,7 +9,26 @@ from ..widgets import PushButton
 
 A = "org.gnome.desktop.a11y"
 KEYS, MICE, APPS, LOOK, ZOOM = A + ".keyboard", A + ".mouse", A + ".applications", A + ".interface", A + ".magnifier"
+MEDIA = "org.gnome.settings-daemon.plugins.media-keys"
 WM = system.WM
+NAMES = {"super": "Super", "alt": "Alt", "control": "Ctrl", "primary": "Ctrl", "shift": "Shift"}
+
+
+def shortcut(key, sentence="{} turns it on and off."):
+    """The keys that are set now for one of the desktop's own shortcuts, or "" when there are none."""
+    bound = G(MEDIA).get(key) or []
+    first = next((b for b in ([bound] if isinstance(bound, str) else bound) if b), "")
+    if not first:
+        return ""
+    keys = [NAMES.get(m.lower(), m) for m in re.findall(r"<([^>]+)>", first)]
+    last = re.sub(r"<[^>]+>", "", first).replace("KP_Add", "plus").replace("KP_Subtract", "minus").replace("equal", "plus").replace("minus", "minus")
+    order = ["Super", "Ctrl", "Alt", "Shift"]
+    keys.sort(key=lambda k: order.index(k) if k in order else 9)
+    return sentence.format(" + ".join(keys + [last.upper() if len(last) == 1 else last]))
+
+
+def joined(*parts):
+    return " ".join(p for p in parts if p)
 
 
 class Accessibility(Page):
@@ -16,6 +37,7 @@ class Accessibility(Page):
         self.link("text", "Text size", "Text size that appears throughout the desktop and your apps", "text-size")
         self.link("sparkle", "Visual effects", "Scroll bars, animations", "visual-effects")
         self.link("cursor", "Mouse pointer and touch", "Mouse pointer size, find the pointer", "pointer")
+        self.text_cursor()
         self.link("magnifier", "Magnifier", "Magnifier reading, zoom level", "magnifier")
         self.link("contrast", "Contrast", "Color themes for low vision, light sensitivity", "contrast")
         if system.has("orca"):
@@ -27,6 +49,16 @@ class Accessibility(Page):
         self.link("mouse", "Mouse", "Mouse keys, click by holding or resting", "a11y-mouse")
         self.section("More")
         self.switch("access", "Always show the accessibility menu", "In the status icons of the taskbar", G(A), "always-show-universal-access-status")
+
+    def text_cursor(self):
+        s = G(INTERFACE)
+        if not s.has("cursor-blink"):
+            return
+        card = self.expander("rename", "Text cursor", "Blinking of the line that shows where you type")
+        self.switch("", "Blink the text cursor", "", s, "cursor-blink", into=card)
+        self.slider("", "One blink takes", "A shorter time blinks faster", s, "cursor-blink-time", 500, 2500, 100, label=lambda v: f"{v / 1000:.1f} s", into=card)
+        self.slider("", "Stop blinking after", "Without typing", s, "cursor-blink-timeout", 1, 60, 1, label=lambda v: f"{v:.0f} s", into=card)
+        self.switch("", "Always show the text cursor", "Also in text that can only be read, so you can move through it with the keyboard", G(A), "always-show-text-caret", into=card)
 
 
 class TextSize(Page):
@@ -56,6 +88,7 @@ class VisualEffects(Page):
         s = G(INTERFACE)
         self.switch("sliders", "Always show scrollbars", "In apps of the desktop", s, "overlay-scrolling", on=False, off=True)
         self.switch("sparkle", "Animation effects", "Windows and buttons move smoothly", s, "enable-animations")
+        self.choice("rate", "Reduce motion", "Apps that know this setting move less", G(LOOK), "reduced-motion", [("no-preference", "Off"), ("reduce", "On")])
         self.switch("access", "Shapes on switches", "Show I and O on switches of the desktop's apps", G(LOOK), "show-status-shapes")
         self.section("Related settings")
         self.link("palette", "Colors", "Light and dark mode", "colors")
@@ -73,15 +106,21 @@ class Pointer(Page):
         self.row("cursor", "Size", "Apps that are already open may keep the old size", size)
         self.switch("search", "Find the pointer", "Press the Ctrl key to show where it is", s, "locate-pointer")
         self.section("Related settings")
-        self.link("mouse", "Mouse", "Pointer speed, buttons", "mouse")
+        self.link("brush", "Mouse cursor theme", "Another look for the pointer", "themes")
+        self.link("mouse", "Mouse", "Pointer speed, buttons, double-click speed", "mouse")
 
 
 class Magnifier(Page):
+    VIEWS = [("full-screen", "Full screen"), ("top-half", "Top half"), ("bottom-half", "Bottom half"), ("left-half", "Left half"), ("right-half", "Right half"), ("lens", "Lens")]
+    FOLLOW = [("proportional", "In proportion to its place"), ("push", "At the edges of the view"), ("centered", "In the middle of the view"), ("none", "Never")]
+    HUES = [("#ff0000", "Red"), ("#00ff00", "Green"), ("#0000ff", "Blue"), ("#ffff00", "Yellow"), ("#00ffff", "Cyan"), ("#ff00ff", "Magenta"), ("#ffffff", "White"), ("#000000", "Black")]
+
     def build(self):
         apps, z = G(APPS), G(ZOOM)
-        self.switch("magnifier", "Magnifier", "Zoom in on the screen. Super + Alt + 8 turns it on and off, Super + Alt + plus and minus change the level.", apps, "screen-magnifier-enabled")
+        keys = joined(shortcut("magnifier"), shortcut("magnifier-zoom-in", "{} zooms in."), shortcut("magnifier-zoom-out", "{} zooms out."))
+        self.switch("magnifier", "Magnifier", joined("Zoom in on the screen.", keys), apps, "screen-magnifier-enabled")
         self.slider("add", "Zoom level", "", z, "mag-factor", 100, 1600, 25, 100, lambda v: f"{v:.0f}%", live=False)
-        view = DropButton([("full-screen", "Full screen"), ("top-half", "Top half"), ("bottom-half", "Bottom half"), ("left-half", "Left half"), ("right-half", "Right half"), ("lens", "Lens")])
+        view = DropButton(self.VIEWS)
 
         def show(_=None):
             view.set_value("lens" if z.get("lens-mode") else z.get("screen-position"))
@@ -92,12 +131,40 @@ class Magnifier(Page):
             z.set("lens-mode", v == "lens")
             z.set("screen-position", "full-screen" if v == "lens" else v)
         view.chosen.connect(choose)
-        self.row("eye", "View", "", view)
-        self.choice("cursor", "Have Magnifier follow my mouse", "", z, "mouse-tracking",
-                    [("proportional", "In proportion to its place"), ("push", "At the edges of the view"), ("centered", "In the middle of the view"), ("none", "Never")])
+        if z.has("screen-position"):
+            self.row("eye", "View", "", view)
+
+        self.section("Follow")
+        self.choice("cursor", "Have Magnifier follow my mouse", "", z, "mouse-tracking", self.FOLLOW)
+        self.choice("keyboard", "Follow the keyboard focus", "The button or field you move to", z, "focus-tracking", self.FOLLOW)
+        self.choice("text", "Follow the text cursor", "Where you are typing", z, "caret-tracking", self.FOLLOW)
+        self.switch("snap", "Move the view past the edges of the screen", "So that the edges can be seen in the middle of the lens or view", z, "scroll-at-edges")
+
+        self.section("Colors")
         self.switch("contrast", "Invert colors", "Dark areas become light and light areas dark", z, "invert-lightness")
-        self.switch("add", "Cross hairs", "Lines through the pointer", z, "show-cross-hairs")
         self.slider("palette", "Color intensity", "0 shows shades of gray", z, "color-saturation", 0, 100, 5, 100, lambda v: f"{v:.0f}%")
+        self.three("sun", "Brightness", z, "brightness")
+        self.three("contrast", "Contrast", z, "contrast")
+
+        if z.has("show-cross-hairs"):
+            self.section("Cross hairs")
+            card = self.expander("add", "Cross hairs", "Lines through the pointer", self.switch_for(z, "show-cross-hairs"))
+            self.switch("", "Keep the lines clear of the pointer", "", z, "cross-hairs-clip", into=card)
+            self.choice("", "Color", "", z, "cross-hairs-color", self.HUES, into=card)
+            self.slider("", "Thickness", "In pixels", z, "cross-hairs-thickness", 1, 100, 1, into=card)
+            self.slider("", "Length", "In pixels", z, "cross-hairs-length", 20, 4096, 4, into=card)
+            self.slider("", "Visibility", "", z, "cross-hairs-opacity", 5, 100, 5, 100, lambda v: f"{v:.0f}%", into=card)
+
+    def three(self, icon, title, z, name):
+        """GNOME keeps red, green and blue apart; its settings and ours move them together."""
+        keys = [f"{name}-{c}" for c in ("red", "green", "blue")]
+        if not all(z.has(k) for k in keys):
+            return
+        s = Slider(-75, 75, 0, 5, lambda v: f"{v:+.0f}%" if v else "0%")
+        for key in keys:
+            self.bind(z, key, lambda _: s.set_value(round(sum(z.get(k) for k in keys) / 3 * 100)))
+        s.chosen.connect(lambda v: [z.set(k, v / 100) for k in keys])
+        self.row(icon, title, "Of the magnified picture", s)
 
 
 class Contrast(Page):
@@ -122,20 +189,26 @@ class Contrast(Page):
 
 class Reader(Page):
     def build(self):
-        self.switch("narrator", "Screen reader", "Orca reads aloud what is on the screen. Super + Alt + S turns it on and off.", G(APPS), "screen-reader-enabled")
+        self.switch("narrator", "Screen reader", joined("Orca reads aloud what is on the screen.", shortcut("screenreader")), G(APPS), "screen-reader-enabled")
         self.section("Settings")
-        self.link("gear", "Voice, speed and braille", "Open the preferences of Orca", lambda: system.start(["orca", "--setup"]))
+        if system.has("orca"):
+            self.link("gear", "Voice, speed and braille", "Open the preferences of Orca: verbosity, key echo, speech, braille and its own shortcuts", lambda: system.start(["orca", "--setup"], write=True))
+        else:
+            self.note("The screen reader Orca is not installed. It comes with the package “orca”.")
         self.switch("keyboard", "Sound for Caps Lock and Num Lock", "Beep when one of them is turned on or off", G(KEYS), "togglekeys-enable")
+        self.section("Related settings")
+        self.link("keyboard", "Keyboard shortcuts", "Change the keys that start the screen reader", "shortcuts")
 
 
 class Audio(Page):
     def build(self):
         w = G(WM)
-        self.switch("bell", "Flash the screen during audio notifications", "Show alerts instead of only playing a sound", w, "visual-bell")
-        self.choice("display", "What flashes", "", w, "visual-bell-type", [("fullscreen-flash", "The entire screen"), ("frame-flash", "The title bar of the active window")])
+        flash = self.expander("bell", "Flash the screen during audio notifications", "Show alerts instead of only playing a sound", self.switch_for(w, "visual-bell")) if w.has("visual-bell") else None
+        if flash:
+            self.choice("", "What flashes", "", w, "visual-bell-type", [("fullscreen-flash", "The entire screen"), ("frame-flash", "The title bar of the active window")], into=flash)
         self.switch("sound", "Louder than 100%", "Volume can be raised up to 150%", G("org.gnome.desktop.sound"), "allow-volume-above-100-percent")
         self.section("Related settings")
-        self.link("sound", "Sound", "Volume, output and input", "sound")
+        self.link("sound", "Sound", "Volume, output and input, alert sounds", "sound")
 
 
 class Keyboard(Page):
@@ -152,24 +225,42 @@ class Keyboard(Page):
         self.slider("", "Ignore presses within", "In milliseconds", k, "bouncekeys-delay", 50, 1500, 50, into=fast)
         self.switch("", "Beep when a key is ignored", "", k, "bouncekeys-beep-reject", into=fast)
         self.switch("bell", "Toggle keys", "Play a sound when you press Caps Lock or Num Lock", k, "togglekeys-enable")
+
         self.section("On-screen keyboard, access keys")
-        self.switch("keyboard", "On-screen keyboard", "Appears when you touch a text field on the screen", G(APPS), "screen-keyboard-enabled")
-        self.switch("access", "Keyboard shortcuts turn these on", "Shift five times for Sticky keys, Shift held for eight seconds for Slow keys", k, "enable")
+        self.switch("keyboard", "On-screen keyboard", joined("Appears when you touch a text field on the screen.", shortcut("on-screen-keyboard")), G(APPS), "screen-keyboard-enabled")
+        if k.has("enable"):
+            card = self.expander("access", "Keyboard shortcuts turn these on", "Shift five times for Sticky keys, Shift held for eight seconds for Slow keys", self.switch_for(k, "enable"))
+            self.switch("", "Beep when a feature is turned on or off from the keyboard", "", k, "feature-state-change-beep", into=card)
+            self.switch("", "Turn them off again when the keyboard is not used", "", k, "timeout-enable", into=card)
+            self.slider("", "Turn off after", "", k, "disable-timeout", 10, 900, 10, label=lambda v: f"{v:.0f} s", into=card)
         self.section("Related settings")
         self.link("rate", "Typing", "Repeat keys, keyboards", "typing")
 
 
 class MouseHelp(Page):
+    DIRECTIONS = [("left", "Move left"), ("right", "Move right"), ("up", "Move up"), ("down", "Move down")]
+
     def build(self):
         k, m = G(KEYS), G(MICE)
         keys = self.expander("mouse", "Mouse keys", "Use the numeric keypad to move the mouse pointer", self.switch_for(k, "mousekeys-enable"))
         self.slider("", "Mouse keys speed", "", k, "mousekeys-max-speed", 1, 50, 1, into=keys)
         self.slider("", "Mouse keys acceleration time", "In milliseconds", k, "mousekeys-accel-time", 100, 3000, 100, into=keys)
+        self.slider("", "Wait before the pointer moves", "In milliseconds", k, "mousekeys-init-delay", 10, 2000, 10, into=keys)
         hold = self.expander("clock", "Right-click by holding", "Hold the primary button to right-click", self.switch_for(m, "secondary-click-enabled"))
         self.slider("", "Hold for", "In tenths of a second", m, "secondary-click-time", 5, 30, 1, 10, into=hold)
         rest = self.expander("cursor", "Click by resting the pointer", "A click follows when the pointer stays still", self.switch_for(m, "dwell-click-enabled"))
         self.slider("", "Wait for", "In tenths of a second", m, "dwell-time", 2, 30, 1, 10, into=rest)
         self.slider("", "Movement allowed", "In pixels", m, "dwell-threshold", 1, 30, 1, into=rest)
-        self.section("Related settings")
-        self.link("mouse", "Mouse", "Buttons, pointer speed, scrolling", "mouse")
+        self.choice("", "Choose the kind of click", "In a small window, or by moving the pointer after it rested", m, "dwell-mode", [("window", "In a window"), ("gesture", "By moving")], into=rest)
+        self.switch("", "Show the window with the kinds of click", "", m, "click-type-window-visible", into=rest)
+        moves = []
+        for key, text in (("single", "Single click"), ("double", "Double click"), ("drag", "Drag"), ("secondary", "Right-click")):
+            d = self.choice("", text, "", m, "dwell-gesture-" + key, self.DIRECTIONS, into=rest)
+            moves.extend([d] if d else [])
 
+        def fit(mode):
+            for r in moves:
+                r.setVisible(mode == "gesture")
+        self.bind(m, "dwell-mode", fit)
+        self.section("Related settings")
+        self.link("mouse", "Mouse", "Buttons, pointer speed, double-click speed, scrolling", "mouse")

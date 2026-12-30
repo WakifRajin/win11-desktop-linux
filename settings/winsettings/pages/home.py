@@ -10,7 +10,7 @@ from .. import catalog, disk, looks, prefs, system
 from ..common import DeviceHeader, ScreenPicture
 from ..controls import DropButton, Label, Page, Row, Segments, Switch
 from ..machine import size_text
-from ..system import INTERFACE, G, gnome_panel, has
+from ..system import INTERFACE, G
 from ..themecards import ThemeCards
 
 # Pages worth recommending: icon and what one does there.
@@ -25,7 +25,8 @@ USUAL = {
     "default-apps": ("defaults", "Which app opens what"), "startup": ("startup", "Apps that start when you sign in"), "time": ("clock", "Clock, time zone"),
     "language": ("language", "Display language, formats"), "typing": ("keyboard", "Keyboards and key repeat"), "shortcuts": ("keyboard", "Key combinations"),
     "text-size": ("text", "Make text larger"), "multitasking": ("snap", "Snap windows, desktops"), "vpn": ("vpn", "Private networks"),
-    "volume-mixer": ("mixer", "Volume of each app"), "about": ("info", "Device specifications"), "update": ("update", "Check for updates"),
+    "volume-mixer": ("mixer", "Volume of each app"), "about": ("info", "Device specifications"), "remote-desktop": ("remote", "Connect to this PC from elsewhere"),
+    "firewall": ("shield", "Block unwanted connections"), "update": ("update", "Check for updates"),
 }
 FIRST = ["display", "sound", "background", "installed-apps"]
 
@@ -277,10 +278,10 @@ class System(Page):
         self.link("display", "Display", "Monitors, brightness, night light, display profile", "display")
         self.link("sound", "Sound", "Volume levels, output, input, sound devices", "sound")
         self.link("bell", "Notifications", "Alerts from apps and system, do not disturb", "notifications")
+        self.link("moon", "Focus", "Reduce distractions, do not disturb", "focus")
         self.link("power", "Power & battery", "Sleep, battery usage, power mode", "power")
         self.link("drive", "Storage", "Storage space, drives, cleanup", "storage")
         self.link("windows", "Multitasking", "Snap windows, desktops, task switching", "multitasking")
-        self.link("update", "System Update", "Updates, history, restart", "update")
-        if has("gnome-control-center"):
-            self.link("remote", "Remote Desktop", "Remote Desktop users, connection permissions", lambda: gnome_panel("system", "remote-desktop"))
+        self.link("chip", "For developers", "Remote access over SSH and other settings for developers", "developers")
+        self.link("remote", "Remote Desktop", "Remote Desktop users, connection permissions", "remote-desktop")
         self.link("info", "About", "Device specifications, rename PC, system specifications", "about")

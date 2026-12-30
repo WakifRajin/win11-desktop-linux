@@ -39,6 +39,58 @@ def processor():
     return re.sub(r"\s+", " ", re.sub(r" CPU @.*| \d+-Core Processor", "", name)).strip()
 
 
+def processor_line():
+    """The processor with its top speed and how many cores and threads it has."""
+    cores = set()
+    for block in read("/proc/cpuinfo").split("\n\n"):
+        chip, core = re.search(r"^physical id\s*:\s*(\d+)", block, re.M), re.search(r"^core id\s*:\s*(\d+)", block, re.M)
+        if core:
+            cores.add((chip.group(1) if chip else "0", core.group(1)))
+    top = read("/sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq")
+    threads = os.cpu_count() or 0
+    more = [f"up to {int(top) / 1e6:.2f} GHz"] if top.isdigit() else []
+    if cores and threads:
+        more.append(f"{len(cores)} cores, {threads} threads")
+    elif threads:
+        more.append(f"{threads} processors")
+    return processor() + (f" ({'; '.join(more)})" if more else "")
+
+
+def dmi(name):
+    """A fact of the maker, or "" when it cannot be read or was left unfilled."""
+    text = read(f"/sys/class/dmi/id/{name}")
+    return "" if text.casefold() in JUNK else text
+
+
+def firmware():
+    """Version of the BIOS or UEFI firmware, its maker and date."""
+    version, maker, date = dmi("bios_version"), dmi("bios_vendor"), dmi("bios_date")
+    m = re.fullmatch(r"(\d\d)/(\d\d)/(\d{4})", date)
+    date = f"{m.group(3)}-{m.group(1)}-{m.group(2)}" if m else date
+    return ", ".join(x for x in (version, maker, date) if x) if version else ""
+
+
+def drives(base="/sys/block"):
+    """[(model, bytes)] of the built-in drives."""
+    out = []
+    try:
+        names = sorted(os.listdir(base))
+    except OSError:
+        return out
+    for name in names:
+        size = read(f"{base}/{name}/size")
+        if not re.match("(sd|nvme|mmcblk|vd|hd)", name) or re.search(r"boot\d|rpmb", name) or read(f"{base}/{name}/removable") == "1":
+            continue
+        if size.isdigit() and int(size):
+            out.append((read(f"{base}/{name}/device/model"), int(size) * 512))
+    return out
+
+
+def os_version():
+    m = re.search(r'^VERSION="?(.*?)"?$', read("/etc/os-release"), re.M)
+    return m.group(1) if m else ""
+
+
 def memory():
     """Installed (rounded to what is sold) and usable, in GB."""
     m = re.search(r"MemTotal:\s*(\d+)", read("/proc/meminfo"))

@@ -223,6 +223,7 @@ class Display(Page):
         self.info = self.expander("display", "Advanced display", "Display information, refresh rate")
         self.facts = Facts()
         self.info.add(self.facts)
+        self.link("chip", "Graphics", "Graphics cards, and which one an app uses", "graphics")
         self.link("palette", "Color profiles", "Manage the color profiles of your displays and printers", "color-profiles")
         for w in (self.hdr_row, self.fraction_row, self.vary_row, self.under_row):
             w.hide()

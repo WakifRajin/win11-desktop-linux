@@ -11,6 +11,9 @@ part display python3 test_display_sound.py
 part system python3 test_system_pages.py
 part apps python3 test_apps_accounts.py
 part privacy python3 test_privacy_access.py
+part search python3 test_search_windows.py
+part care python3 test_care.py
+part hardware python3 test_hardware.py
 part light python3 gallery.py "$out/light" light 1180x800
 part small python3 gallery.py "$out/small" dark 480x640
 bad=0

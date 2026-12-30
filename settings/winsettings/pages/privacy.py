@@ -23,6 +23,7 @@ class Privacy(Page):
         self.link("update", "Security updates", "How updates are installed", "update")
         self.section("Permissions of the desktop")
         self.link("history", "File history & trash", "Recent files, how long the trash is kept", "file-history")
+        self.link("search", "Search", "Apps that show results, indexed folders", "search")
         self.link("info", "Diagnostics & feedback", "Problem reports", "diagnostics")
         self.checking = Switch()
         self.checking.clicked.connect(self.set_checking)

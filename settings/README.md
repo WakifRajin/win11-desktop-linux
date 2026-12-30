@@ -27,16 +27,16 @@ Every page and most single settings are also found by the search in the app and 
 
 | Category | What you can change |
 |---|---|
-| System | Displays (arrangement, scale, resolution, refresh rate, HDR, variable refresh rate, orientation, brightness, night light, color profiles), sound devices with balance and tests, volume mixer, notifications for each app, focus sessions, power, lid and buttons, battery level over time and battery health, storage and temporary files, disks and volumes, multitasking, Remote Desktop, SSH, about |
-| Bluetooth & devices | Pair, connect and remove devices, add printers and see their queue, scanners, mouse, touchpad, pen and touch, AutoPlay |
+| System | Displays (arrangement, scale, resolution, refresh rate, HDR, variable refresh rate, orientation, brightness, night light, color profiles), graphics card for each app, sound devices with balance and tests, volume mixer, notifications for each app, focus sessions, power, lid and buttons, battery level over time and battery health, storage and temporary files, disks and volumes, multitasking, title bars and how windows come to the front, nearby sharing, troubleshooting, recovery, Remote Desktop, SSH, about |
+| Bluetooth & devices | Pair, connect and remove devices, add printers and see their queue, scanners, cameras and their picture, USB devices, mouse, touchpad, pen and touch, AutoPlay |
 | Network & internet | Wi-Fi with joining in place, hidden and enterprise networks and QR codes, known networks, Ethernet, IP and DNS addresses, VPN, mobile hotspot, cellular, airplane mode, proxy, data usage, adapters and their details, network reset |
-| Personalization | Background, light and dark mode, accent color, ready and saved themes, lock screen, Start, taskbar, fonts |
+| Personalization | Background, light and dark mode, accent color, ready and saved themes, lock screen, Start, taskbar, fonts and how text is drawn |
 | Apps | Installed apps with search, sorting and uninstall, options and permissions of each app, default apps by kind, file type or app, startup apps and commands |
 | Accounts | Your picture and name, password, fingerprint, automatic sign-in, email and online accounts, other users |
 | Time & language | Clock, time zone, clocks of other places, display language and adding one, regional formats, keyboards and special keys, keyboard shortcuts |
 | Accessibility | Text size, contrast, pointer, text cursor, magnifier, screen reader, audio, keyboard and mouse help |
-| Privacy & security | Screen lock, firewall with its rules, device security (secure boot, TPM, encryption), location, camera, microphone and other permissions, diagnostics, file history |
-| System Update | Available updates, history |
+| Privacy & security | Screen lock, firewall with its rules, device security (secure boot, TPM, encryption), location, camera, microphone and other permissions, diagnostics, file history, search and its index |
+| System Update | Available updates, history, automatic updates, firmware, pausing Snap apps |
 
 Changes made elsewhere, such as in GNOME Settings or on the taskbar, show up here at once, and the other way round.
 
@@ -69,14 +69,19 @@ What your computer does not have is hidden or explained.
 
 Nothing else has to be installed. When these are there, the pages for them work: `cups` (printers), `bluez` (Bluetooth), `colord` (color
 profiles), `udisks2` (disks), `fprintd` (fingerprint), `vnstat` (data usage of the last days), `ufw` or `firewalld` (firewall),
-`gnome-remote-desktop`, `openssh-server`, `fwupd` (firmware security level), `flatpak` and `snap` (permissions of their apps).
+`gnome-remote-desktop`, `openssh-server`, `fwupd` (firmware security level), `flatpak` and `snap` (permissions of their apps),
+`switcheroo-control` (graphics card for an app), `gnome-user-share`, `rygel` and `samba` (sharing), `localsearch` or `tracker` (search index),
+`unattended-upgrades` or `dnf-automatic` (automatic updates).
 
 ## Files it writes
 
-Almost everything is kept where GNOME keeps it. Two files are its own:
+Almost everything is kept where GNOME keeps it. These files are its own, or are changed only when you change the setting:
 
 - `~/.config/autostart/win11-focus-end.desktop`, only during a focus session, so that Do not disturb ends even after a restart
 - `/etc/systemd/logind.conf.d/90-win11-settings.conf`, once you change what the lid or the power button does. It asks for your password.
+- `/etc/apt/apt.conf.d/20auto-upgrades` and `52win11-settings`, for automatic updates. It asks for your password.
+- A copy of an app's entry in `~/.local/share/applications`, when you choose the graphics card for that app
+- `~/.config/rygel.conf` and `~/.config/user-share/passwd`, for the folders and the password of sharing
 
 ## Tests
 

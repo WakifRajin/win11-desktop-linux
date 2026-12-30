@@ -301,7 +301,9 @@ class Pages(unittest.TestCase):
     def test_every_search_result_exists(self):
         """Only what needs the taskbar, which these tests do not have, or an optional service may be missing."""
         optional = {"Windows 11 Desktop version", "Title bar window shake", "Windows keyboard shortcuts", "Transparency effects", "Taskbar alignment", "Search", "Task view",
-                        "Open Start with the Windows key", "Pinned apps", "Reset pinned apps", "Remote login"}
+                        "Open Start with the Windows key", "Pinned apps", "Reset pinned apps", "Remote login",
+                    "Restart into the firmware settings (UEFI)", "Restart into the boot menu", "Bluetooth", "Printer", "Name lookups (DNS)", "Sound", "Check for updates", "Install updates automatically",
+                    "Restart automatically when an update needs it", "Pause updates of Snap apps", "Driver updates", "Graphics mode", "Choose the graphics card for an app", "Open camera app"}
         missing = []
         for page, title, _ in catalog.items():
             p = win.make(page)
@@ -444,10 +446,9 @@ class Pages(unittest.TestCase):
         pump()
         self.assertTrue(win.suggest.isVisible())
         QTest.keyClick(win.search, Qt.Key_Return)
-        pump(120)
         self.assertEqual(win.current, "a11y-keyboard")
+        self.assertTrue(wait(lambda: row("a11y-keyboard", "Sticky keys").glow > 0), "the row that was looked for lights up")
         self.assertFalse(win.suggest.isVisible())
-        self.assertGreater(row("a11y-keyboard", "Sticky keys").glow, 0)
 
     def test_keyboard_on_controls(self):
         s = Slider(0, 100, 50)
@@ -463,8 +464,10 @@ class Pages(unittest.TestCase):
 
     def test_narrow(self):
         size = win.size()
+        win.showNormal()            # GNOME maximizes a new window that nearly fills a small screen
+        pump(80)
         win.resize(560, 700)
-        self.assertTrue(wait(win.title.menu.isVisible))
+        self.assertTrue(wait(win.title.menu.isVisible), win.width())
         self.assertFalse(win.nav.isVisible())
         win.toggle_nav()
         self.assertTrue(win.nav.isVisible())
@@ -473,8 +476,8 @@ class Pages(unittest.TestCase):
         for name in catalog.PAGES:
             win.go(name)
             page = win.pages[name]
-            pump(5)
-            self.assertLessEqual(page.sheet.width(), page.viewport().width(), name)
+            self.assertEqual(win.width(), 560)
+            self.assertTrue(wait(lambda: page.sheet.width() <= page.viewport().width(), 1), name)
         win.resize(size)
         self.assertTrue(wait(win.nav.isVisible))
 

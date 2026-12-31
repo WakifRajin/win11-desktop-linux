@@ -15,6 +15,7 @@ import {Accent} from './lib/accent.js';
 import {Acrylic} from './lib/acrylic.js';
 import {AppGlass} from './lib/appGlass.js';
 import {Borrowed} from './lib/borrow.js';
+import {BORROWS as CHARACTER_KEYS, Characters} from './lib/characters.js';
 import {ContextMenu, FlyoutManager, attempt} from './lib/flyout.js';
 import {LauncherEntries} from './lib/launcherEntries.js';
 import {isNative, NativeWindows, wantsNative} from './lib/nativeWindows.js';
@@ -96,12 +97,14 @@ export default class Win11TaskbarExtension extends Extension {
         this._takeover = new Takeover(this);
         attempt(() => (this.switching = new Switching(this)));
         this._syncSnap();
+        this._syncCharacters();
 
         this._syncSuperKey();
         this.settings.connectObject(
             'changed::super-opens-start', () => this._syncSuperKey(),
             'changed::hide-replaced-apps', () => this.start.refresh(),
             'changed::snap-windows', () => this._syncSnap(),
+            'changed::clipboard-panel', () => this._syncCharacters(),
             'changed::all-displays', () => this._buildBars(), this);
         Main.layoutManager.connectObject('monitors-changed', () => this._buildBars(), this);
         this._warmUp = new WarmUp(() => Main.panel.statusArea.dateMenu?.menu.actor);
@@ -153,6 +156,7 @@ export default class Win11TaskbarExtension extends Extension {
             () => this.snip?.destroy(),
             () => this.osd?.destroy(),
             () => this.keysThrough?.destroy(),
+            () => this.characters?.destroy(Main.sessionMode.currentMode !== 'unlock-dialog'),
             () => this.snap?.destroy(),
             () => this.switching?.destroy(),
             () => this.oldApps?.destroy(),
@@ -170,7 +174,7 @@ export default class Win11TaskbarExtension extends Extension {
             () => this.accent?.destroy(),
             () => this.theme.destroy(),
         ].forEach(attempt);
-        this.accent = this._takeover = this.osd = this.acrylic = this.appGlass = this.pickers = this.touches = this.keysThrough = this.snap = this.switching = this.oldApps = null;
+        this.accent = this.characters = this._takeover = this.osd = this.acrylic = this.appGlass = this.pickers = this.touches = this.keysThrough = this.snap = this.switching = this.oldApps = null;
         this.start = this.tray = this.desktop = this.launchers = this.tooltips = this.theme = null;
         this.flyouts = this.subFlyouts = null;
         this._icons = null;
@@ -243,6 +247,18 @@ export default class Win11TaskbarExtension extends Extension {
             this.snap = null;
             this.borrowed.giveBack(name => BORROWS.includes(name));
             this._unpark(this.settings.get_strv('parked').filter(uuid => TILERS.includes(uuid)));
+        }
+    }
+
+    _syncCharacters() {
+        const on = this.settings.get_boolean('clipboard-panel');
+        if (on && !this.characters) {
+            attempt(() => (this.characters = new Characters(this)));
+        } else if (!on && this.characters) {
+            this.characters.destroy(true);
+            this.characters = null;
+            this.borrowed.giveBack(name => CHARACTER_KEYS.includes(name));
+            this.touches?.syncKeys();       // may want one of these as well
         }
     }
 

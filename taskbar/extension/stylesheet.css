@@ -478,3 +478,59 @@
 .win11-osd .level { margin: 0 !important; min-width: 96px; width: 96px; height: 4px; -barlevel-height: 4px; -barlevel-overdrive-separator-width: 0; }
 .win11-dark.win11-osd .level { -barlevel-active-background-color: #4cc2ff !important; -barlevel-background-color: #9a9a9a !important; -barlevel-overdrive-color: #ff99a4 !important; }
 .win11-light.win11-osd .level { -barlevel-active-background-color: #0067c0 !important; -barlevel-background-color: #868686 !important; -barlevel-overdrive-color: #c42b1c !important; }
+
+/* -- clipboard history, emoji and symbols -- */
+.win11-chars { width: 360px; height: 424px; padding: 0; }
+.win11-char-tabs { padding: 6px 8px 0 8px; spacing: 2px; height: 40px; }
+.win11-char-tab { width: 40px; height: 38px; border-radius: 4px; padding: 0; transition-duration: 80ms; }
+.win11-char-mark { width: 16px; height: 3px; border-radius: 2px; margin-bottom: 1px; }
+.win11-dark .win11-char-tab.on .win11-char-mark { background-color: #4cc2ff; }
+.win11-light .win11-char-tab.on .win11-char-mark { background-color: #0067c0; }
+.win11-char-button { width: 30px; height: 30px; border-radius: 4px; padding: 0; transition-duration: 80ms; }
+.win11-char-button.close:hover { background-color: #c42b1c !important; color: #ffffff !important; }
+.win11-search-entry.win11-char-search { margin: 8px 12px 4px 12px; border-radius: 4px; height: 32px; padding: 0 10px; }
+.win11-char-head { padding: 10px 12px 8px 18px; }
+.win11-char-head > StLabel { font-size: 14px; font-weight: bold; }
+.win11-char-scroll { margin: 0 2px 4px 11px; }
+.win11-char-title { padding: 0 4px 0 7px; }
+.win11-char-title > StLabel { font-size: 12px; font-weight: bold; }
+.win11-char-tone { width: 30px; height: 28px; border-radius: 4px; font-size: 15px; padding: 0; }
+.win11-char { font-size: 22px; font-weight: normal; border-radius: 4px; padding: 0; border: 2px solid transparent; }
+.win11-char.wide { font-size: 13px; }
+.win11-char-none { font-size: 13px; text-align: center; padding-top: 24px; }
+.win11-char-groups { padding: 3px 8px 4px 8px; border-top: 1px solid; spacing: 2px; }
+.win11-char-group { height: 34px; border-radius: 4px; font-size: 17px; padding: 0; border-bottom: 2px solid transparent; }
+.win11-clips { padding: 0 9px 8px 1px; spacing: 6px; }
+.win11-clip { border-radius: 6px; border: 1px solid; padding: 8px 4px 8px 12px; min-height: 62px; transition-duration: 80ms; }
+.win11-clip-text { font-size: 13px; font-weight: normal; max-height: 88px; }
+.win11-clip-picture { border-radius: 3px; }
+.win11-clip-tools { spacing: 2px; margin-left: 6px; }
+.win11-clips-empty { padding: 56px 24px 0 24px; spacing: 10px; }
+.win11-clips-empty .win11-clips-picture { icon-size: 44px; margin-bottom: 8px; }
+.win11-clips-empty .title { font-size: 15px; font-weight: bold; }
+.win11-clips-empty .text { font-size: 13px; }
+.win11-accent-button { border-radius: 4px; padding: 6px 22px; margin-top: 8px; font-size: 13px; font-weight: normal; }
+.win11-dark .win11-accent-button { background-color: #4cc2ff; color: #000000; }
+.win11-dark .win11-accent-button:hover { background-color: #47b1e8; }
+.win11-light .win11-accent-button { background-color: #0067c0; color: #ffffff; }
+.win11-light .win11-accent-button:hover { background-color: #1975c5; }
+.win11-dark .win11-char-tab, .win11-dark .win11-char-button, .win11-dark .win11-char, .win11-dark .win11-char-group, .win11-dark .win11-char-tone { color: #ffffff; background-color: transparent; }
+.win11-light .win11-char-tab, .win11-light .win11-char-button, .win11-light .win11-char, .win11-light .win11-char-group, .win11-light .win11-char-tone { color: #1a1a1a; background-color: transparent; }
+.win11-dark .win11-char-tab:hover, .win11-dark .win11-char-button:hover, .win11-dark .win11-char:hover, .win11-dark .win11-char-group:hover, .win11-dark .win11-char-tone:hover { background-color: rgba(255,255,255,0.08); }
+.win11-light .win11-char-tab:hover, .win11-light .win11-char-button:hover, .win11-light .win11-char:hover, .win11-light .win11-char-group:hover, .win11-light .win11-char-tone:hover { background-color: rgba(0,0,0,0.055); }
+.win11-dark .win11-char:active, .win11-dark .win11-char-button:active, .win11-dark .win11-char-tab:active { background-color: rgba(255,255,255,0.045); }
+.win11-light .win11-char:active, .win11-light .win11-char-button:active, .win11-light .win11-char-tab:active { background-color: rgba(0,0,0,0.03); }
+.win11-dark .win11-char.selected { border-color: #ffffff; background-color: rgba(255,255,255,0.08); }
+.win11-light .win11-char.selected { border-color: #1a1a1a; background-color: rgba(0,0,0,0.05); }
+.win11-dark .win11-char-groups { border-color: rgba(255,255,255,0.09); }
+.win11-light .win11-char-groups { border-color: rgba(0,0,0,0.08); }
+.win11-dark .win11-char-group.on { border-color: #4cc2ff; }
+.win11-light .win11-char-group.on { border-color: #0067c0; }
+.win11-dark .win11-char-none, .win11-dark .win11-clips-empty .text, .win11-dark .win11-char-title { color: #c8c8c8; }
+.win11-light .win11-char-none, .win11-light .win11-clips-empty .text, .win11-light .win11-char-title { color: #5c5c5c; }
+.win11-dark .win11-clip { background-color: rgba(255,255,255,0.055); border-color: rgba(255,255,255,0.05); color: #ffffff; }
+.win11-dark .win11-clip:hover, .win11-dark .win11-clip.selected { background-color: rgba(255,255,255,0.10); }
+.win11-dark .win11-clip.selected { border-color: #ffffff; }
+.win11-light .win11-clip { background-color: rgba(255,255,255,0.72); border-color: rgba(0,0,0,0.07); color: #1a1a1a; }
+.win11-light .win11-clip:hover, .win11-light .win11-clip.selected { background-color: rgba(255,255,255,0.95); }
+.win11-light .win11-clip.selected { border-color: #1a1a1a; }

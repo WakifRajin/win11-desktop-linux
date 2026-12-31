@@ -36,8 +36,8 @@ export class Touches {
             'grab-op-end', () => this._stop(), this);
         global.window_manager.connectObject('minimize', (_w, actor) => this._hurry(actor),
             'unminimize', (_w, actor) => this._hurry(actor), this);
-        settings.connectObject('changed::windows-keys', () => this._syncKeys(), this);
-        this._syncKeys();
+        settings.connectObject('changed::windows-keys', () => this.syncKeys(), this);
+        this.syncKeys();
     }
 
     // -- windows on their way ---------------------------------------------------------
@@ -109,7 +109,7 @@ export class Touches {
 
     // -- keys -------------------------------------------------------------------------
 
-    _syncKeys() {
+    syncKeys() {
         this._releaseKeys();
         const {borrowed, settings, desktop} = this._host;
         if (!settings.get_boolean('windows-keys')) {

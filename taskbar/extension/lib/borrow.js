@@ -37,8 +37,9 @@ export class Borrowed {
     }
 
     _schema(id) {
+        // Asking for one that is not installed would end the shell.
         if (!this._schemas.has(id))
-            this._schemas.set(id, new Gio.Settings({schema_id: id}));
+            this._schemas.set(id, Gio.SettingsSchemaSource.get_default().lookup(id, true) ? new Gio.Settings({schema_id: id}) : null);
         return this._schemas.get(id);
     }
 
@@ -64,7 +65,10 @@ export class Borrowed {
 
     // Takes those keys that are among `own` away from a shortcut of GNOME's; its others stay.
     takeKeys(schema, key, own) {
-        const was = this._schema(schema).get_strv(key), left = was.filter(k => !own.has(accelerator(k)));
+        const settings = this._schema(schema);
+        if (!settings?.settings_schema.has_key(key))
+            return;
+        const was = settings.get_strv(key), left = was.filter(k => !own.has(accelerator(k)));
         if (left.length < was.length)
             this.set(schema, key, new GLib.Variant('as', left));
     }
@@ -77,11 +81,13 @@ export class Borrowed {
                 continue;
             const [schema, key] = name.split(' ');
             const settings = this._schema(schema);
+            delete notes[name];
+            if (!settings)
+                continue;
             if (was)
                 settings.set_value(key, GLib.Variant.parse(null, was, null, null));
             else
                 settings.reset(key);
-            delete notes[name];
             volume ||= name.startsWith(`${MEDIA_KEYS} volume-`);
         }
         this._write(notes);

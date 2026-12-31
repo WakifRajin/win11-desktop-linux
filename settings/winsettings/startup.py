@@ -154,10 +154,16 @@ def _write(own, text):
 
 def add(path):
     """Starts the app of this .desktop file with the session."""
+    name = os.path.basename(path)
+    if os.path.exists(os.path.join(user_dir(), name)):     # the person's own entry is only switched on, never written over
+        item = next((i for i in items() if i.file == name), None)
+        if item:
+            set_enabled(item, True)
+        return
     with open(path, encoding="utf-8", errors="surrogateescape") as f:
         text = with_keys(f.read(), {"Hidden": None, "X-GNOME-Autostart-enabled": None, "NoDisplay": None})
     os.makedirs(user_dir(), exist_ok=True)
-    with open(os.path.join(user_dir(), os.path.basename(path)), "w", encoding="utf-8", errors="surrogateescape") as f:
+    with open(os.path.join(user_dir(), name), "w", encoding="utf-8", errors="surrogateescape") as f:
         f.write(text)
 
 

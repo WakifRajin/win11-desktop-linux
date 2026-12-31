@@ -298,7 +298,9 @@ class PickerWindow(ExplorerWindow):
             self.name.setText(one.name if one else fs.loc_title(tab.loc) if fs.is_path(tab.loc) else "")
         else:
             files = [e for e in items if not e.is_dir]
-            if files:
+            picked, last = [e.id for e in files], getattr(self, "_picked", [])
+            self._picked = picked
+            if files and picked != last:            # a folder that only reloads must not undo what was typed
                 self.typed = False
                 self.name.setText(files[0].name if len(files) == 1 else " ".join(f'"{e.name}"' for e in files))
         self._check()
@@ -350,7 +352,8 @@ class PickerWindow(ExplorerWindow):
             files = [e.path for e in items if not e.is_dir and fs.is_path(e.path)]
             if files:
                 return self._done(files)
-        path = self._path(names[0])
+        picked = {} if self.typed else {e.name: e.path for e in items if not e.is_dir and fs.is_path(e.path)}
+        path = picked.get(names[0]) or self._path(names[0])      # a search result can be in another folder
         if len(names) == 1 and os.path.isdir(path):
             self.name.clear()
             return self.go(path)

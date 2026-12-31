@@ -60,7 +60,7 @@ def say(ok, what):
 # Batch rename, then Undo with "Replace" (window.py's order of the pairs).
 a, b = put("d/pic (2).jpg", "A"), put("d/zzz.jpg", "B")
 pairs = [(ops.rename(p, ops.unique_name(os.path.dirname(p), f"pic ({n}).jpg", False, "number")), p) for n, p in enumerate((a, b), 1)]
-run("move", pairs=pairs)
+run("move", pairs=pairs[::-1])        # as window.py hands them to Undo
 left = sorted(open(os.path.join(R, "d", n)).read() for n in os.listdir(os.path.join(R, "d")))
 say(left == ["A", "B"], f"undo of a batch rename keeps both files (contents left: {left})")
 
@@ -116,6 +116,35 @@ real_rename, ops.os.rename, ops.flush = ops.os.rename, other_disk, changed_meanw
 run("move", [src], os.path.join(R, "dst"))
 ops.os.rename, ops.flush = real_rename, real_flush
 say(os.path.exists(src), "a source that changed during a move is kept")
+
+# A disk that can't save what it was given must not cost the originals.
+src = put("usb/big.txt", "b")
+
+
+def cannot_save(folder):
+    raise OSError(errno.EIO, "Input/output error")
+
+
+ops.os.rename, ops.flush = other_disk, cannot_save
+run("move", [src], os.path.join(R, "dst"))
+ops.os.rename, ops.flush = real_rename, real_flush
+say(os.path.exists(src), "the source is kept when the other disk fails to save")
+
+# Deleting for good must stop where another disk is connected.
+put("m/own.txt", "o"), put("m/net/theirs.txt", "t")
+real_mounts, ops.mount_points = ops.mount_points, lambda: {os.path.realpath(os.path.join(R, "m/net"))}
+run("delete", [os.path.join(R, "m")])
+ops.mount_points = real_mounts
+say(os.path.exists(os.path.join(R, "m/net/theirs.txt")) and not os.path.exists(os.path.join(R, "m/own.txt")), "delete leaves a mounted folder alone")
+
+# "Add an app" to Startup must not write over the person's own entry.
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "settings"))
+from winsettings import startup
+
+mine = put("home/config/autostart/tool.desktop", "[Desktop Entry]\nType=Application\nName=Tool\nExec=tool --mine\nHidden=true\n")
+startup.add(put("apps/tool.desktop", "[Desktop Entry]\nType=Application\nName=Tool\nExec=tool\n"))
+text = open(mine).read()
+say("--mine" in text and "Hidden" not in text, "adding a startup app keeps the person's own command and switches it on")
 
 sys.stdout.flush()
 shutil.rmtree(R, ignore_errors=True)

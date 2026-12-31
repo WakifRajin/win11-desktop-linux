@@ -97,7 +97,7 @@ class Panel extends Flyout {
         const tabs = new St.BoxLayout({style_class: 'win11-char-tabs'});
         this._tabs = new Map(PAGES.map(([id, title, icon]) => {
             const mark = new St.Widget({style_class: 'win11-char-mark', x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.END, x_expand: true, y_expand: true});
-            const face = new St.Widget({layout_manager: new Clutter.BinLayout()});
+            const face = new St.Widget({style_class: 'win11-char-face', layout_manager: new Clutter.BinLayout()});
             face.add_child(new St.Icon({gicon: host.icon(icon), style_class: 'popup-menu-icon', x_expand: true, y_expand: true,
                 x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.CENTER}));
             face.add_child(mark);

@@ -55,7 +55,7 @@ export class Clipboard {
         this._cancellable = null;
         if (this._id)
             GLib.source_remove(this._id);
-        this._id = GLib.timeout_add(GLib.PRIORITY_LOW, SETTLE, () => {
+        this._id = GLib.timeout_add(GLib.PRIORITY_DEFAULT, SETTLE, () => {
             this._id = 0;
             this._take();
             return GLib.SOURCE_REMOVE;

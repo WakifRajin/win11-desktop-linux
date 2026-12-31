@@ -483,6 +483,7 @@
 .win11-chars { width: 360px; height: 424px; padding: 0; }
 .win11-char-tabs { padding: 6px 8px 0 8px; spacing: 2px; height: 40px; }
 .win11-char-tab { width: 40px; height: 38px; border-radius: 4px; padding: 0; transition-duration: 80ms; }
+.win11-char-face { width: 40px; height: 38px; }
 .win11-char-mark { width: 16px; height: 3px; border-radius: 2px; margin-bottom: 1px; }
 .win11-dark .win11-char-tab.on .win11-char-mark { background-color: #4cc2ff; }
 .win11-light .win11-char-tab.on .win11-char-mark { background-color: #0067c0; }

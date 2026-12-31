@@ -109,6 +109,7 @@ extensions, never in the running desktop.
     tests/run.sh accent clipboard                   the accent color; clipboard history, emoji and symbols
     tests/run.sh oldtrayicons                      locking with old-style tray icons
     tests/run.sh glassclean signs                  no panel shows another one through its glass; recording and sharing
+    tests/run.sh specks                            nothing but the shadow around flyouts
     tests/run.sh osd                               the small window for volume and brightness
     tests/run.sh snap snapmore                      snapping, snap layouts, snap groups
     tests/run.sh taskview                           Alt+Tab, Task View and desktops

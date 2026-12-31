@@ -37,7 +37,7 @@ export function slideIn(actor, distance = 40) {
         duration: 220,
         mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
         // The last step can leave a line of the one before at the border.
-        onStopped: () => global.stage.queue_redraw(),
+        onStopped: () => actor.queue_redraw(),
     });
 }
 
@@ -134,6 +134,9 @@ export class Flyout extends PopupMenu.PopupMenu {
         this.sourceActor = sourceActor;
         this._slide = params.slide ?? 40;
         this.actor.style_class = 'win11-boxpointer';
+        // GNOME shows a menu from a picture of it, in which the last step of the slide leaves specks beside the border. For
+        // fading in and out that picture is enough.
+        this.actor.set_offscreen_redirect(Clutter.OffscreenRedirect.AUTOMATIC_FOR_OPACITY);
         this.box.style_class = `win11-flyout ${params.styleClass ?? ''}`;
         host.theme.track(this.box);
         host.acrylic?.behind(this.box);

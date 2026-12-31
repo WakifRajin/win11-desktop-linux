@@ -43,6 +43,7 @@ export class Clipboard {
 
     _sync() {
         this._selection.disconnectObject(this);
+        this._stop();
         if (this.on)
             this._selection.connectObject('owner-changed', (_s, type, source) => type === CLIPBOARD && source && !this._own && this._later(), this);
         else
@@ -50,9 +51,8 @@ export class Clipboard {
         this._changed?.();
     }
 
+    // What is being read already is finished: two copies in quick succession are both remembered.
     _later() {
-        this._cancellable?.cancel();
-        this._cancellable = null;
         if (this._id)
             GLib.source_remove(this._id);
         this._id = GLib.timeout_add(GLib.PRIORITY_DEFAULT, SETTLE, () => {
@@ -80,16 +80,20 @@ export class Clipboard {
     }
 
     _read(kind, most, done) {
-        const cancellable = this._cancellable = new Gio.Cancellable(), stream = Gio.MemoryOutputStream.new_resizable();
+        const cancellable = this._cancellable ??= new Gio.Cancellable(), stream = Gio.MemoryOutputStream.new_resizable();
+        const turn = this._turn = (this._turn ?? 0) + 1;
         this._selection.transfer_async(CLIPBOARD, kind, most + 1, stream, cancellable, (s, result) => {
             try {
                 s.transfer_finish(result);
                 stream.close(null);
                 const bytes = stream.steal_as_bytes();
-                if (!cancellable.is_cancelled() && bytes.get_size() > 0 && bytes.get_size() <= most)
+                // A slow one that is overtaken by the next does not come out on top of it.
+                if (!cancellable.is_cancelled() && turn > (this._done ?? 0) && bytes.get_size() > 0 && bytes.get_size() <= most) {
+                    this._done = turn;
                     done(bytes);
+                }
             } catch {
-                // Its program is gone, or there is something newer.
+                // Its program is gone.
             }
         });
     }
@@ -169,11 +173,16 @@ export class Clipboard {
     }
 
     // forGood: not only while the screen is locked.
-    destroy(forGood) {
+    _stop() {
         if (this._id)
             GLib.source_remove(this._id);
         this._id = 0;
         this._cancellable?.cancel();
+        this._cancellable = null;
+    }
+
+    destroy(forGood) {
+        this._stop();
         this._changed = null;
         this._selection.disconnectObject(this);
         this._settings.disconnectObject(this);

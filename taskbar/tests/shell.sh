@@ -67,6 +67,8 @@ start)
         cp -r "$project/extension" "$RUN/home/.local/share/gnome-shell/extensions/$UUID"
         [ -d "$project/extension/schemas" ] &&
             glib-compile-schemas "$RUN/home/.local/share/gnome-shell/extensions/$UUID/schemas"
+        lock=$RUN/home/.local/share/gnome-shell/extensions/win11-lockscreen@azwad.local      # there, but off
+        rm -rf "$lock"; cp -r "$project/../lockscreen/extension" "$lock" && glib-compile-schemas "$lock/schemas"
     fi
     fi
     for s in ca.desrt.dconf org.gnome.Shell.Notifications org.gnome.Shell.Extensions \
@@ -96,6 +98,8 @@ X
            --call=org.freedesktop.NetworkManager=org.freedesktop.NetworkManager.Settings.Connection.GetSettings
            --call=org.freedesktop.Accounts=org.freedesktop.Accounts.FindUserByName --call=org.freedesktop.Accounts=org.freedesktop.Accounts.FindUserById
            --call=org.freedesktop.Accounts=org.freedesktop.Accounts.ListCachedUsers)
+    # GNOME only has a lock screen where it finds the login service. Its version can be read, nothing can be asked of it.
+    [ -n "${TEST_LOCK:-}" ] && args+=(--see=org.gnome.DisplayManager --call=org.gnome.DisplayManager=org.freedesktop.DBus.Properties.Get)
     if [ -S /run/dbus/system_bus_socket ]; then
     setsid xdg-dbus-proxy unix:path=/run/dbus/system_bus_socket "$RUN/run/system-bus" --filter "${args[@]}" > "$RUN/proxy.log" 2>&1 < /dev/null &
     else        # in a container: an empty bus of its own

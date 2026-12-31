@@ -56,6 +56,9 @@ def shape(path):
     return "".join(out) + "z"
 
 
+LOCK = OUT.parent.parent.parent / "lockscreen/extension/icons"
+ICONS["arrow-right"] = ([line((2.6, 8), (13.4, 8)), line((9.2, 3.8), (13.4, 8), (9.2, 12.2))], [])
+
 for name, (lines, filled) in ICONS.items():
     pen, whole = QPainterPathStroker(), QPainterPath()
     pen.setWidth(1.05)
@@ -65,5 +68,5 @@ for name, (lines, filled) in ICONS.items():
     for p in [pen.createStroke(p) for p in lines] + filled:
         whole = whole.united(p)
     rule = "evenodd" if whole.fillRule() == Qt.OddEvenFill else "nonzero"
-    (OUT / f"{name}-symbolic.svg").write_text(
+    ((LOCK if name == "arrow-right" else OUT) / f"{name}-symbolic.svg").write_text(
         f'<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"><path fill="#222" fill-rule="{rule}" d="{shape(whole)}"/></svg>\n')

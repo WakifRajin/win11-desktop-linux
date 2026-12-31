@@ -9,6 +9,7 @@ base=${WIN11_TEST_BASE:-${TMPDIR:-/tmp}/win11-checks}
 mkdir -p "$base"
 one() {
     export WIN11_TEST_DIR=$base/$1 WIN11_TEST_SHOTS=$base/shots WIN11_TEST_HERE=$here; mkdir -p "$base/shots"
+    [[ $1 = lockscreen* ]] && export TEST_LOCK=1
     { TEST_ON=${TEST_ON-1} "$here/shell.sh" start "$size" "$scale" "$monitors" && "$here/shell.sh" eval 'await T.until(() => T.bar?._bars?.length, 20000)' > /dev/null
       "$here/shell.sh" eval "$here/checks/$1.js"
       "$here/shell.sh" shot "$base/$1.png" > /dev/null

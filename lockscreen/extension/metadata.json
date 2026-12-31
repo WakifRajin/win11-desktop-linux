@@ -1,0 +1,9 @@
+{
+  "uuid": "win11-lockscreen@azwad.local",
+  "name": "Windows 11 Lock Screen",
+  "description": "The lock screen in the style of Windows 11. It only changes how GNOME's own looks: who gets in is still decided by GNOME and your system.",
+  "version-name": "1.0",
+  "shell-version": ["46", "47", "48", "49", "50", "51"],
+  "settings-schema": "org.gnome.shell.extensions.win11-lockscreen",
+  "session-modes": ["unlock-dialog"]
+}

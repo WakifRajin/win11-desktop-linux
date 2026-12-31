@@ -260,6 +260,7 @@ class PickerWindow(ExplorerWindow):
         tab = super().add_tab(loc, focus, select)
         tab.only = self._shown
         tab.view.single = not self._many()
+        tab.view.fit = True
         tab.refresh()
         return tab
 

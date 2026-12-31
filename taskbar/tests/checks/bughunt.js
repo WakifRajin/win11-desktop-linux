@@ -42,10 +42,20 @@ return await T.checks({
         const seen = [];
         const id = Main.messageTray.connect('source-added', (_t, source) => source.connect('notification-added', (_s, n) => seen.push(n.title ?? n.body ?? '')));
         const was = AppFavorites.isFavorite(calc); if (was) AppFavorites.removeFavorite(calc);
-        await T.wait(300); AppFavorites.addFavorite(calc); await T.wait(600);
+        const {pin} = await import(T.ext('win11-taskbar@azwad.local').dir.get_child('lib').get_child('favorites.js').get_uri());
+        await T.wait(300); pin(calc); await T.wait(600);
         const texts = Main.messageTray.getSources().flatMap(s => s.notifications.map(n => `${n.title} ${n.body ?? ''}`));
         Main.messageTray.disconnect(id); if (!was) AppFavorites.removeFavorite(calc);
         return !texts.concat(seen).some(t => /dash/i.test(t)) || texts.concat(seen).find(t => /dash/i.test(t));
+    },
+    'each weekday stands above its own days': async () => {
+        const dm = Main.panel.statusArea.dateMenu, calendar = dm._calendar; dm.menu.open(); await T.wait(700);
+        const middle = a => a.get_transformed_position()[0] + a.width / 2;
+        const headings = calendar.get_children().filter(a => a.has_style_class_name?.('calendar-day-heading'));
+        const wrong = calendar._buttons.filter(b => headings.reduce((p, h) => Math.abs(middle(h) - middle(b)) < Math.abs(middle(p) - middle(b)) ? h : p).text !==
+            [...GLib.DateTime.new_from_unix_local(b._date.getTime() / 1000).format('%a')].slice(0, 2).join(''));
+        dm.menu.close(); await T.wait(300);
+        return !wrong.length || `${wrong.length} days under another weekday`;
     },
     'the Power Mode tile is hidden or has an icon': async () => {
         const menu = Main.panel.statusArea.quickSettings.menu; menu.open(); await T.wait(700);

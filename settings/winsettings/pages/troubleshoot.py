@@ -62,7 +62,7 @@ class Troubleshoot(Page):
         self.status.setVisible(not items or bool(unread))
         self.status.set_icon("warning" if unread else "ok")
         self.status.set_title("The services could not be checked" if len(unread) == 2 else
-                              f"The {'system’s' if unread == ['system'] else 'your'} services could not be checked" if unread else "No problems found")
+                              f"{'The system’s' if unread == ['system'] else 'Your'} services could not be checked" if unread else "No problems found")
         self.status.set_text("" if unread else "No service has failed.")
         self.failed_box.setVisible(bool(items))
         self.failed_box.set_text(f"{len(items)} service{'s' * (len(items) != 1)} stopped with an error")

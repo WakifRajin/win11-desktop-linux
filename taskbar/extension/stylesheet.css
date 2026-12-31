@@ -342,7 +342,7 @@
 .win11-dark.win11-native .calendar-day:hover, .win11-dark.win11-native .calendar-day:focus { background-color: rgba(255,255,255,0.08) !important; }
 .win11-light.win11-native .calendar-day:hover, .win11-light.win11-native .calendar-day:focus { background-color: rgba(0,0,0,0.05) !important; }
 .win11-dark.win11-native .calendar-day.calendar-other-month { color: #9a9a9a !important; }
-.win11-light.win11-native .calendar-day.calendar-other-month { color: #8a8a8a !important; }
+.win11-light.win11-native .calendar-day.calendar-other-month { color: #6e6e6e !important; }
 .win11-dark.win11-native .calendar-day:selected { background-color: transparent !important; border: 1px solid #4cc2ff !important; color: #ffffff !important; }
 .win11-light.win11-native .calendar-day:selected { background-color: transparent !important; border: 1px solid #0067c0 !important; color: #1a1a1a !important; }
 .win11-dark.win11-native .calendar-day.calendar-today, .win11-dark.win11-native .calendar-day.calendar-today:selected { background-color: #4cc2ff !important; color: #000000 !important; }

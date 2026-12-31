@@ -87,6 +87,8 @@ function layoutClass(original) {
     return Layout;
 }
 
+const SETTINGS_LINKS = {'All Networks': 'More Wi-Fi settings', 'Bluetooth Settings': 'More Bluetooth settings', 'VPN Settings': 'More VPN settings'};
+
 export class QuickPanel {
     constructor(host, indicator) {
         this._host = host;
@@ -483,6 +485,12 @@ export class QuickPanel {
             menu._header.layout_manager.attach(back, 0, 0, 1, 2);
             undo.push(() => back.destroy());
             this._addSwitch(item, undo);
+        }
+        // Windows' words for the links to the settings. In other languages GNOME's own stay.
+        for (const link of menu._getMenuItems?.() ?? []) {
+            const words = link.label && SETTINGS_LINKS[link.label.text];
+            if (words)
+                this._set(link.label, {text: words}, undo);
         }
         // The link to the settings lies at the bottom of every page.
         const items = box.get_children(), last = items.findLastIndex(c => c._delegate instanceof PopupMenu.PopupSeparatorMenuItem);

@@ -301,8 +301,22 @@ class ItemView(QAbstractScrollArea, SmoothScroller):
         self.index = {e.id: i for i, e in enumerate(self.flat)}
         self.relayout()
 
+    fit = False             # narrow the columns rather than scroll sideways, as in the Open and Save windows
+    fitted = {}
+
     def width_of(self, key):
-        return S["columns"].get(key, COLUMNS[key][1])
+        return self.fitted.get(key) or S["columns"].get(key, COLUMNS[key][1])
+
+    def _fit(self, room):
+        self.fitted = {}
+        widths = {k: self.width_of(k) for k in self.columns}
+        over = sum(widths.values()) - room
+        for key, least in (("name", 190), ("mtime", 135), ("type", 120), ("size", 70)):
+            if over > 0 and key in widths:
+                cut = min(over, max(0, widths[key] - least))
+                widths[key] -= cut
+                over -= cut
+        self.fitted = widths
 
     def row_left(self):
         return LEFT + (22 if S["checkboxes"] else 0)
@@ -323,6 +337,8 @@ class ItemView(QAbstractScrollArea, SmoothScroller):
         W, H = self.viewport().width(), self.viewport().height()
         y, start, widest = 4, 0, 0
         fm = QFontMetrics(T.font())
+        if self.fit:
+            self._fit(W - LEFT - self.row_left())
         for s in self.sections:
             s.start, s.y = start, y
             s.head = 38 if s.title else 0

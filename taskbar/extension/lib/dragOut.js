@@ -12,6 +12,8 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {scaleFactor} from './flyout.js';
 
+import {endDrops} from './favorites.js';
+
 const ICONS = 'io.github.WakifRajin.Win11DesktopIcons', PATH = '/io/github/WakifRajin/Win11DesktopIcons';
 const TITLE = 'Desktop on ';        // and the name of the display: the windows with the icons, see desktop.py
 
@@ -123,6 +125,7 @@ export function dragOut(button, start, {app = null, uri = null, icon}) {
         desktop = new Desktop(start.host);
     });
     draggable.connect('drag-end', () => {
+        endDrops();
         if (end())
             start.close();
     });

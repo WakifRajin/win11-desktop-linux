@@ -285,7 +285,7 @@ class Graphics:
                             p.gpu, p.gpu_engine = use, f"GPU {i} - {engine}"
             else:
                 c.engines = {k: min(100.0, v) for k, v in sums.get(c.address, {}).items()}
-                c.use = max(c.engines.values(), default=0.0) if clients or c.driver in ("i915", "xe", "amdgpu") else None
+                c.use = max(c.engines.values(), default=0.0) if any(a == c.address for a, _ in clients) or c.driver in ("i915", "xe", "amdgpu") else None
                 if not c.dedicated:
                     c.memory = memory.get(c.address, 0)
                 if not c.rests(now, watched == c.address or c.address in memory):

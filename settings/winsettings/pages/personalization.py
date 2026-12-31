@@ -5,7 +5,7 @@ from PyQt5.QtCore import QDateTime, QLocale, QRectF, Qt
 from PyQt5.QtGui import QColor, QFont
 from PyQt5.QtWidgets import QColorDialog, QFileDialog, QGridLayout, QWidget
 
-from .. import looks, system
+from .. import looks, prefs, system
 from ..common import ScreenPicture
 from ..controls import DropButton, Flow, InfoBar, Page, Row, Swatch, Tile, clear_layout
 from ..pictures import path_of, thumb, wallpaper
@@ -172,32 +172,84 @@ class Colors(Page):
         if bar.has("transparency") and system.taskbar_on():
             self.switch("transparency", "Transparency effects", "Windows and surfaces appear translucent", bar, "transparency")
         self.names, now = looks.accents()
-        self.swatches = {}
-        if self.names:
-            card = self.expander("palette", "Accent color", "Used by apps for buttons, selections and folders", open_=True)
-            r = Row("", "Colors", "", inside=True)
-            r.lay.setContentsMargins(52, 14, 16, 14)
-            box = QWidget()
-            flow = Flow(box, 4)
-            flow.setContentsMargins(0, 6, 0, 0)
-            for key, name, colour in self.names:
-                w = Swatch(colour, name)
-                w.clicked.connect(lambda _, k=key: looks.set_accent(k))
-                flow.addWidget(w)
-                self.swatches[key] = w
-            r.words.addWidget(box)
-            card.add(r)
-            card.row("Where it is used", "In apps of the desktop, such as Files and Text Editor. The Windows 11 taskbar and its apps keep the blue of Windows.")
+        self.bar = bar if bar.has("accent-everywhere") and system.taskbar_on() else None
+        self.swatches, self.palette = {}, {}
+        if self.names or self.bar:
+            card = self.expander("palette", "Accent color", "Used for buttons, selections and folders", open_=True)
+            if self.bar:
+                self.switch("", "Use it everywhere", "In the taskbar, Start and the Windows 11 apps too. Turned off, they keep the blue of Windows", bar, "accent-everywhere", into=card)
+                self.how = self.choice("", "How it is chosen", "", bar, "accent-auto", [(False, "Manual"), (True, "Automatic, from the background")], into=card)
+                self.recent = self._colours(card, "Recent colors")
+                self.windows = self._colours(card, "Windows colors")
+                self._fill(self.windows, [("#" + c, "#" + c) for c in looks.WINDOWS], looks.set_windows_accent, self.palette, 12)
+                view = PushButton("View colors")
+                view.clicked.connect(self.custom)
+                self.own = card.row("Custom colors", "", view)
+                bar.changed.connect(lambda k: self.sync() if k.startswith("accent-") else None)
+            self.plain = self._colours(card, "Colors")
+            self._fill(self.plain, [(c, name, key) for key, name, c in self.names], looks.set_accent, self.swatches)
             s.changed.connect(lambda k: self.sync() if k in ("gtk-theme", "accent-color") else None)
+            if self.bar:
+                self.on_bar = self.switch("", "Show accent color on Start and taskbar", "In dark mode", bar, "accent-on-bar", into=card)
             self.sync()
         self.section("Related settings")
         self.link("contrast", "Contrast", "Color themes for low vision and light sensitivity", "contrast")
         self.link("moon", "Night light", "Warmer colors in the evening", "night-light")
 
+    def _colours(self, card, title):
+        r = Row("", title, "", inside=True)
+        r.lay.setContentsMargins(52, 14, 16, 14)
+        r.box = QWidget()
+        r.words.addWidget(r.box, 0, Qt.AlignLeft if title != "Colors" else Qt.Alignment())
+        card.add(r)
+        return r
+
+    def _fill(self, row, colours, chosen, keep, columns=0):
+        """colours: (colour, name[, id])"""
+        flow = Flow(row.box, 4)
+        flow.setContentsMargins(0, 6, 0, 0)
+        if columns:
+            row.box.setFixedWidth(columns * 44)
+        for colour, name, *key in colours:
+            key = key[0] if key else colour.lower()
+            w = Swatch(colour, name)
+            w.clicked.connect(lambda _, k=key: chosen(k))
+            flow.addWidget(w)
+            keep[key] = w
+
     def sync(self):
+        everywhere = bool(self.bar) and looks.everywhere()
         now = looks.accents()[1]
         for k, w in self.swatches.items():
             w.setChecked(k == now)
+        self.plain.setVisible(bool(self.names) and not everywhere)
+        if not self.bar:
+            return
+        auto = self.bar.get("accent-auto")
+        self.how.setVisible(everywhere)
+        self.on_bar.setVisible(everywhere)
+        for r in (self.windows, self.own):
+            r.setVisible(everywhere and not auto)
+        now = (self.bar.get("accent-color") or "").lower()
+        for k, w in self.palette.items():
+            w.setChecked(k == now)
+        recent = [c for c in prefs.load().get("accents", []) if isinstance(c, str)]
+        self.recent.setVisible(everywhere and not auto and bool(recent))
+        if recent != getattr(self, "shown", None):
+            self.shown, self.last = recent, {}
+            words = self.recent.words
+            old, self.recent.box = self.recent.box, QWidget()
+            words.replaceWidget(old, self.recent.box)
+            old.hide()
+            old.deleteLater()
+            self._fill(self.recent, [(c, c) for c in recent], looks.set_windows_accent, self.last)
+        for k, w in self.last.items():
+            w.setChecked(k == now)
+
+    def custom(self):
+        c = QColorDialog.getColor(QColor(self.bar.get("accent-color")), self.win, "Accent color")
+        if c.isValid():
+            looks.set_windows_accent(c.name())
 
 
 class LockPicture(ScreenPicture):

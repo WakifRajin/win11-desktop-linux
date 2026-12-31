@@ -85,5 +85,10 @@
       <choices><choice value="category"/><choice value="grid"/><choice value="list"/></choices>
       <default>'category'</default><summary>How Start shows all apps</summary>
     </key>
+    <key name="accent-everywhere" type="b"><default>false</default><summary>The taskbar and our apps use an accent colour of the user's choice</summary></key>
+    <key name="accent-color" type="s"><default>'#0078d4'</default><summary>That accent colour</summary></key>
+    <key name="accent-auto" type="b"><default>false</default><summary>Take the accent colour from the wallpaper</summary></key>
+    <key name="accent-on-bar" type="b"><default>false</default><summary>Start and the taskbar have the accent colour, when they are dark</summary></key>
+    <key name="accent-now" type="as"><default>[]</default><summary>The accent colour in use with its shades for dark and light surfaces, for our apps</summary></key>
   </schema>
 </schemalist>

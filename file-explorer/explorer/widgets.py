@@ -20,7 +20,7 @@ def app_stylesheet():
     QAbstractScrollArea::corner {{ background: transparent; border: 0; }}
     QLabel {{ color: {T.css('text')}; background: transparent; }}
     QLineEdit, QPlainTextEdit {{ background: {T.css('field')}; color: {T.css('text')}; border: 1px solid {T.css('field_border')};
-        border-radius: 4px; padding: 0 9px; selection-background-color: #0078D4; selection-color: white; }}
+        border-radius: 4px; padding: 0 9px; selection-background-color: {T.css('select')}; selection-color: white; }}
     QLineEdit:focus {{ background: {T.css('field_focus')}; }}
     QLineEdit:disabled {{ color: {T.css('disabled')}; }}
     """

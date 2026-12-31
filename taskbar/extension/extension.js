@@ -11,6 +11,7 @@ import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import {ExtensionState} from 'resource:///org/gnome/shell/misc/extensionUtils.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
+import {Accent} from './lib/accent.js';
 import {Acrylic} from './lib/acrylic.js';
 import {AppGlass} from './lib/appGlass.js';
 import {Borrowed} from './lib/borrow.js';
@@ -74,6 +75,7 @@ export default class Win11TaskbarExtension extends Extension {
     _setUp() {
         this._icons = new Map();
         this.theme = new Theme();
+        attempt(() => (this.accent = new Accent(this, this.theme, () => this.theme.recolour())));
         attempt(() => (this.acrylic = new Acrylic(this.theme, this.settings)));
         attempt(() => (this.pickers = new Pickers()));
         attempt(() => (this.appGlass = this.acrylic && new AppGlass(this.acrylic)));
@@ -165,9 +167,10 @@ export default class Win11TaskbarExtension extends Extension {
             () => this.pickers?.destroy(),
             () => this.appGlass?.destroy(),
             () => this.acrylic?.destroy(),
+            () => this.accent?.destroy(),
             () => this.theme.destroy(),
         ].forEach(attempt);
-        this._takeover = this.osd = this.acrylic = this.appGlass = this.pickers = this.touches = this.keysThrough = this.snap = this.switching = this.oldApps = null;
+        this.accent = this._takeover = this.osd = this.acrylic = this.appGlass = this.pickers = this.touches = this.keysThrough = this.snap = this.switching = this.oldApps = null;
         this.start = this.tray = this.desktop = this.launchers = this.tooltips = this.theme = null;
         this.flyouts = this.subFlyouts = null;
         this._icons = null;

@@ -3,7 +3,7 @@ import json
 import os
 
 FILE = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "win11-settings", "settings.json")
-KINDS = {"size": list, "maximized": bool, "pictures": list, "colours": list}
+KINDS = {"size": list, "maximized": bool, "pictures": list, "colours": list, "accents": list}
 
 
 def load():

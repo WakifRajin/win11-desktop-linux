@@ -215,7 +215,7 @@ class RenameBox(QTextEdit):
         self.setWordWrapMode(QTextOption.WrapAtWordBoundaryOrAnywhere)
         self.document().setDocumentMargin(2)
         self.setStyleSheet(f"QTextEdit {{ background: {T.css('content')}; color: {T.css('text')}; border: 1px solid {T.css('accent')}; border-radius: 2px; padding: 0;"
-                           " selection-background-color: #0078D4; selection-color: white; }")
+                           f" selection-background-color: {T.css('select')}; selection-color: white; }}")
         self.setPlainText(text)
         self.textChanged.connect(self._fit)
         self._centre()

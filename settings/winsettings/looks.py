@@ -8,7 +8,7 @@ import struct
 from gi.repository import Gio, GLib
 
 from . import prefs
-from .system import BACKGROUND, INTERFACE, G
+from .system import BACKGROUND, INTERFACE, G, taskbar, taskbar_on
 
 FITS = [("zoom", "Fill"), ("scaled", "Fit"), ("stretched", "Stretch"), ("wallpaper", "Tile"), ("centered", "Center"), ("spanned", "Span")]
 PICTURES = (".jpg", ".jpeg", ".png", ".webp", ".svg", ".bmp", ".gif", ".avif", ".heic", ".jxl")
@@ -19,6 +19,9 @@ YARU = [("", "Orange", "#E95420"), ("bark", "Bark", "#787859"), ("sage", "Sage",
         ("prussiangreen", "Prussian green", "#308280"), ("blue", "Blue", "#0073E5"), ("purple", "Purple", "#7764D8"), ("magenta", "Magenta", "#B34CB3"), ("red", "Red", "#DA3450")]
 GNOME = [("blue", "Blue", "#3584E4"), ("teal", "Teal", "#2190A4"), ("green", "Green", "#3A944A"), ("yellow", "Yellow", "#C88800"), ("orange", "Orange", "#ED5B00"),
          ("red", "Red", "#E62D42"), ("pink", "Pink", "#D56199"), ("purple", "Purple", "#9141AC"), ("slate", "Slate", "#6F8396")]
+# The palette of Windows for the accent colour, in its order.
+WINDOWS = """FFB900 FF8C00 F7630C CA5010 DA3B01 EF6950 D13438 FF4343 E74856 E81123 EA005E C30052 E3008C BF0077 C239B3 9A0089 0078D4 0063B1 8E8CD8 6B69D6 8764B8 744DA9 B146C2 881798
+0099BC 2D7D9A 00B7C3 038387 00B294 018574 00CC6A 10893E 7A7574 5D5A58 68768A 515C6B 567C73 486860 498205 107C10 767676 4C4A48 69797E 4A5459 647C64 525E54 847545 7E735F""".split()
 NEAREST = {"blue": "blue", "teal": "prussiangreen", "green": "viridian", "yellow": "", "orange": "", "red": "red", "pink": "magenta", "purple": "purple", "slate": "sage"}
 
 
@@ -119,6 +122,35 @@ def set_accent(name):
             _yaru_theme(NEAREST.get(name, ""), dark())
     else:
         _yaru_theme(name, dark())
+
+
+def everywhere():
+    """Whether the taskbar and our apps go along with an accent colour of Windows' palette (accent.js of the taskbar)."""
+    t = taskbar()
+    return t.has("accent-everywhere") and taskbar_on() and t.get("accent-everywhere")
+
+
+def set_windows_accent(colour):
+    """One of Windows' palette or any other. The other apps of the desktop get the nearest they know."""
+    taskbar().set("accent-auto", False)
+    taskbar().set("accent-color", colour.lower())
+    recent = [c for c in prefs.load().get("accents", []) if c != colour.lower()]
+    prefs.save(accents=[colour.lower()] + recent[:5])
+    others(colour)
+
+
+def others(colour):
+    names = accents()[0]
+    if names:
+        set_accent(min(names, key=lambda a: _apart(a[2], colour))[0])
+
+
+def _apart(a, b):
+    """How different two colours look; the hue counts most."""
+    import colorsys
+    (h1, l1, s1), (h2, l2, s2) = (colorsys.rgb_to_hls(*(int(c[i:i + 2], 16) / 255 for i in (1, 3, 5))) for c in (a, b))
+    hue = min(abs(h1 - h2), 1 - abs(h1 - h2)) * 2 * min(1, 2 * min(s1, s2))
+    return 3 * hue + abs(s1 - s2) + .5 * abs(l1 - l2)
 
 
 # ------------------------------------------------------------------------------ themes

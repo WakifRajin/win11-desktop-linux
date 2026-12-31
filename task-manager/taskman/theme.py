@@ -6,6 +6,8 @@ from urllib.parse import unquote, urlparse
 from PyQt5.QtCore import QObject, QRectF, QSize, Qt, pyqtSignal
 from PyQt5.QtGui import QColor, QFont, QFontDatabase, QImage, QImageReader
 
+from . import accent
+
 DARK = dict(
     mica="#202020", strip_fallback="#202020", navrow="#2C2C2C", command="#242424",
     content="#191919", window_border="#4A4A4A",
@@ -18,7 +20,7 @@ DARK = dict(
     flyout="#2C2C2C", flyout_border="#454545", flyout_hover="#14FFFFFF",
     item_hover="#2B2B2B", item_sel="#3A3A3A", item_sel_hover="#454545", item_sel_inactive="#303030",
     item_border="#5C5C5C", nav_hover="#2A2A2A", nav_sel="#363636",
-    band_fill="#404CC2FF", band_border="#4CC2FF",
+    band_fill="#404CC2FF", band_border="#4CC2FF", select="#0078D4",
     bar_track="#454545", bar_fill="#26A0DA", bar_full="#E0483E",
     scroll="#9A9A9A", scroll_track="#262626",
     dialog="#2B2B2B", dialog_footer="#202020", danger="#FF99A4", success="#6CCB5F",
@@ -39,7 +41,7 @@ LIGHT = dict(
     flyout="#F9F9F9", flyout_border="#D0D0D0", flyout_hover="#0D000000",
     item_hover="#E5F3FF", item_sel="#CCE8FF", item_sel_hover="#BFE2FF", item_sel_inactive="#E3E3E3",
     item_border="#99D1FF", nav_hover="#F0F0F0", nav_sel="#E3EDF8",
-    band_fill="#400078D7", band_border="#0078D7",
+    band_fill="#400078D7", band_border="#0078D7", select="#0078D4",
     bar_track="#E6E6E6", bar_fill="#26A0DA", bar_full="#DA2626",
     scroll="#868686", scroll_track="#F3F3F3",
     dialog="#FFFFFF", dialog_footer="#F3F3F3", danger="#C42B1C", success="#0F7B0F",
@@ -82,6 +84,22 @@ def foreign_image(path, width):
         return QImage()
 
 
+def recoloured(dark):
+    """The colours that go with another accent colour."""
+    now = accent.shades()
+    if not now:
+        return {}
+
+    def mix(a, b, much):
+        a, b = QColor(a), QColor(b)
+        return QColor(*(round(x + (y - x) * much) for x, y in zip(a.getRgb()[:3], b.getRgb()[:3])))
+    plain, on = now[1 if dark else 2], "#202020" if dark else "#FFFFFF"
+    band = QColor(plain)
+    band.setAlpha(64)
+    return dict(accent=plain, accent_hover=mix(plain, on, .1), accent_press=mix(plain, on, .2), band_fill=band, band_border=plain, select=now[2],
+                heat=mix(now[2], "#FFFFFF", .15) if dark else mix(now[1], now[2], .3))
+
+
 class Theme(QObject):
     changed = pyqtSignal()
 
@@ -100,7 +118,7 @@ class Theme(QObject):
     # -- colours -----------------------------------------------------------
     def _apply(self, dark):
         self.dark = dark
-        self._c = {k: QColor(v) for k, v in (DARK if dark else LIGHT).items()}
+        self._c = {k: QColor(v) for k, v in {**(DARK if dark else LIGHT), **recoloured(dark)}.items() if k in DARK}
         self._mica = None
         self._mica_key = None
 
@@ -124,6 +142,7 @@ class Theme(QObject):
                 self._gsettings.connect("changed::color-scheme", lambda *_: self.set_mode(self.mode))
         except Exception:
             self._gsettings = None
+        accent.watch(lambda: self.set_mode(self.mode, force=True))
         self.set_mode(mode, force=True)
 
     def icon_theme(self):

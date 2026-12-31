@@ -274,7 +274,7 @@ export class Acrylic {
         if (glass.place === place)
             return;
         glass.place = place;
-        glass.cut = this._cut(glass.behind, {x, y, width, height}, this._theme.dark ? LOOKS.dark : LOOKS.light,
+        glass.cut = this._cut(glass.behind, {x, y, width, height}, this._look(widget.has_style_class_name('win11-start')),
             glass.radius * scaleFactor(), glass.shadow, glass.cut);
         widget.set_content(new Glass(glass.cut, glass.shadow ? AROUND * scaleFactor() : 0));
     }
@@ -300,7 +300,7 @@ export class Acrylic {
             const f = Math.max(monitor.width / w, monitor.height / h);
             const behind = {texture, width: w * f, height: h * f, x: (monitor.width - w * f) / 2, y: (monitor.height - h * f) / 2};
             const at = {x: 0, y: monitor.height - bar.height, width: bar.width, height: bar.height};
-            bar.set_content(new Glass(this._cut(behind, at, this._theme.dark ? LOOKS.darkBar : LOOKS.lightBar, 0), 0));
+            bar.set_content(new Glass(this._cut(behind, at, this._look(true, true), 0), 0));
             bar.add_style_class_name('acrylic');
             this._theme.repaint(bar);
         });
@@ -390,6 +390,16 @@ export class Acrylic {
             picture = again[i] = this._draw(width, height, pipeline, [0, 0, 1, 1], again[i]);
         }
         return picture;
+    }
+
+    // own: may have the accent colour, as Start and the taskbar.
+    _look(own, bar = false) {
+        const {dark, barColour} = this._theme;
+        if (own && dark && barColour) {
+            const tint = barColour.map(c => c / 255);
+            return {tint, much: 0.8, light: 0.299 * tint[0] + 0.587 * tint[1] + 0.114 * tint[2], even: 0.9};
+        }
+        return dark ? bar ? LOOKS.darkBar : LOOKS.dark : bar ? LOOKS.lightBar : LOOKS.light;
     }
 
     // The part of a blurred picture that lies behind a place, as glass.

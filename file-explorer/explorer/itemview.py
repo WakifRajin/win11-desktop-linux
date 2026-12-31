@@ -1120,7 +1120,7 @@ def drag_pixmap(items, dpr):
         p.setFont(T.font(13, QFont.DemiBold))
         w = max(26, QFontMetrics(p.font()).horizontalAdvance(text) + 16)
         badge = QRectF(55 - w / 2, 48, w, 26)
-        rounded(p, badge, 4, QColor("#0078D4"), QColor("#FFFFFF"))
+        rounded(p, badge, 4, T.select, QColor("#FFFFFF"))
         p.setPen(Qt.white)
         p.drawText(badge, Qt.AlignCenter, text)
     p.end()

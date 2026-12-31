@@ -323,7 +323,7 @@ cd win11-desktop-linux
 ./install.sh
 ```
 
-Then log out and in. `./install.sh --off` installs without switching anything on, and `./install.sh --remove` undoes
+Then log out and in. Run again over an older copy, it leaves the switches as they are. `./install.sh --off` installs without switching anything on, and `./install.sh --remove` undoes
 it all. The apps run from this folder, so keep it. Use either the package or this, not both: a copy from source
 takes priority over the package.
 
@@ -384,6 +384,7 @@ Microsoft. It contains no Microsoft code, fonts or icon files.
 
 ```bash
 python3 desktop/tests/test_update.py
+python3 desktop/tests/test_install.py
 python3 file-explorer/tests/test_ops.py
 python3 file-explorer/tests/test_ui.py
 python3 file-explorer/tests/test_desktop.py

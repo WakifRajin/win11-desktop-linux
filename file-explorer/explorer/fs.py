@@ -490,16 +490,40 @@ def from_urls(urls):
     return [p for p in (f.get_path() for f in files) if p]
 
 
-def trash_dirs():
-    """[(trash dir, top dir)] for the home trash and every mounted volume."""
+def mount_points():
+    """{folder: kind of file system} where another disk or a network folder is connected, also a second view of a folder of this disk."""
+    try:
+        with open("/proc/self/mountinfo", "rb") as f:
+            lines = f.read().splitlines()
+    except OSError:
+        return {}
+
+    def plain(field):
+        return os.fsdecode(re.sub(rb"\\([0-7]{3})", lambda m: bytes([int(m.group(1), 8)]), field))
+    return {plain(words[4]): plain(words[words.index(b"-") + 1]) for words in (line.split() for line in lines)}
+
+
+NETWORK = ("nfs", "nfs4", "cifs", "smb3", "smbfs", "9p", "ceph", "glusterfs", "afs", "fuse.sshfs", "fuse.rclone")
+
+
+def trash_dirs(network=False):
+    """[(trash dir, top dir)] for the home trash and every mounted volume. GLib recycles on any disk that is connected, also one that
+    is not listed as a drive. A server that stopped answering would freeze the window, so network folders are only looked at on request."""
     data = os.environ.get("XDG_DATA_HOME") or os.path.join(HOME, ".local/share")
     out = [(os.path.join(data, "Trash"), "/")]
     uid = os.getuid()
-    for e in Drives.entries():
-        if is_path(e.path) and not e.extra.get("remote"):
-            for t in (os.path.join(e.path, ".Trash", str(uid)), os.path.join(e.path, f".Trash-{uid}")):
-                if os.path.isdir(t) and not os.path.islink(t):
-                    out.append((t, e.path))
+    # Looking into an autofs folder would connect it; the other two are GNOME's own views, where nothing is recycled.
+    never = ("autofs", "fuse.gvfsd-fuse", "fuse.portal", *(() if network else NETWORK))
+    for top, kind in sorted(mount_points().items()):
+        if kind in never:
+            continue
+        for t in (os.path.join(top, ".Trash", str(uid)), os.path.join(top, f".Trash-{uid}")):
+            try:
+                st = os.lstat(t)
+            except OSError:
+                continue
+            if stat.S_ISDIR(st.st_mode) and st.st_uid == uid:       # another user's must not show up as ours
+                out.append((t, top))
     return out
 
 
@@ -539,7 +563,7 @@ def read_trash_info(info_path, top):
 
 def list_trash():
     out = []
-    for t, top in trash_dirs():
+    for t, top in trash_dirs(network=True):
         files, info = os.path.join(t, "files"), os.path.join(t, "info")
         try:
             names = os.listdir(files)
@@ -566,7 +590,7 @@ def list_trash():
 def trashed_since(since):
     """{original path: path inside the trash} for items recycled since a moment, newest winning."""
     best = {}
-    for t, top in trash_dirs():
+    for t, top in trash_dirs(network=True):
         try:
             with os.scandir(os.path.join(t, "info")) as it:
                 new = [(d.stat().st_mtime_ns, d.path) for d in it

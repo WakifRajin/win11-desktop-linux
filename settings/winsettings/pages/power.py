@@ -1,4 +1,6 @@
 """System > Power & battery."""
+import re
+
 from gi.repository import GLib
 from PyQt5.QtCore import QTimer
 from PyQt5.QtGui import QFont
@@ -30,6 +32,15 @@ SESSION_MANAGER = ("org.gnome.SessionManager", "/org/gnome/SessionManager", "org
 
 def span(minutes):
     return f"{minutes} minute{'s' * (minutes != 1)}" if minutes < 60 else f"{minutes // 60} hour{'s' * (minutes != 60)}"
+
+
+def lid_file(path=LID_FILE):
+    """What this program wrote before about the lid."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            return dict(re.findall(r"^(HandleLidSwitch\w*)=([a-z-]+)$", f.read(), re.M))
+    except (OSError, UnicodeError):
+        return {}
 
 
 class Power(Page):
@@ -192,6 +203,7 @@ class Power(Page):
             buttons.row("Pressing the power button will make my PC", "", self.button)
         if laptop:
             self.lid = system.Props(system.SYSTEM, *LOGIN, self)
+            self.lid_written = lid_file()
             for key, title in (("HandleLidSwitch", "On battery, closing the lid will make my PC"), ("HandleLidSwitchExternalPower", "When plugged in, closing the lid will make my PC"),
                                ("HandleLidSwitchDocked", "With an external display or dock, closing the lid will make my PC")):
                 d = DropButton()
@@ -223,13 +235,16 @@ class Power(Page):
             d.set_choices([(k, LID.get(k, k)) for k in offered + ([now] if now not in offered else [])], now)
 
     def set_lid(self, key, value):
-        values = dict(self.lid_values(), **{key: value})
+        # logind may answer with the old values until a restart: what was written last counts for the other two
+        values = dict(self.lid_values(), **self.lid_written)
+        values[key] = value
 
         def done(_, error):
             if error:
                 self.win.complain(error, "What the lid does could not be changed.")
                 self.show_lid()
             else:
+                self.lid_written = values
                 QTimer.singleShot(800, self.lid.refresh)         # logind needs a moment to read its files again
                 if not system.DRY:
                     QTimer.singleShot(2500, lambda: self.lid_values()[key] != value and self.win.tell("Settings", "Restart the PC for this to take effect."))

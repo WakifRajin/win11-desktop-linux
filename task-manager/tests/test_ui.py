@@ -248,6 +248,39 @@ class UI(unittest.TestCase):
         self.assertIn("3 processes will end", seen[0])
         self.assertTrue(until(lambda: not any(map(actions.alive, kids))))
 
+    def test_end_tree_of_a_replaced_process(self):
+        p = spawn("sleep", "76")
+        self.fresh()
+        old = procfs.Proc(p.pid, procfs.start_of(p.pid) - 1)        # as if the number had belonged to another before
+        old.name, seen = "gone", []
+        answer("OK", seen)
+        self.w.end_tree(old)
+        self.assertTrue(until(lambda: seen))
+        self.assertIn("already ended", seen[0])
+        self.assertIsNone(p.poll())
+
+    def test_tree_with_a_system_process_says_it_is_a_tree(self):
+        """Answered with Cancel, and ending is replaced for the test."""
+        p = spawn("sh", "-c", "sleep 77 & sleep 78; true")
+        time.sleep(.2)
+        self.fresh()
+        r, seen, ended = self.pick("details", p.pid), [], []
+        real, critical = self.w._end, actions.is_critical
+        self.w._end = lambda *a: ended.append(a)
+        actions.is_critical = lambda x: x.pid == p.pid
+        try:
+            answer("Cancel", seen)
+            self.w.end_tree(r.obj)
+        finally:
+            self.w._end, actions.is_critical = real, critical
+            for x in actions.tree(self.w.sampler.last.procs, p.pid):
+                if x.pid != p.pid:
+                    actions.send(x.key, 9)          # our own sleeps
+        self.assertIn("process tree", seen[0])
+        self.assertIn("system process", seen[0])
+        self.assertIn("3 processes will end", seen[0])
+        self.assertEqual(ended, [])
+
     def test_system_process_gets_the_strong_question(self):
         """Answered with Cancel, and ending is replaced for the test, so nothing can reach the real process."""
         init, seen, real, ended = self.w.sampler.last.procs[1], [], self.w._end, []

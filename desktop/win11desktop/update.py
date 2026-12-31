@@ -31,6 +31,8 @@ FILES = os.environ.get("WIN11_UPDATE_FILES") or RELEASES + "/download/"
 HELPER = "/usr/share/win11-desktop/install-update"
 NOTES = Path(GLib.get_user_config_dir()) / "win11-desktop/update.json"
 FOLDER = Path(GLib.get_user_cache_dir()) / "win11-desktop"
+# Holds the version that a git copy has fetched but not installed yet. install.sh removes it.
+PENDING = NOTES.parent / "install-pending"
 INSTALLER = "win11-desktop-installer.run"
 MOST = 200 * 1024 * 1024
 DAY = 24 * 3600
@@ -87,7 +89,17 @@ def newer(a, b):
 def offered():
     """The release to update to, from the last look, or None."""
     latest = load().get("latest")
-    return latest if isinstance(latest, dict) and newer(latest.get("version"), version()) else None
+    if not isinstance(latest, dict):
+        return None
+    return latest if newer(latest.get("version"), version()) or unfinished(latest.get("version")) else None
+
+
+def unfinished(release):
+    """Whether this git copy has that version's files, but its installation did not get to the end."""
+    try:
+        return PENDING.read_text(encoding="ascii").strip() == release == version() and kind() == "folder"
+    except (OSError, ValueError):
+        return False
 
 
 def kind():
@@ -231,9 +243,13 @@ def install_folder(release):
     code, text = _run(git + ["merge", "--quiet", "--ff-only", tag])
     if code:
         raise Trouble(f"{parts.ROOT} has commits of its own, so it was left as it is. Update it yourself with git.\n{text[-300:]}")
+    # The files are new from here on, so the version alone would no longer offer it after a failure.
+    PENDING.parent.mkdir(parents=True, exist_ok=True)
+    PENDING.write_text(release["version"] + "\n", encoding="ascii")
     code, text = _run([str(parts.ROOT / "install.sh"), "--off"])
     if code:
         raise Trouble("The new version was fetched, but its installation failed. Run ./install.sh to see why.\n" + text[-400:])
+    PENDING.unlink(missing_ok=True)
 
 
 def install(release, progress=lambda part: None, stopped=lambda: False, ready=lambda: None):
@@ -255,6 +271,10 @@ def install(release, progress=lambda part: None, stopped=lambda: False, ready=la
     if numbers(version()) != numbers(release["version"]):
         raise Trouble("The update did not arrive. Try again, or install it from GitHub.")
     save(told={})
+    try:
+        parts.keep_way_back(forget=False)       # copies the clean-up as the new version has it
+    except OSError as exc:
+        print(exc, file=sys.stderr)
     # The new version starts its own desktop icons; the taskbar follows at the next login.
     _run([parts.command("win11-file-explorer", "file-explorer/file-explorer"), "--desktop-restart"])
 

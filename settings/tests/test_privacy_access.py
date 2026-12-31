@@ -280,6 +280,54 @@ class Pages(unittest.TestCase):
             del win.complain
             G("org.gnome.desktop.remote-desktop.rdp").reset("enable")
 
+    def test_remote_ports(self):
+        apps = {"Secure": ("Secure shell", "22/tcp")}
+        for words, want in ((["allow", "22/tcp"], {22}), (["deny", "Secure"], {22}), (["allow", "from", "10.0.0.22", "to", "any", "port", "3389"], {3389}),
+                            (["allow", "20:30/tcp"], {22}), (["allow", "22/udp"], set()), (["allow", "80"], set())):
+            self.assertEqual(firewalls.remote_ports(words, apps), want, words)
+        self.assertEqual(firewalls.remote_ports_fwd(("service", "ssh")), {22})
+        self.assertEqual(firewalls.remote_ports_fwd(("rich", 'rule port port="3389" protocol="tcp" reject')), {3389})
+
+    def test_closing_a_way_in_use_asks(self):
+        HAS.update(ufw=True, firewalld=False)
+        real = system.fakes["ss"], firewalls.ufw_on, os.environ.pop("SSH_CONNECTION", None)
+        system.fakes["ss"] = lambda a: "0 0 192.168.1.5:22 192.168.1.9:50000\n"
+        firewalls.ufw_on = lambda: True
+        try:
+            page = go("firewall")
+            before = len(system.log)
+            answer({"action": "deny", "what": "port", "port": "22"}, "Cancel")
+            button(page, "Add a rule").click()
+            settle(120)
+            self.assertFalse([x for x in system.log[before:] if x[0] == "pkexec"])
+            from winsettings.pages import connection
+            real_change, changed = connection.change, []
+            connection.change = lambda *a: changed.append(a[2])
+            view = type("V", (), {"win": win, "con": "/c", "kind": "wifi", "dev": type("D", (), {"con": "/c"})(), "values": lambda self, s: {},
+                                  "sync": lambda self: changed.append("back")})()
+            try:
+                answer("Cancel")
+                connection.ConnectionView.set_zone(view, "drop")
+                settle(120)
+                self.assertEqual(changed, ["back"])
+            finally:
+                connection.change = real_change
+            page = go("developers")
+            page.ssh.setChecked(False)
+            answer("Cancel")
+            page.turn_ssh(False)
+            settle(120)
+            self.assertTrue(page.ssh.isChecked())
+            self.assertFalse([x for x in system.log[before:] if x[0] == "pkexec"])
+            answer("Turn off")
+            page.turn_ssh(False)
+            settle(120)
+            self.assertIn(["pkexec", "systemctl", "disable", "--now"], [x[:4] for x in system.log[before:]])
+        finally:
+            system.fakes["ss"], firewalls.ufw_on = real[0], real[1]
+            if real[2] is not None:
+                os.environ["SSH_CONNECTION"] = real[2]
+
     def test_firewalld(self):
         fwd = "org.fedoraproject.FirewallD1"
         system.fakes.update({

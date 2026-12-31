@@ -37,6 +37,8 @@ done
 [[ "$(id -u)" != 0 ]] || die "Start it as yourself, without sudo. It asks for the password when it needs it."
 data="${XDG_DATA_HOME:-${HOME:?}/.local/share}"
 app="${data:?}/win11-desktop/app"
+# An update that was cut off between its two renames left only the version from before. It is the good one.
+[[ -d "$app" || ! -d "$app.old" ]] || mv "$app.old" "$app"
 
 # Which package manager this system is made with. The tools of others may be there too.
 family=other
@@ -66,7 +68,7 @@ agree() {   # QUESTION
 if ((remove)); then
     if [[ -x "$app/install.sh" ]]; then
         "$app/install.sh" --remove
-        rm -rf "${app:?}"
+        rm -rf "${app:?}" "${app:?}.old" "${app:?}.new"
         rmdir "$data/win11-desktop" 2>/dev/null || true
     elif [[ "$family" == apt ]] && dpkg-query -W win11-desktop >/dev/null 2>&1; then
         win11-desktop off || true
@@ -100,6 +102,11 @@ if [[ "$family" == apt && ! -d "$app" ]]; then
     ((!updating)) || die "This is not a copy made by the installer."
     say "Installing the package of version $version."
     chmod 755 "$tmp"            # apt reads it as a user of its own
+    # Over a package that is there already, the person's switches stay as they are.
+    case "$(dpkg-query -W -f='${Status}' win11-desktop 2>/dev/null || true)" in
+    ""|*" not-installed"|*" config-files") ;;
+    *) options=(--off) ;;
+    esac
     command -v gnome-shell >/dev/null || say "This system has no GNOME: File Explorer and Task Manager will work, the taskbar will not."
     wait=()
     ((!yes)) || wait=(-y)
@@ -141,14 +148,18 @@ if ! works; then
     python_works || die "They are installed, but Python does not find them. Is /usr/bin/python3 the Python of your system?"
 fi
 
-# Swapped in whole, so that there is never half a version.
+# Copied in next to the old one first, which may take long: /tmp is often another disk. Then two renames swap them.
 mkdir -p "${app%/*}"
+rm -rf "${app:?}.new"
+if ! { cp -a "$tmp/app" "$app.new" && sync -f "$app.new"; }; then
+    rm -rf "${app:?}.new"
+    die "Your home folder could not be written to. Is the disk full? Nothing was changed."
+fi
 rm -rf "${app:?}.old"
 [[ ! -d "$app" ]] || mv "$app" "$app.old"
-if ! mv "$tmp/app" "$app"; then
-    rm -rf "${app:?}"
+if ! mv "$app.new" "$app"; then
     [[ ! -d "$app.old" ]] || mv "$app.old" "$app"
-    die "Your home folder could not be written to. Is the disk full? Nothing was changed."
+    die "The new version could not be put in place. Nothing was changed."
 fi
 rm -rf "${app:?}.old"
 "$app/install.sh" "${options[@]}"

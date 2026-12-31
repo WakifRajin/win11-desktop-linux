@@ -106,7 +106,10 @@ class Users(Page):
             c.hide()
             self.col.removeWidget(c)
             c.deleteLater()
-        self.cards = [Card(self, a, a["path"] in was_open) for a in accounts]
+        # Somebody must be left who can manage this PC. The one using it is not in this list.
+        admins = [a["path"] for a in accounts if a.get("AccountType") == user.ADMIN]
+        last = admins[0] if len(admins) == 1 and not user.is_admin() else None
+        self.cards = [Card(self, a, a["path"] in was_open, a["path"] == last) for a in accounts]
         for c in self.cards:
             self.col.insertWidget(self.col.indexOf(self.spot), c)
 
@@ -204,6 +207,11 @@ class Users(Page):
             user.set_password(a["path"], "", lambda e: self.done(e, "The password was not reset."))
 
     def set_type(self, a, kind):
+        if kind == user.STANDARD and a.get("AccountType") == user.ADMIN and not self.win.ask(
+                f"Make {name_of(a)} a standard user?", "They can then no longer change the system, install apps or manage accounts.", yes="Change"):
+            self.seen = None
+            self.load()
+            return
         user.set_type(a["path"], kind, lambda e: self.done(e, "The account type was not changed."))
 
     def set_password(self, a):
@@ -247,14 +255,16 @@ class Users(Page):
 
 
 class Card(Expander):
-    def __init__(self, page, a, open_):
+    def __init__(self, page, a, open_, last_admin=False):
         kind = dict(KINDS).get(a.get("AccountType"), "Standard user")
         line = ", ".join([kind] + ["signed in"] * bool(a.get("online")))
         super().__init__("", name_of(a), line, open_=open_, picture=lambda size, dpr: face(a, size, dpr))
         self.account = a
         self.kind = DropButton(KINDS, a.get("AccountType", user.STANDARD))
         self.kind.chosen.connect(lambda v: page.set_type(a, v))
-        self.row("Account type", f"Sign-in name: {a.get('UserName', '')}", self.kind)
+        self.kind.setEnabled(not last_admin)
+        only = ". The only administrator, so this stays" if last_admin else ""
+        self.row("Account type", f"Sign-in name: {a.get('UserName', '')}{only}", self.kind)
         rename = PushButton("Change name")
         rename.clicked.connect(lambda: page.rename(a))
         self.row("Full name", a.get("RealName", ""), rename)
@@ -280,5 +290,6 @@ class Card(Expander):
         self.row("Last sign-in", QLocale().toString(QDateTime.fromSecsSinceEpoch(when), QLocale.ShortFormat) if when > 0 else "Not known")
         gone = PushButton("Remove")
         gone.clicked.connect(lambda: page.remove(a))
-        gone.setEnabled(not a.get("online"))
-        self.row("Account and data", "They have to sign out before the account can be removed" if a.get("online") else "", gone)
+        gone.setEnabled(not a.get("online") and not last_admin)
+        self.row("Account and data", "The only administrator can't be removed" if last_admin else
+                 "They have to sign out before the account can be removed" if a.get("online") else "", gone)

@@ -12,6 +12,7 @@ import * as DND from 'resource:///org/gnome/shell/ui/dnd.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {BarButton} from './buttons.js';
+import {dropRows, endDrops, pin} from './favorites.js';
 import {scaleFactor} from './flyout.js';
 import {glide} from './glide.js';
 import {showAppMenu} from './menus.js';
@@ -70,7 +71,10 @@ class Win11AppButton extends BarButton {
             this.opacity = 90;
             this._bar.preview.hide();
         });
-        this._draggable.connect('drag-end', () => (this.opacity = 255));
+        this._draggable.connect('drag-end', () => {
+            this.opacity = 255;
+            endDrops();
+        });
 
         this.connect('clicked', (_b, button) => this._onClicked(button));
         this.connect('notify::hover', () => this._onHover());
@@ -269,6 +273,7 @@ class Win11AppRow extends St.BoxLayout {
         this._delegate = this;
         this._marker = new St.Widget({style_class: 'win11-drop-marker', visible: false});
         Main.uiGroup.add_child(this._marker);
+        dropRows.add(this);
 
         const queue = () => this._queueUpdate();
         AppFavorites.getAppFavorites().connectObject('changed', queue, this);
@@ -286,6 +291,7 @@ class Win11AppRow extends St.BoxLayout {
         St.TextureCache.get_default().connectObject('icon-theme-changed', () => this._refresh(), this);
         this.connect('notify::allocation', () => this._queueGeometry());
         this.connect('destroy', () => {
+            dropRows.delete(this);
             this._marker.destroy();
             if (this._updateId)
                 GLib.source_remove(this._updateId);
@@ -441,7 +447,7 @@ class Win11AppRow extends St.BoxLayout {
         const from = favorites.getFavorites().findIndex(a => a.get_id() === id);
         GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
             if (from < 0)
-                favorites.addFavoriteAtPos(id, slot);
+                pin(id, slot);
             else if (slot !== from && slot !== from + 1)
                 favorites.moveFavoriteToPos(id, slot > from ? slot - 1 : slot);
             return GLib.SOURCE_REMOVE;

@@ -664,6 +664,8 @@ class Personalize(unittest.TestCase):
         got = understand("B\tRegular\t/b\t\nA\tBold\t/a\t100\nA\tRegular\t/a2\t\n.hidden\tRegular\t/h\t\n")
         self.assertEqual(list(got), ["A", "B"])
         self.assertTrue(got["A"]["mono"] and len(got["A"]["styles"]) == 2)
+        both = understand("A\tRegular\t/a.ttf\t\nA\tRegular\t/a.otf\t\n")
+        self.assertEqual(both["A"]["files"], {"/a.ttf", "/a.otf"})
         self.assertEqual(split_font("Ubuntu Sans 11"), ("Ubuntu Sans", "11"))
 
     def test_start_pins(self):

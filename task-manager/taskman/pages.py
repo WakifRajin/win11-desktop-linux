@@ -120,8 +120,8 @@ def set_totals(table, s):
     """The large percentages in the header."""
     net = 0.0
     for a in s.nets:
-        if a.physical and a.up:
-            net = max(net, 100 * (a.sent + a.received) * 8 / (a.speed or 100e6))
+        if a.physical and a.up and a.speed:      # of a link of unknown speed there is no saying how full it is
+            net = max(net, 100 * (a.sent + a.received) * 8 / a.speed)
     gpus = [c.use for c in s.cards if c.use is not None]
     totals = {"cpu": f"{s.cpu:.0f}%", "mem": f"{100 * s.mem['Used'] / s.mem['MemTotal']:.0f}%", "disk": f"{max((d.active for d in s.disks), default=0):.0f}%",
               "net": f"{min(100, net):.0f}%", "gpu": f"{max(gpus):.0f}%" if gpus else ""}

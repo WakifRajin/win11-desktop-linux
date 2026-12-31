@@ -524,6 +524,26 @@ class Printing(unittest.TestCase):
         for bad in ("ftp://x", "ipp://", "smb://server", "printer.local"):
             self.assertTrue(printing.bad_address(bad), bad)
 
+    def test_apostrophes_in_details(self):
+        d = printing.parse_details("copies=1 printer-info='Bob's \"old\" printer' printer-location=O'Brien printer-is-shared=false marker-names='Black\\ toner,Drum'")
+        self.assertEqual((d["printer-info"], d["printer-location"], d["printer-is-shared"]), ('Bob\'s "old" printer', "O'Brien", "false"))
+        self.assertEqual(d["marker-names"], "Black\\ toner,Drum")
+
+    def test_cancel_all_asks_once(self):
+        real = system.run
+        asked, got = [], []
+
+        def run(args, done=None, write=False, stdin=None):
+            asked.append(args)
+            done("", system.Failed("cancel: Forbidden") if args[0] != "pkexec" and args[-1] != "A-2" else None)
+        system.run = run
+        try:
+            printing.cancel_all(["A-1", "A-2", "A-3"], got.append)
+        finally:
+            system.run = real
+        self.assertEqual([a[-2:] for a in asked if a[0] == "pkexec"], [["A-1", "A-3"]])
+        self.assertEqual((len(asked), got), (4, [None]))
+
     def test_password_only_when_refused(self):
         real = system.run
         said, asked = ["lpadmin: Forbidden"], []

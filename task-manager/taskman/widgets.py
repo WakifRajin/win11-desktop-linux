@@ -279,6 +279,13 @@ class FlatButton(QAbstractButton):
         self.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
         T.changed.connect(self.update)
 
+    def keyPressEvent(self, e):
+        """Enter presses it too, not only Space, as on Windows."""
+        if e.key() in (Qt.Key_Return, Qt.Key_Enter) and not e.isAutoRepeat():
+            self.click()
+        else:
+            super().keyPressEvent(e)
+
     def set_glyph(self, name):
         if name != self.glyph_name:
             self.glyph_name = name
@@ -426,6 +433,13 @@ class LinkButton(QAbstractButton):
         self.setCursor(Qt.PointingHandCursor)
         self.setAttribute(Qt.WA_Hover)
         self.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
+
+    def keyPressEvent(self, e):
+        """Enter presses it too, not only Space, as on Windows."""
+        if e.key() in (Qt.Key_Return, Qt.Key_Enter) and not e.isAutoRepeat():
+            self.click()
+        else:
+            super().keyPressEvent(e)
 
     def sizeHint(self):
         return QSize(QFontMetrics(T.font()).horizontalAdvance(self.text()) + 4, 20)

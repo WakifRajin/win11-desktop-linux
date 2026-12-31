@@ -211,6 +211,42 @@ class Small(unittest.TestCase):
         self.assertTrue(w.get("titlebar-font").startswith("Sans "))
         self.assertFalse(w.get("titlebar-uses-system-font"))
 
+    def test_cancelled_password_is_not_called_removed(self):
+        page = go("temporary-files")
+        settle(300)
+        real = system.as_admin, win.ask
+        system.as_admin = lambda args, done: done("", system.Failed(""))
+        win.ask = lambda *a, **k: True
+        try:
+            page.sizes = {k: 1000 for k in page.lines}
+            page.chosen = lambda: ["crash"]
+            page.scan = lambda: None
+            page.clean()
+            said = page.info.label.text()
+            self.assertIn("Skipped", said)
+            self.assertNotIn("were removed", said)
+        finally:
+            system.as_admin, win.ask = real
+            del page.chosen, page.scan
+
+    def test_microphone_test_that_ends_early(self):
+        page = go("sound")
+        if not getattr(page, "known", False):
+            self.skipTest("no PipeWire on this computer")
+        tools = tempfile.mkdtemp()
+        for name in ("pw-record", "pw-play", "paplay"):
+            with open(os.path.join(tools, name), "w") as f:
+                f.write("#!/bin/sh\nexit 0\n")
+            os.chmod(os.path.join(tools, name), 0o755)
+        real = os.environ["PATH"], system.DRY
+        os.environ["PATH"], system.DRY = tools + ":" + real[0], False
+        try:
+            page.test_mic()
+            settle(1500)
+            self.assertTrue(page.probe.isEnabled())
+        finally:
+            os.environ["PATH"], system.DRY = real
+
     def test_storage_sound_power(self):
         h = G("org.gnome.settings-daemon.plugins.housekeeping")
         page = go("storage")

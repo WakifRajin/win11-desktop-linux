@@ -48,6 +48,8 @@ class Table(SmoothScroller, QAbstractScrollArea):
     header_menu = pyqtSignal(QPoint)
     ROW, GROUP, PAD = 30, 38, 12
 
+    head_at = None          # the column heading the keyboard is on
+
     def __init__(self, name, columns, sort, big_header=False, parent=None):
         super().__init__(parent)
         self.name, self.columns, self.rows = name, columns, []
@@ -217,6 +219,11 @@ class Table(SmoothScroller, QAbstractScrollArea):
             p.drawText(QRect(20, self.head, vw - 40, min(160, vh - self.head)), Qt.AlignCenter | Qt.TextWordWrap, self.empty)
         p.setClipping(False)
         self._paint_head(p, cols, vw, vh)
+        if self.head_at is not None and self.head_at < len(cols):
+            _, x, w = cols[self.head_at]
+            p.setPen(T.accent)
+            p.setBrush(Qt.NoBrush)
+            p.drawRoundedRect(QRectF(x + 1.5, 1.5, w - 3, self.head - 3), 4, 4)
 
     def _heat(self, v):
         c = QColor(T.heat)
@@ -465,6 +472,22 @@ class Table(SmoothScroller, QAbstractScrollArea):
         page = max(1, (self.viewport().height() - self.head) // self.ROW - 1)
         r = self.rows[i] if i is not None else None
         plain = not (e.modifiers() & (Qt.ControlModifier | Qt.AltModifier))
+        # Above the first row are the column headings: Left and Right choose one, Enter or Space sorts by it.
+        if self.head_at is not None:
+            if k in (Qt.Key_Left, Qt.Key_Right):
+                self.head_at = max(0, min(len(self.columns) - 1, self.head_at + (1 if k == Qt.Key_Right else -1)))
+                self._show_column(self.head_at)
+            elif k in (Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space):
+                self.sort_by(self.columns[self.head_at])
+            elif k in (Qt.Key_Down, Qt.Key_Escape):
+                self.head_at = None
+            else:
+                return super().keyPressEvent(e)
+            return self.viewport().update()
+        if plain and k == Qt.Key_Up and self.columns and (not n or i is not None and all(x.header for x in self.rows[:i])):
+            self.head_at = 0
+            self._show_column(0)
+            return self.viewport().update()
         moves = {Qt.Key_Down: 1, Qt.Key_Up: -1, Qt.Key_PageDown: page, Qt.Key_PageUp: -page}
         if n and plain and (k in moves or k in (Qt.Key_Home, Qt.Key_End)):
             if k == Qt.Key_Home:
@@ -502,6 +525,14 @@ class Table(SmoothScroller, QAbstractScrollArea):
         else:
             super().keyPressEvent(e)
 
+    def _show_column(self, at):
+        c, x, w = self.lefts()[at]
+        bar = self.horizontalScrollBar()
+        if x < 0:
+            bar.setValue(bar.value() + x)
+        elif x + w > self.viewport().width():
+            bar.setValue(bar.value() + min(x, x + w - self.viewport().width()))
+
     def keyPressEvent_down(self, i):
         if i + 1 < len(self.rows) and not self.rows[i + 1].header:
             self.select(self.rows[i + 1].id)
@@ -529,6 +560,7 @@ class Table(SmoothScroller, QAbstractScrollArea):
         self.viewport().update()
 
     def focusOutEvent(self, e):
+        self.head_at = None
         super().focusOutEvent(e)
         self.viewport().update()
 

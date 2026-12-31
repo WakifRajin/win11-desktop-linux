@@ -259,7 +259,7 @@ class FontDialog(FluentDialog):
         super().__init__(family, page.win, width=520)
         self.family = family
         names = sorted(entry["styles"], key=style_order)
-        self.files = sorted(set(entry["styles"].values()))
+        self.files = sorted(entry["files"])
         self.preview = Preview()
         self.body.addWidget(self.preview)
         row = QHBoxLayout()
@@ -280,8 +280,10 @@ class FontDialog(FluentDialog):
         QTimer.singleShot(0, lambda: scroll.ensureVisible(0, self.styles.at * Styles.H + Styles.H // 2, 0, 2 * Styles.H))
         where = os.path.dirname(self.files[0])
         self.text(elide(T.font(12), f"{len(self.files)} file{'s' * (len(self.files) != 1)} in {where}", 470, Qt.ElideMiddle), 12, colour="text2", wrap=False)
-        self.mine = all(fonts.own(f) for f in self.files)
+        self.mine = any(fonts.own(f) for f in self.files)
         if self.mine:
+            if not all(fonts.own(f) for f in self.files):
+                self.text("A copy is also installed for everyone on this PC. Uninstalling removes only yours.", 12, colour="text2")
             if shares:
                 self.text(f"Its files also hold: {', '.join(shares[:4])}. Uninstalling removes these too.", 12, colour="text2")
             self.button("Uninstall", "uninstall")
@@ -453,8 +455,7 @@ class Fonts(Page):
         entry = self.families.get(family)
         if not entry:
             return
-        files = set(entry["styles"].values())
-        shares = [f for f, e in self.families.items() if f != family and files & set(e["styles"].values())]
+        shares = [f for f, e in self.families.items() if f != family and entry["files"] & e["files"]]
         d = FontDialog(self, family, entry, shares)
         if d.run() == "uninstall":
             self.uninstall(family, d.files)
@@ -463,8 +464,9 @@ class Fonts(Page):
         if not self.win.ask("Uninstall font", f"Uninstall {family}?", "Its files are removed from your font folder. Apps that use it show another font.", "Uninstall", True):
             return
 
-        def got(_, error):
-            self.status.say(f"{family} was not uninstalled. {error}" if error else f"{family} was uninstalled.", "danger" if error else "ok")
+        def got(removed, error):
+            done = f"{family} was uninstalled." if not error and len(removed) == len(files) else f"Your files of {family} were removed. The copy installed for everyone stays."
+            self.status.say(f"{family} was not uninstalled. {error}" if error else done, "danger" if error else "ok")
             self.load()
         system.work(lambda: fonts.remove(files), got)
 

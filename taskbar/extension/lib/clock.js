@@ -1,6 +1,7 @@
 // The two-line clock and the notification bell, shown inside the top bar's own
 // date button so that its calendar and notification list come along.
 import Clutter from 'gi://Clutter';
+import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import Pango from 'gi://Pango';
@@ -16,6 +17,61 @@ function move(actor, parent) {
     actor.get_parent().remove_child(actor);
     parent.insert_child_at_index(actor, 0);
     actor.visible = visible;
+}
+
+// Windows writes US dates without leading zeros: 1/2/2027. Elsewhere it mostly keeps them.
+function shortDate(now) {
+    const usual = GLib.DateTime.new_local(2000, 1, 2, 0, 0, 0).format('%x').startsWith('01/02/');
+    return usual ? now.format('%x').replace(/\b0(?=\d)/g, '') : now.format('%x');
+}
+
+// GNOME's calendar, written as Windows writes it: days without a leading zero, the year always beside the month,
+// two letters for each weekday, and nothing about world clocks while there are none.
+function dressCalendar(dateMenu) {
+    const calendar = dateMenu._calendar, clocks = dateMenu._clocksItem, clear = dateMenu._messageList?._clearButton;
+    const undo = [];
+    if (calendar?._update && calendar._monthLabel) {
+        const before = calendar._update;
+        const write = () => {
+            const date = GLib.DateTime.new_from_unix_local(calendar._selectedDate.getTime() / 1000);
+            calendar._monthLabel.text = date.format('%OB %Y');
+            calendar._buttons?.forEach(b => (b.label = String(b._date.getDate())));
+            // GNOME makes them starting with today's weekday, so each says itself which one it is.
+            calendar.get_children().filter(x => x.has_style_class_name?.('calendar-day-heading'))
+                .forEach(heading => (heading.text = [...heading.accessible_name].slice(0, 2).join('')));
+        };
+        calendar._update = function () {
+            before.call(this);
+            write();
+        };
+        write();
+        undo.push(() => {
+            delete calendar._update;
+            calendar._buildHeader?.();
+        });
+    }
+    if (clocks?._sync) {
+        const chosen = new Gio.Settings({schema_id: 'org.gnome.shell.world-clocks'});
+        const look = () => {
+            if (!chosen.get_value('locations').n_children())
+                clocks.visible = false;
+            else
+                clocks._sync();
+        };
+        const id = chosen.connect('changed::locations', look);
+        const shown = clocks.connect('notify::visible', () => clocks.visible && look());
+        look();
+        undo.push(() => {
+            chosen.disconnect(id);
+            clocks.disconnect(shown);
+            clocks._sync();
+        });
+    }
+    if (clear?.label === 'Clear') {
+        clear.label = 'Clear all';
+        undo.push(() => (clear.label = 'Clear'));
+    }
+    return () => undo.forEach(step => step());
 }
 
 export class Clock {
@@ -35,6 +91,7 @@ export class Clock {
         this._bell = new St.Icon({style_class: 'win11-bell', y_align: Clutter.ActorAlign.CENTER});
         this.actor.add_child(this._bell);
         dateMenu.insert_child_at_index(this.actor, 0);
+        this._undress = dressCalendar(dateMenu);
 
         const {interfaceSettings} = host.theme;
         dateMenu._clock.connectObject('notify::clock', () => this._update(), this);
@@ -68,7 +125,7 @@ export class Clock {
     _update() {
         const now = GLib.DateTime.new_now_local();
         this._time.text = timeText(this._host.theme.interfaceSettings, now);
-        this._date.text = now.format('%x');
+        this._date.text = shortDate(now);
     }
 
     // Filled from when a notification comes in until the list is opened.
@@ -135,6 +192,7 @@ export class Clock {
         this._restorePlaceholder();
         if (this._area)
             setVertical(this._area, false);
+        this._undress();
         this.actor.destroy();
         this._original.show();
     }
@@ -155,7 +213,7 @@ class Win11SideClock extends St.Button {
         const update = () => {
             const now = GLib.DateTime.new_now_local();
             time.text = timeText(interfaceSettings, now);
-            date.text = now.format('%x');
+            date.text = shortDate(now);
         };
         dateMenu._clock.connectObject('notify::clock', update, this);
         interfaceSettings.connectObject('changed::clock-format', update, this);

@@ -124,13 +124,19 @@ export default class Win11TaskbarExtension extends Extension {
         this.native = null;
         if (this._icons)
             this._tearDown();
-        // The lock screen switches extensions off too, and that is what it is for.
-        if (Main.sessionMode.currentMode !== 'unlock-dialog') {
+        // The lock screen switches extensions off too, and so does GNOME for a moment when another one is
+        // switched off, the tray for one. The guard is for exactly that, so it goes only when this one does.
+        if (Main.sessionMode.currentMode !== 'unlock-dialog' && !this._staysOn()) {
             attempt(() => this.oldIcons?.destroy());
             this.oldIcons = null;
         }
         this._unparkConflicts();
         this.settings = this.borrowed = null;
+    }
+
+    _staysOn() {
+        const has = key => global.settings.get_strv(key).includes(this.uuid);
+        return has('enabled-extensions') && !has('disabled-extensions') && !global.settings.get_boolean('disable-user-extensions');
     }
 
     _tearDown() {

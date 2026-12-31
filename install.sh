@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Installs the Windows 11 Desktop from this folder for the current user. No root needed.
 # The installer from the releases is easier: see README.md.
-#   ./install.sh            install everything and switch it on
+#   ./install.sh            install everything and switch it on; over an older one, the switches stay as they are
 #   ./install.sh --off      install everything, and switch nothing on yet
 #   ./install.sh --remove   go back to the desktop from before and remove it
 # File Explorer, Task Manager and Settings run from this folder, so keep it. The taskbar is copied.
@@ -50,7 +50,7 @@ case "${1:-}" in
     user_systemd stop "$timer.timer"
     rm -f "${units:?}/$timer.timer" "$units/$timer.service" "$units/graphical-session.target.wants/$timer.timer"
     user_systemd daemon-reload
-    rm -f "${XDG_CONFIG_HOME:-$HOME/.config}/win11-desktop/update.json"
+    rm -f "${XDG_CONFIG_HOME:-$HOME/.config}/win11-desktop/update.json" "${XDG_CONFIG_HOME:-$HOME/.config}/win11-desktop/install-pending"
     rmdir "${XDG_CONFIG_HOME:-$HOME/.config}/win11-desktop" 2>/dev/null || true
     rm -f "${bin:?}/win11-taskbar" "${data:?}/win11-desktop/state.json"
     rmdir "$data/win11-desktop" "$data/win11-file-explorer" 2>/dev/null || true
@@ -78,6 +78,11 @@ for app in "${apps[@]}"; do
         exit 1
     fi
 done
+
+# Installed before, so the person has made their choices. The taskbar's command is written last: without it, the
+# first installation did not finish.
+had=0
+if [[ -L "$bin/win11-desktop" ]] && { [[ -e "$bin/win11-taskbar" ]] || ! command -v gnome-shell >/dev/null; }; then had=1; fi
 
 mkdir -p "$data/applications" "$data/icons/hicolor/scalable/apps" "$bin"
 for app in "${apps[@]}"; do
@@ -122,5 +127,7 @@ if command -v gnome-shell >/dev/null; then
     install -m 755 "$here/taskbar/win11-taskbar" "$bin/win11-taskbar"
 fi
 
+# The updater's note that a fetched version still waits to be installed.
+rm -f "${XDG_CONFIG_HOME:-$HOME/.config}/win11-desktop/install-pending"
 echo "Installed. “Windows 11 Desktop” in your apps has a switch for each part."
-[[ "${1:-}" == "--off" ]] || "$bin/win11-desktop" on
+[[ "${1:-}" == "--off" ]] || ((had)) || "$bin/win11-desktop" on

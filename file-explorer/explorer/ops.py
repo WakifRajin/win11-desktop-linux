@@ -20,6 +20,7 @@ from PyQt5.QtCore import QObject, QThread, pyqtSignal
 from gi.repository import Gio, GLib
 
 from . import fs
+from .fs import mount_points
 
 CHUNK = 4 << 20
 
@@ -33,17 +34,25 @@ class OpError(Exception):
 
 
 def flush(folder):
-    """Have the disk that holds folder write down everything it was given."""
+    """Have the disk that holds folder write down everything it was given. Raises OSError when it could not."""
     try:
         fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY)
-    except OSError:
+    except PermissionError:         # a folder that may be written to but not read
+        os.sync()
         return
     try:
-        ctypes.CDLL(None).syncfs(fd)
-    except AttributeError:
-        os.sync()
+        libc = ctypes.CDLL(None, use_errno=True)
+        if not hasattr(libc, "syncfs"):
+            os.sync()
+        elif libc.syncfs(fd):
+            code = ctypes.get_errno()
+            raise OSError(code, os.strerror(code))
     finally:
         os.close(fd)
+
+
+def _as_copied(st):
+    return st.st_ino, st.st_size, st.st_mtime_ns
 
 
 def unique_name(folder, name, is_dir=False, style="copy", taken=()):
@@ -130,7 +139,7 @@ class Job(QThread):
         self._decisions, self._last_emit = {}, 0
         self._skip_all_errors = False
         self.untold = []                        # of the errors, those that nobody was asked about
-        self._late, self._quick = [], set()
+        self._late, self._quick, self._seen, self._mounts = [], set(), {}, None
 
     # -- control, called from the UI thread ---------------------------------
     def cancel(self):
@@ -280,9 +289,12 @@ class Job(QThread):
             real_src, real_dst = os.path.realpath(src), os.path.realpath(os.path.dirname(dst))
             if is_real_dir(src) and (real_dst + "/").startswith(real_src + "/"):
                 raise OpError("The destination folder is a subfolder of the source folder.")
-        conflicts = []
+        conflicts, freed = [], set()
         for src, dst in plan:
-            self._conflicts(src, dst, conflicts)
+            if dst not in freed:            # undoing a rename of several: an earlier step gives this name up
+                self._conflicts(src, dst, conflicts)
+            if self.pairs is not None:
+                freed.add(src)
         if conflicts:
             answer = self._ask(type="conflict", conflicts=conflicts, move=move)
             self._decisions = answer        # {dst: "replace" | "skip" | "both"}
@@ -307,20 +319,34 @@ class Job(QThread):
         """What was moved to another disk goes from the old one only once the other has it for good: until then a stick that is
         pulled out, or a power cut, would take the only copy."""
         late, self._late = self._late, []
-        disks = {}
-        for folder in {folder for _, folder in late if folder}:
-            try:
-                disks[os.stat(folder).st_dev] = folder
-            except OSError:
-                pass
-        for folder in disks.values():
-            flush(folder)
+        if not late:
+            return
+        try:
+            for folder in {os.stat(folder).st_dev: folder for _, folder in late if folder}.values():
+                flush(folder)
+        except OSError as exc:
+            self._tell(late[0][0], f"The other disk could not save what was copied, so nothing was removed here. {explain(exc)}")
+            self._keep([src for src, _ in late])
+            return
+        changed = []
         for src, _ in late:
             try:
-                os.rmdir(src) if is_real_dir(src) else os.unlink(src)
+                if is_real_dir(src):
+                    os.rmdir(src)
+                elif _as_copied(os.lstat(src)) != self._seen.get(src):
+                    changed.append(src)
+                    self._tell(src, "It changed after it was copied, so it was left here. The copy has the older contents.")
+                else:
+                    os.unlink(src)
             except OSError as exc:
                 if exc.errno != errno.ENOTEMPTY:
                     self._tell(src, f"It was copied, but could not be removed here. {explain(exc)}")
+        self._keep(changed)
+
+    def _keep(self, paths):
+        """These are still in the old place: undoing the move must not take them for moved."""
+        if paths:
+            self.moved = [m for m in self.moved if not any(p == m[0] or p.startswith(m[0] + "/") for p in paths)]
 
     def _transfer(self, src, dst, move):
         """True when src was completely transferred."""
@@ -414,11 +440,12 @@ class Job(QThread):
         self._tick()
 
     def _merge(self, src, dst, move):
-        try:
-            names = os.listdir(src)
-        except OSError as exc:
-            self.errors.append((src, explain(exc)))
-            return False
+        names = []
+
+        def read():
+            names[:] = os.listdir(src)
+        if not self._guard(src, read):
+            return self._skip(src)
         ok = True
         for n in names:
             ok = self._transfer(os.path.join(src, n), os.path.join(dst, n), move) and ok
@@ -432,9 +459,11 @@ class Job(QThread):
         self._check()
         self.current = src
         try:
-            mode = os.lstat(src).st_mode
+            before = os.lstat(src)
+            mode = before.st_mode
         except OSError as exc:
-            self.errors.append((src, explain(exc)))
+            if all(path != src for path, _ in self.untold):     # a missing source has been told already
+                self._tell(src, explain(exc))
             return False
         if stat.S_ISDIR(mode):
             if not self._guard(src, lambda: os.mkdir(dst)):
@@ -481,6 +510,7 @@ class Job(QThread):
         self.done_items += 1
         self._tick()
         if remove_source:
+            self._seen[src] = _as_copied(before)
             self._late.append((src, os.path.dirname(dst)))
         return True
 
@@ -585,6 +615,11 @@ class Job(QThread):
         self._check()
         self.current = path
         if is_real_dir(path):
+            if self._mounts is None:
+                self._mounts = mount_points()
+            if os.path.join(os.path.realpath(os.path.dirname(path)), os.path.basename(path)) in self._mounts:
+                self._tell(path, "Another disk or network folder is connected here, so nothing in it was deleted.")
+                return False
             names, ok = [], True
 
             def read():
@@ -788,8 +823,11 @@ Undo = UndoStack()
 def undo_entry_for(job, label=None):
     """What must be done to reverse a finished job, or None."""
     if job.kind in ("move", "restore"):
-        pairs = [(d, s) for s, d, replaced in job.moved]
-        return dict(kind="move", pairs=pairs, label=label or ("Move" if job.kind == "move" else "Restore")) if pairs else None
+        if job.kind == "restore":           # back to the Recycle Bin, which has to note where each came from
+            sources = [d for _, d, _ in job.moved]
+            return dict(kind="trash", sources=sources, label=label or "Restore") if sources else None
+        pairs = [(d, s) for s, d, _ in reversed(job.moved)]      # last first: a later step may have taken an earlier one's name
+        return dict(kind="move", pairs=pairs, label=label or "Move") if pairs else None
     if job.kind in ("copy", "compress", "extract"):
         return dict(kind="trash", sources=list(job.created), label=label or job.kind.capitalize()) if job.created else None
     if job.kind == "trash":

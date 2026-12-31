@@ -147,7 +147,8 @@ def turn_on():
                         f"TryExec={path}\nExec={quoted} --desktop\nIcon=win11-file-explorer\nNoDisplay=true\n")
     pause_others()
     if (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")) and not start():
-        print("The desktop icons did not start. Log out and in again.", file=sys.stderr)
+        turn_off()          # better the other icons than none
+        print("The desktop icons did not start, so your desktop keeps its own. Log out and in, then try again.", file=sys.stderr)
         return 1
     print("File Explorer shows the desktop icons.")
     return 0

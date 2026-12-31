@@ -1,4 +1,5 @@
 """System > Storage, with its temporary files."""
+from PyQt5.QtCore import Qt
 from PyQt5.QtGui import QColor, QFont
 from PyQt5.QtWidgets import QHBoxLayout, QVBoxLayout
 
@@ -13,6 +14,14 @@ from ..common import Panel
 COLOURS = {"apps": "#0F8BDE", "system": "#6C7A89", "documents": "#E8A33D", "pictures": "#C94F9B", "music": "#E0594B", "videos": "#8661C5",
            "downloads": "#2FA36B", "desktop": "#3AA6B9", "temp": "#B0B7BF", "other": "#8D99A6"}
 OPENS = {"documents": "DOCUMENTS", "pictures": "PICTURES", "music": "MUSIC", "videos": "VIDEOS", "downloads": "DOWNLOAD", "desktop": "DESKTOP"}
+
+
+def size_label():
+    """As wide for one size as for another, so that the bars after them start in one line."""
+    label = Label("", 12, "text2")
+    label.setFixedWidth(64)
+    label.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+    return label
 
 
 class Storage(Page):
@@ -34,7 +43,7 @@ class Storage(Page):
         for key, icon, title, text, _ in disk.CATEGORIES:
             r = Row(icon, title, text, link="page" if key in ("apps", "temp") else "out" if key in OPENS else "")
             r.base = text
-            r.size = Label("", 12, "text2")
+            r.size = size_label()
             r.meter = Bar(None, 4, width=150)
             r.put(r.size)
             r.put(r.meter)
@@ -46,7 +55,7 @@ class Storage(Page):
                 r.clicked.connect(lambda k=key: system.open_path(disk.user_folder(OPENS[k]) or disk.HOME))
             self.rows[key] = self.add(r)
         self.other = self.row("folder", "Other", "Other files in your home folder, hidden settings of apps, and files of other users")
-        self.other.size = Label("", 12, "text2")
+        self.other.size = size_label()
         self.other.meter = Bar(None, 4, width=150)
         self.other.put(self.other.size)
         self.other.put(self.other.meter)
@@ -197,17 +206,25 @@ class Temporary(Page):
         self.go.setEnabled(False)
         self.again.setEnabled(False)
         self.sum.setText("Removing files")
-        before = sum(self.sizes[k] for k in what)
-        todo, errors = list(what), []
+        sizes = dict(self.sizes)
+        before = sum(sizes[k] for k in what)
+        todo, errors, skipped, current = list(what), [], [], [None]
 
         def step(*result):
-            if len(result) > 1 and result[1] and str(result[1]):
-                errors.append(str(result[1]))
+            if len(result) > 1 and result[1] is not None:
+                if str(result[1]):
+                    errors.append(str(result[1]))
+                else:           # the password window was cancelled
+                    skipped.append(current[0])
             if not todo:
-                self.info.say(f"Some files could not be removed: {errors[0]}" if errors else f"{size_text(before)} of temporary files were removed.", "caution" if errors else "ok")
+                removed = before - sum(sizes[k] for k in skipped)
+                said = [f"Some files could not be removed: {errors[0]}"] if errors else [f"{size_text(removed)} of temporary files were removed."] if len(skipped) < len(what) else []
+                if skipped:
+                    said.append(f"Skipped because the password was not given: {', '.join(self.lines[k].a.text() for k in skipped)}.")
+                self.info.say(" ".join(said), "caution" if errors or skipped else "ok")
                 self.scan()
                 return
-            key = todo.pop(0)
+            key = current[0] = todo.pop(0)
             if key == "trash":
                 system.run(["gio", "trash", "--empty"], step, write=True)
             elif key == "thumbnails":

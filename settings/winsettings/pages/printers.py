@@ -508,5 +508,4 @@ class Queue(FluentDialog):
         printing.cancel(job, self.did("The document was not cancelled."))
 
     def cancel_all(self):
-        for j in self.found:
-            self.cancel(j["id"])
+        printing.cancel_all([j["id"] for j in self.found], self.did("Not every document was cancelled."))

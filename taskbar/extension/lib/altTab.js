@@ -159,7 +159,8 @@ class Win11Switcher extends SwitcherPopup {
         if (!this._haveModal)
             return;
         const at = this._items[this._selectedIndex];
-        this._items = this._items.filter(i => i.window !== window && !i.group?.windows.includes(window));
+        // A group with one window left is none.
+        this._items = this._items.filter(i => i.window !== window && !(i.group && (i.group.windows.includes(window) || i.group.windows.length < 2)));
         if (this._items.length === 0) {
             this.fadeAndDestroy();
             return;

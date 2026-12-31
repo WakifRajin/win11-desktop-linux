@@ -132,6 +132,10 @@ class Part:
         """Why this part cannot be used here, or an empty text."""
         return ""
 
+    def left_behind(self):
+        """Something of it is still in place although it is off."""
+        return False
+
 
 class Taskbar(Part):
     id, title, icon = "taskbar", "Taskbar", "win11-desktop"
@@ -198,6 +202,11 @@ class Explorer(Part):
                 shell.set_strv("favorite-apps", [leftovers.EXPLORER if p == old else p for p in pins])
                 Gio.Settings.sync()
         return good, text
+
+    def left_behind(self):
+        # “Show in folder” and the Open and Save windows stay when another program later takes the folders.
+        ours = (leftovers.EXPLORER_SERVICE, leftovers.PICKER_SERVICE, leftovers.PICKER_FOLDER, leftovers.PICKER_DROP_IN)
+        return any(os.path.lexists(path) for path in ours)
 
     def off(self):
         leftovers.unpin_explorer()
@@ -326,11 +335,12 @@ def by_id(name):
     return next(p for p in PARTS if p.id == name)
 
 
-def keep_way_back():
-    """See leftovers.py. install.sh --remove does the same itself, so only the package needs this."""
+def keep_way_back(forget=True):
+    """See leftovers.py. install.sh --remove does the same itself, so only the package needs this.
+    With forget off, a way back that is there is only renewed, never taken away: an update may bring a better one."""
     if not PACKAGED:
         return
-    if any(p.is_on() for p in PARTS):
+    if any(p.is_on() or p.left_behind() for p in PARTS) or not forget and leftovers.COPY.exists():
         leftovers.FOLDER.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(HERE / "leftovers.py", leftovers.COPY)
         leftovers.AUTOSTART.parent.mkdir(parents=True, exist_ok=True)
@@ -343,7 +353,7 @@ def keep_way_back():
             "[Desktop Entry]\nType=Application\nName=Windows 11 Desktop clean-up\n"
             "Comment=Brings the old dock back if the Windows 11 Desktop was uninstalled\n"
             f'Exec=/usr/bin/python3 "{path}"\nNoDisplay=true\n')
-    else:
+    elif forget:
         leftovers.AUTOSTART.unlink(missing_ok=True)
         leftovers.COPY.unlink(missing_ok=True)
 

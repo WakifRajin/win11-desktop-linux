@@ -853,7 +853,7 @@ class ExplorerWindow(FluentWindow):
             message(self, "Rename File" if not entry.is_dir else "Rename Folder", str(exc), "error")
         real = [(new, old) for new, old in pairs if new != old]
         if real:
-            ops.Undo.push(dict(kind="move", pairs=real, label="Rename"))
+            ops.Undo.push(dict(kind="move", pairs=real[::-1], label="Rename"))
             self._follow_renames({old: new for new, old in real})
             tab.select_next = [new for new, _ in pairs]
             tab.refresh()

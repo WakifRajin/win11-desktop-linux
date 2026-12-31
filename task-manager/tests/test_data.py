@@ -74,6 +74,45 @@ class Readings(unittest.TestCase):
         self.assertIn("urandom", x.cmdline)
         self.assertGreater(cpu.total, 0)
 
+    def test_an_ended_child_is_not_counted_twice(self):
+        code = ("import os,subprocess,sys,time\n"
+                "c=subprocess.Popen([sys.executable,'-c',\"import os,time\\nf=open(%r,'wb'); f.write(os.urandom(16<<20)); f.flush(); os.fsync(f.fileno())\\nopen(%r,'w')\\ntime.sleep(2)\"])\n"
+                "c.wait(); open(%r,'w'); time.sleep(30)") % (HOME + "/child-load", HOME + "/child-wrote", HOME + "/child-gone")
+        p = spawn(sys.executable, "-c", code)
+
+        def wait_for(path):
+            end = time.time() + 20
+            while not os.path.exists(path):
+                self.assertLess(time.time(), end)
+                time.sleep(.02)
+        wait_for(HOME + "/child-wrote")
+        procs, h = procfs.Processes(), history.History(HOME + "/child.json")
+        app = type("G", (), {"name": "Writer", "icon": ""})()
+
+        def look():
+            found = procs.update()
+            mine = {x.pid: x for x in actions.tree(found, p.pid)}
+            for x in mine.values():
+                x.app = app
+            h.add(mine, {})
+            return mine
+        self.assertEqual(len(look()), 2)
+        wait_for(HOME + "/child-gone")
+        x = look()[p.pid]
+        self.assertGreaterEqual(x.child_write, 16 << 20)        # Linux did hand it to the parent
+        self.assertLess(x.d_disk, 4 << 20)
+        self.assertLess(h.apps["Writer"]["write"], 24 << 20)
+
+    def test_btrfs_is_found_by_its_device(self):
+        line = "33 2 0:35 /@ / rw shared:1 - btrfs /dev/fake-part rw\n34 2 0:5 / /run rw - tmpfs tmpfs rw\n"
+        real_read, real_stat = procfs.read_or, procfs.os.stat
+        procfs.read_or = lambda path, default="": line
+        procfs.os.stat = lambda path: type("S", (), {"st_rdev": os.makedev(259, 3)})()
+        try:
+            self.assertEqual(procfs.mounts(), {"259:3": ["/"], "0:5": ["/run"]})
+        finally:
+            procfs.read_or, procfs.os.stat = real_read, real_stat
+
     def test_other_users_values_are_unknown_not_zero(self):
         if os.getuid() == 0:
             self.skipTest("root sees everything")
@@ -369,6 +408,20 @@ class Actions(unittest.TestCase):
         self.assertEqual(actions.end([key(p.pid)], grace=.4), ([], []))
         self.assertEqual(p.wait(2), -signal.SIGKILL)
 
+    def test_ending_as_administrator_asks_once(self):
+        """The root step, here without root on our own processes."""
+        p = spawn(sys.executable, "-c", "import signal,time\nsignal.signal(15,signal.SIG_IGN)\nopen(%r,'w')\ntime.sleep(60)" % (HOME + "/ready-root"))
+        q = spawn("sleep", "60")
+        while not os.path.exists(HOME + "/ready-root"):
+            time.sleep(.02)
+        asked, real = [], actions._pkexec
+        actions._pkexec = lambda *a: (asked.append(a), subprocess.run(a, timeout=10))
+        try:
+            self.assertEqual(actions.end([key(p.pid), key(q.pid)], grace=.4, as_root=True), ([], []))
+        finally:
+            actions._pkexec = real
+        self.assertEqual((len(asked), p.wait(2), q.wait(2)), (1, -signal.SIGKILL, -signal.SIGTERM))
+
     def test_a_reused_number_is_left_alone(self):
         p = spawn("sleep", "60")
         pid, start = key(p.pid)
@@ -418,7 +471,7 @@ class Actions(unittest.TestCase):
         """The part that runs as root, here without root and on our own process."""
         p = spawn("sleep", "60")
         pid, start = key(p.pid)
-        run = lambda s: subprocess.run(["/bin/sh", "-c", actions.ROOT_SIGNAL, "sh", "TERM", f"{pid}:{s}"])     # noqa: E731
+        run = lambda s: subprocess.run(["/bin/sh", "-c", actions.ROOT_END, "sh", "5", f"{pid}:{s}"], timeout=10)     # noqa: E731
         run(start - 1)
         time.sleep(.1)
         self.assertIsNone(p.poll())

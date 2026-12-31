@@ -378,6 +378,10 @@ class PowerPages(unittest.TestCase):
         args = sent(before)[0]
         self.assertEqual((args[:3], args[-3:]), (["pkexec", "sh", "-c"], ["suspend", "ignore", "ignore"]))
         self.assertIn("HandleLidSwitchExternalPower", args[3])
+        settle(100)
+        before = len(system.log)
+        control(page, "With an external display or dock, closing the lid will make my PC", DropButton).chosen.emit("lock")
+        self.assertEqual(sent(before)[0][-3:], ["suspend", "ignore", "lock"], "the first change is kept, though logind still says otherwise")
         self.assertIn(("hibernate", "Hibernate"), control(page, "Pressing the power button will make my PC", DropButton).choices)
         G(POWER).set("sleep-inactive-battery-type", "suspend")
         control(page, "On battery power, when that time is up", DropButton).chosen.emit("hibernate")

@@ -107,7 +107,9 @@ class Firewall(Page):
         if value == "allow" and not self.win.ask("Allow all incoming connections?", "Every open port of this PC will be reachable, unless a rule blocks it.", yes="Allow", danger=True):
             self.policy.set_value(firewalls.ufw_policy())
             return
-        self.admin(["ufw", "default", value, "incoming"], lambda _: self.policy.set_value(value))
+        careful(self.win, firewalls.REMOTE if value != "allow" and firewalls.ufw_on() is not False else (),
+                lambda: self.admin(["ufw", "default", value, "incoming"], lambda _: self.policy.set_value(value)),
+                lambda: self.policy.set_value(firewalls.ufw_policy()))
 
     def read_rules(self):
         def got(text):
@@ -130,13 +132,16 @@ class Firewall(Page):
 
     def remove_rule(self, words):
         title, text = firewalls.rule_text(words)
-        if not self.win.ask("Remove this rule?", f"{title}. {text}.", yes="Remove"):
-            return
 
         def done(_):
             self.rules.remove(words)
             self.show_rules()
-        self.admin(firewalls.ufw_delete(words), done, "The rule was not removed.")
+
+        def ask(cut):
+            if self.win.ask("Remove this rule?", f"{title}. {text}. {cut}".strip(), yes="Remove", danger=bool(cut)):
+                self.admin(firewalls.ufw_delete(words), done, "The rule was not removed.")
+        closes = words[0] in ("allow", "limit") and firewalls.ufw_on() is not False and firewalls.ufw_policy() != "allow"
+        warning(firewalls.remote_ports(words, firewalls.ufw_apps()) if closes else (), ask)
 
     def add_ufw_rule(self):
         apps = firewalls.ufw_apps()
@@ -152,7 +157,9 @@ class Firewall(Page):
                 self.show_rules()
             if self.rules is None:
                 self.list.set_text("The rule was added. “Show rules” lists all of them.")
-        self.admin(["ufw", *(["prepend"] if first else []), *words], done, "The rule was not added.")
+        closes = first and firewalls.ufw_on() is not False
+        careful(self.win, firewalls.remote_ports(words, apps) if closes else (),
+                lambda: self.admin(["ufw", *(["prepend"] if first else []), *words], done, "The rule was not added."))
 
     # ---------------------------------------------------------------------- firewalld
     def build_firewalld(self):
@@ -164,7 +171,8 @@ class Firewall(Page):
         self.zone.chosen.connect(self.pick_zone)
         self.zone_row = self.row("globe", "Zone shown below", "", self.zone)
         self.default = DropButton()
-        self.default.chosen.connect(lambda v: self.fwd("", "setDefaultZone", GLib.Variant("(s)", (v,))))
+        self.default.chosen.connect(self.set_default_zone)
+        self.used_zones, self.default_zone = set(), None
         self.default_row = self.row("check", "Default zone", "For networks that no other zone is set for", self.default)
         self.target = DropButton([("default", "Block (default)"), ("%%REJECT%%", "Refuse"), ("DROP", "Ignore"), ("ACCEPT", "Allow")])
         self.target.chosen.connect(self.set_target)
@@ -195,12 +203,14 @@ class Firewall(Page):
                 return
 
             def default(name, _):
+                self.default_zone = name
                 self.default.set_choices([(z, z) for z in names], name)
                 if self.zone_name not in names:
                     self.zone_name = name
                 self.zone.set_choices([(z, z) for z in names], self.zone_name)
 
                 def active(found, _):
+                    self.used_zones = set(found or {})
                     used = [f"{z}: {', '.join(v.get('interfaces', []) + v.get('sources', []))}" for z, v in (found or {}).items()]
                     self.zone_row.set_text("In use — " + "; ".join(used) if used else "No zone is in use")
                 self.ask_fwd("zone", "getActiveZones", None, active)
@@ -253,10 +263,30 @@ class Firewall(Page):
             self.fwd("config.zone", method, args, then, path=value[0] if value else "/", quiet=("ALREADY_ENABLED", "NOT_ENABLED"))
         self.fwd("config", "getZoneByName", GLib.Variant("(s)", (self.zone_name,)), at, path="/org/fedoraproject/FirewallD1/config")
 
+    def in_use(self, ports):
+        """ports, if the zone shown is one that something comes in through; else none."""
+        return ports if self.zone_name == self.default_zone or self.zone_name in self.used_zones else ()
+
+    def set_default_zone(self, name):
+        careful(self.win, firewalls.REMOTE if name in ("block", "drop") else (),
+                lambda: self.fwd("", "setDefaultZone", GLib.Variant("(s)", (name,))), self.load_zones)
+
     def change_zone(self, rule, add):
         kind, rest = rule[0], rule[1:]
-        if not add and not self.win.ask("Remove this rule?", " ".join(rule_words(rule)), yes="Remove"):
+        blocks = kind == "rich" and rest[0].rstrip().endswith(("reject", "drop"))
+        closes = blocks if add else not blocks
+        ports = self.in_use(firewalls.remote_ports_fwd(rule)) if closes else ()
+        if add:
+            careful(self.win, ports, lambda: self.send_zone(rule, add))
             return
+
+        def ask(cut):
+            if self.win.ask("Remove this rule?", f"{' '.join(rule_words(rule))} {cut}".strip(), yes="Remove", danger=bool(cut)):
+                self.send_zone(rule, add)
+        warning(ports, ask)
+
+    def send_zone(self, rule, add):
+        kind, rest = rule[0], rule[1:]
         method = ("add" if add else "remove") + {"service": "Service", "port": "Port", "rich": "RichRule"}[kind]
         now = GLib.Variant("(s" + "s" * len(rest) + ("i)" if add else ")"), (self.zone_name, *rest, *((0,) if add else ())))
         kept = GLib.Variant("(" + "s" * len(rest) + ")", tuple(rest))
@@ -279,7 +309,8 @@ class Firewall(Page):
         if value == "ACCEPT" and not self.win.ask("Allow all incoming connections?", "Every open port of this PC will be reachable in this zone.", yes="Allow", danger=True):
             self.load_zone()
             return
-        self.permanent("setTarget", GLib.Variant("(s)", (value,)), lambda _: self.fwd("", "reload", None))
+        careful(self.win, self.in_use(firewalls.REMOTE) if value != "ACCEPT" else (),
+                lambda: self.permanent("setTarget", GLib.Variant("(s)", (value,)), lambda _: self.fwd("", "reload", None)), self.load_zone)
 
 
 def rule_words(rule):
@@ -311,21 +342,50 @@ def rule_form(win, apps, app_label, both):
     return form.run()
 
 
-def remote_use(done):
-    """done(sentences) about ways into this PC that are in use and that a firewall may close."""
-    uses = []
+def remote_ways(done):
+    """done(open, on): what says that SSH (22) and Remote Desktop (3389) have a session now, and are turned on."""
+    now, on = {}, {}
     if os.environ.get("SSH_CONNECTION"):
-        uses.append("You are connected to this PC through SSH.")
+        now[22] = "You are connected to this PC through SSH."
     if G("org.gnome.desktop.remote-desktop.rdp").get("enable"):
-        uses.append("Remote Desktop is turned on.")
+        on[3389] = "Remote Desktop is turned on."
 
     def sessions(text, error):
-        if (text or "").strip() and not os.environ.get("SSH_CONNECTION"):
-            uses.append("A remote session is open right now.")
+        ports = {words[2].rsplit(":", 1)[-1] for words in map(str.split, (text or "").splitlines()) if len(words) > 3}
+        if "22" in ports:
+            now.setdefault(22, "Someone is connected to this PC through SSH right now.")
+        if "3389" in ports:
+            now[3389] = "A Remote Desktop session is open right now."
 
         def server(text, error):
             if "active" in (text or "").split():
-                uses.append("The SSH server is running.")
-            done(uses)
+                on[22] = "The SSH server is running."
+            done(now, on)
         system.run(["systemctl", "is-active", "ssh", "sshd", "ssh.socket", "sshd.socket"], server)
     system.run(["ss", "-Htn", "state", "established", "( sport = :22 or sport = :3389 )"], sessions)
+
+
+def remote_use(done):
+    """done(sentences) about ways into this PC that are in use and that a firewall may close."""
+    remote_ways(lambda now, on: done([*now.values(), *on.values()]))
+
+
+def warning(ports, then):
+    """then(text): what to tell before these ports are closed, "" when none of them is in use."""
+    def have(now, on):
+        uses = [found[p] for found in (now, on) for p in sorted(ports) if p in found]
+        then(f"{' '.join(uses)} This change may cut these connections off." if uses else "")
+    if ports:
+        remote_ways(have)
+    else:
+        then("")
+
+
+def careful(win, ports, go, back=lambda: None):
+    """go() at once, unless that may close a way into this PC that is in use: then it is asked first."""
+    def have(text):
+        if text and not win.ask("Cut off remote access?", text, yes="Continue", danger=True):
+            back()
+        else:
+            go()
+    warning(ports, have)

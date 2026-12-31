@@ -21,6 +21,7 @@ class Collector(QObject):
 
     def __init__(self, history_path=None):
         super().__init__()
+        self.wifi = {}      # Wi-Fi adapter -> (when it was asked, its speed)
         self.history_path = history_path
         self.windows = None
 
@@ -62,9 +63,21 @@ class Collector(QObject):
         s.cpu, s.cpu_kernel, s.cores, s.speed = self.cpu.total, self.cpu.kernel, list(self.cpu.cores), self.cpu.speed()
         s.threads, s.files, s.uptime = procfs.load_average_threads(), procfs.open_files(), procfs.uptime()
         s.mem, s.disks, s.nets, s.cards = procfs.memory(), list(self.disks.all.values()), list(self.net.all.values()), self.graphics.cards
+        for card in s.nets:
+            if card.wifi and card.up:
+                card.speed = self.wifi_speed(card.name)
         s.windows_ok, s.windows_why, s.net_failed = self.windows.ok, self.windows.why, self.traffic.failed
         s.cost = time.thread_time() - cost
         self.ready.emit(s)
+
+    def wifi_speed(self, name):
+        """The rate of the Wi-Fi link in bits per second, which only NetworkManager tells. Asked every few seconds."""
+        from .performance import wifi_details      # it imports this module
+        asked, speed = self.wifi.get(name, (-60, None))
+        if time.monotonic() - asked > 5:
+            speed = wifi_details(name).get("bitrate")
+            self.wifi[name] = time.monotonic(), speed
+        return speed
 
     @pyqtSlot()
     def forget_history(self):

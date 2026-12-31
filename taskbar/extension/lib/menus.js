@@ -9,6 +9,7 @@ import * as AppFavorites from 'resource:///org/gnome/shell/ui/appFavorites.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as SystemActions from 'resource:///org/gnome/shell/misc/systemActions.js';
 
+import {pin, unpin} from './favorites.js';
 import {ContextMenu, pointerAnchor} from './flyout.js';
 import {windowsOf} from './apps.js';
 
@@ -122,7 +123,7 @@ export function showAppMenu(host, app, source, {fromTaskbar = false, start = nul
         }
         const pinned = favorites.isFavorite(id);
         menu.add(pinned ? 'Unpin from taskbar' : 'Pin to taskbar', pinned ? 'list-remove-symbolic' : 'view-pin-symbolic',
-            () => pinned ? favorites.removeFavorite(id) : favorites.addFavorite(id));
+            () => pinned ? unpin(id) : pin(id));
         if (lookup('org.gnome.Software.desktop'))
             menu.add('App details', 'help-about-symbolic', act(() => showDetails(id)));
     }

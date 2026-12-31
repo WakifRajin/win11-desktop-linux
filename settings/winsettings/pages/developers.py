@@ -6,6 +6,7 @@ from PyQt5.QtWidgets import QApplication
 from .. import devtools, grd, machine, system
 from ..controls import DropButton, Page, Switch
 from ..widgets import FlatButton
+from .firewall import remote_ways
 
 
 class Developers(Page):
@@ -104,15 +105,19 @@ class Developers(Page):
         system.run(["systemctl", "list-unit-files", "--no-legend", "--no-pager", *devtools.UNITS], listed)
 
     def turn_ssh(self, on):
-        if on:
-            if not self.win.ask("Turn on the SSH server?", "Anyone on the network who knows an account’s password can then sign in to this PC and run commands.", yes="Turn on"):
-                return self.ssh.setChecked(False)
-            args = ["systemctl", "enable", "--now", devtools.unit_to_start(self.units)]
-        else:
-            args = ["systemctl", "disable", "--now", *(self.units or ["ssh.service"])]
-
         def done(_, error):
             self.win.complain(error, "The SSH server was not changed.")
             self.keys_read = False
             self.load_ssh()
-        system.as_admin(args, done)
+
+        def off(now, _):
+            if 22 in now and not self.win.ask("Turn off the SSH server?", f"{now[22]} After this, nobody can sign in again from another computer until the server is turned on on this PC.", yes="Turn off", danger=True):
+                return self.ssh.setChecked(True)
+            system.as_admin(["systemctl", "disable", "--now", *(self.units or ["ssh.service"])], done)
+
+        if on:
+            if not self.win.ask("Turn on the SSH server?", "Anyone on the network who knows an account’s password can then sign in to this PC and run commands.", yes="Turn on"):
+                return self.ssh.setChecked(False)
+            system.as_admin(["systemctl", "enable", "--now", devtools.unit_to_start(self.units)], done)
+        else:
+            remote_ways(off)

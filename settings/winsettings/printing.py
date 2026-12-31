@@ -1,7 +1,6 @@
 """Printers and scanners through the CUPS commands and SANE. No widgets in here."""
 import os
 import re
-import shlex
 from urllib.parse import quote, unquote, urlsplit
 
 from . import system
@@ -182,18 +181,43 @@ def admin(args, done):
     """Members of the printer administrators may do it directly; others are asked for a password. done(error)"""
     command = [exe(args[0])] + list(args[1:])
 
-    def first(_, error):
+    def first(error):
         if error and refused(error):
             system.as_admin(command, lambda t, e: done(e))
         else:
             done(error)
+    as_user(command, first)
+
+
+def as_user(command, done):
     # Without a terminal of its own, CUPS cannot stop to ask for a password on one that nobody sees.
     alone = ["setsid", "-w"] if not system.DRY and command[0] not in system.fakes and system.has("setsid") else []
-    system.run(alone + command, first, write=True)
+    system.run(alone + command, lambda _, e: done(e), write=True)
 
 
 def cancel(job, done):
     admin(["cancel", job], done)
+
+
+def cancel_all(jobs, done):
+    """One password window at most: each is tried as this user, then those that were refused go together."""
+    left, locked, errors = set(jobs), set(), []
+
+    def tried(job, error):
+        if error and refused(error):
+            locked.add(job)
+        elif error:
+            errors.append(error)
+        left.discard(job)
+        if left:
+            return
+        other = errors[0] if errors else None
+        if locked:
+            system.as_admin([exe("cancel"), *(j for j in jobs if j in locked)], lambda t, e: done(e or other))
+        else:
+            done(other)
+    for job in jobs:
+        as_user([exe("cancel"), job], lambda e, job=job: tried(job, e))
 
 
 def hold(job, on, done):
@@ -233,11 +257,10 @@ def details(name, done):
 
 
 def parse_details(text):
-    try:
-        words = shlex.split(text)
-    except ValueError:
-        return {}
-    return dict(w.split("=", 1) for w in words if "=" in w)
+    """`lpoptions -p` puts quotes around a value with spaces, and leaves the quotes inside it as they are."""
+    # So a quoted value ends only at a quote that the next option or the end follows.
+    found = re.findall(r"""([^\s=]+)(?:=('.*?'(?=\s+[A-Za-z][\w.-]*(?:=|\s|$)|\s*$)|\S*))?""", text.strip())
+    return {k: v[1:-1] if len(v) > 1 and v[0] == v[-1] == "'" else v for k, v in found}
 
 
 def supplies(d):

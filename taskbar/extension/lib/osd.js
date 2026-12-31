@@ -53,7 +53,7 @@ export class Osd {
         theme.track(box);
         places.forEach(([c]) => (c.work_area = true));      // above the taskbar
         this._redraw.watch(icon);
-        acrylic?.behind(box, {within: osd, away: () => box.translation_y});
+        acrylic?.behind(box, {within: osd});
 
         const {setLevel, show, _hide: hide} = osd;
         osd.setLevel = value => {

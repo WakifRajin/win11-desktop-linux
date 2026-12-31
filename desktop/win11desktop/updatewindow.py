@@ -172,7 +172,8 @@ class UpdateWindow(FluentDialog):
 
     def offer(self):
         size = update.file_of(self.new).get("size", 0)
-        what = f"You have version {update.version()}." + (f" The download is {max(1, round(size / 1024))} KB." if size else "")
+        fetched = self.new["version"] == update.version()      # a git copy whose installation failed
+        what = ("Its files are here, but its installation did not finish." if fetched else f"You have version {update.version()}.") + (f" The download is {max(1, round(size / 1024))} KB." if size else "")
         if update.kind() == "copy":
             self.say(f"Version {self.new['version']} is available", what + " This copy cannot update itself; get the new one from GitHub.", self.page)
         else:

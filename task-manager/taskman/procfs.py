@@ -62,7 +62,8 @@ class Proc:
     """One process. Rates are None when Linux does not let us read them."""
     __slots__ = ("pid", "start", "ppid", "comm", "name", "uid", "state", "nice", "rt", "threads", "ticks", "rss", "mem", "virt",
                  "argv", "cmdline", "exe", "cgroup", "kernel", "cpu", "read_total", "write_total", "disk_read", "disk_write", "disk",
-                 "net", "net_in", "net_out", "gpu", "gpu_engine", "gpu_mem", "seen", "d_ticks", "d_disk", "app")
+                 "net", "net_in", "net_out", "gpu", "gpu_engine", "gpu_mem", "seen", "d_ticks", "d_disk", "app",
+                 "before", "child_read", "child_write")
 
     def __init__(self, pid, start):
         self.pid, self.start = pid, start
@@ -74,6 +75,8 @@ class Proc:
         self.read_total = self.write_total = self.disk_read = self.disk_write = self.disk = None
         self.net = self.net_in = self.net_out = self.gpu = self.gpu_mem = None
         self.d_ticks = self.d_disk = 0
+        self.before = (None, None)
+        self.child_read = self.child_write = 0      # of this reading's counters, what ended children handed over
         self.app = None
 
     @property
@@ -177,6 +180,7 @@ class Processes:
                 self._disk(p, new, span)
             p.seen += 1
             alive[pid] = p
+        self._reaped(alive, span)
         self.all = alive
         return alive
 
@@ -189,25 +193,60 @@ class Processes:
             pass
 
     def _disk(self, p, new, span):
+        p.child_read = p.child_write = 0
         if p.uid != ME and ME != 0:
             p.read_total = p.write_total = p.disk_read = p.disk_write = p.disk = None
             p.d_disk = 0
             return
+        p.before = (None, None) if new else (p.read_total, p.write_total)
         try:
-            io = dict(line.split(": ") for line in read(f"/proc/{p.pid}/io", 512).splitlines())
-            r, w = int(io["read_bytes"]), max(0, int(io["write_bytes"]) - int(io["cancelled_write_bytes"]))
+            r, w = self._io(p.pid)
         except (OSError, ValueError, KeyError):
-            p.read_total = p.write_total = p.disk_read = p.disk_write = p.disk = None
+            # The last counters are kept: a process that is ending can no longer be read, and they are needed then.
+            p.disk_read = p.disk_write = p.disk = None
             p.d_disk = 0
             return
-        if new or not span or p.read_total is None:
+        self._rates(p, r, w, span)
+
+    def _io(self, pid):
+        io = dict(line.split(": ") for line in read(f"/proc/{pid}/io", 512).splitlines())
+        return int(io["read_bytes"]), max(0, int(io["write_bytes"]) - int(io["cancelled_write_bytes"]))
+
+    def _rates(self, p, r, w, span, ended=(0, 0)):
+        """ended: the counters of children that are gone, which Linux has added to this process's own."""
+        if not span or p.before[0] is None:
             p.disk_read = p.disk_write = 0.0
             p.d_disk = 0
         else:
-            dr, dw = max(0, r - p.read_total), max(0, w - p.write_total)
+            dr, dw = max(0, r - p.before[0]), max(0, w - p.before[1])
+            p.child_read, p.child_write = min(dr, ended[0]), min(dw, ended[1])
+            dr, dw = dr - p.child_read, dw - p.child_write
             p.disk_read, p.disk_write, p.d_disk = dr / span, dw / span, dr + dw
         p.disk = p.disk_read + p.disk_write
         p.read_total, p.write_total = r, w
+
+    def _reaped(self, alive, span):
+        """Takes what ended processes had read and written off the rates of the parents that now carry it."""
+        ended = {}
+        for pid, p in self.all.items():
+            if alive.get(pid) is p or p.read_total is None:
+                continue
+            up, passed = p.ppid, {pid}
+            while up in self.all and alive.get(up) is not self.all[up] and up not in passed:     # the parent ended too
+                passed.add(up)
+                up = self.all[up].ppid
+            if up in alive:
+                r, w = ended.get(up, (0, 0))
+                ended[up] = r + p.read_total, w + p.write_total
+        for pid, gone in ended.items():
+            p = alive[pid]
+            if p.disk is None:
+                continue
+            try:
+                r, w = self._io(pid)        # again: a child may have ended after the parent was first read
+            except (OSError, ValueError, KeyError):
+                r, w = p.read_total, p.write_total
+            self._rates(p, r, w, span, gone)
 
 
 # ---------------------------------------------------------------------- the computer
@@ -318,7 +357,14 @@ def mounts():
     for line in read_or("/proc/self/mountinfo").splitlines():
         f = line.split(" ")
         if f[3] == "/" or not f[4].startswith(("/snap", "/var/snap")):
-            out.setdefault(f[2], []).append(unescape(f[4]))
+            dev, source = f[2], unescape(f[f.index("-") + 2])
+            if dev.startswith("0:") and source.startswith("/dev/"):         # btrfs gives a number of its own, not the disk's
+                try:
+                    n = os.stat(source).st_rdev
+                    dev = f"{os.major(n)}:{os.minor(n)}" if n else dev
+                except OSError:
+                    pass
+            out.setdefault(dev, []).append(unescape(f[4]))
     return {k: sorted(set(v), key=len) for k, v in out.items()}
 
 

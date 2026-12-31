@@ -2,12 +2,13 @@
 from gi.repository import GLib
 from PyQt5.QtWidgets import QVBoxLayout, QWidget
 
-from .. import catalog, nmedit, system
+from .. import catalog, firewalls, nmedit, system
 from ..controls import GAP, Expander, Row, Switch, ask_text
 from ..forms import Facts, Form
 from ..net import AP, ETHERNET, WIFI, N, addresses
 from ..nmedit import V
 from ..widgets import FlatButton, FluentMenu
+from .firewall import careful
 from .netbase import NetPage, change, discard, dns_form, dns_text, drop_list, ip_form, ip_text, push, routes_form, show_key, sign_in_form
 
 PRIORITY = [(100, "Highest"), (10, "High"), (0, "Normal"), (-10, "Low")]
@@ -46,7 +47,7 @@ class ConnectionView(QWidget):
         self.lay.setContentsMargins(0, 0, 0, 0)
         self.lay.setSpacing(GAP)
         self.auto = self._switch("Connect automatically when in range" if kind == "wifi" else "Connect automatically", "", "connection", "autoconnect", "b", True, "wifi" if kind == "wifi" else "plug")
-        self.zone = drop_list([], "", lambda v: self.put({"connection": {"zone": V("s", v) if v else None}}))
+        self.zone = drop_list([], "", self.set_zone)
         self.zone_row = self._add(Row("shield", "Network profile type", "What the firewall lets in while you are connected to this network", self.zone))
         self.zone_row.hide()
         self.sign = self._add(Row("key", "Sign-in settings" if kind == "wifi" else "Authentication settings", "", push("Edit", self.edit_sign_in)))
@@ -191,6 +192,13 @@ class ConnectionView(QWidget):
         name = ask_text(self.win, "Rename this connection", "The name in the list of connections. The network itself keeps its name.", self.values("connection").get("id", ""), "Save")
         if name:
             self.put({"connection": {"id": V("s", name)}}, False)
+
+    def set_zone(self, zone):
+        con = self.con
+        in_use = bool(self.dev and self.dev.con == con) or bool(self.of_vpn() if self.kind == "vpn" else ())
+        closes = zone in ("block", "drop") or (self.values("connection").get("zone") == "trusted" and zone != "trusted")
+        careful(self.win, firewalls.REMOTE if in_use and closes else (),
+                lambda: change(self.win, con, {"connection": {"zone": V("s", zone) if zone else None}}, True), self.sync)
 
     def set_random(self, kind):
         self.put({self.main: nmedit.own_address(kind)}, False)

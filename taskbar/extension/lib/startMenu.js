@@ -16,6 +16,7 @@ import * as UserWidget from 'resource:///org/gnome/shell/ui/userWidget.js';
 import {dragOut} from './dragOut.js';
 import {ContextMenu, Flyout, riseBehind, scaleFactor} from './flyout.js';
 import {glide} from './glide.js';
+import {pin, unpin} from './favorites.js';
 import {addPowerItems, lookup, openApp, openSettings, pageOf, SETTINGS, settingsApp, showAppMenu, taskManager} from './menus.js';
 import {SettingsSearch} from './settingsSearch.js';
 import {StartApps} from './startApps.js';
@@ -710,9 +711,9 @@ class SearchPage {
         const pinned = favorites.isFavorite(id);
         action(pinned ? 'Unpin from taskbar' : 'Pin to taskbar', pinned ? 'list-remove-symbolic' : 'view-pin-symbolic', () => {
             if (pinned)
-                favorites.removeFavorite(id);
+                unpin(id);
             else
-                favorites.addFavorite(id);
+                pin(id);
             this._showDetail(result);
         });
         const onStart = this._start.isPinned(id);

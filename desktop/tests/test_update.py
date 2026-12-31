@@ -226,6 +226,7 @@ class Folder(unittest.TestCase):
         for f in (self.origin, self.copy):
             shutil.rmtree(f, ignore_errors=True)
         (HOME / "installed").unlink(missing_ok=True)
+        update.PENDING.unlink(missing_ok=True)
         self.origin.mkdir()
         self.git(self.origin, "init", "-qb", "main")
         self.commit("1.0.0")
@@ -243,6 +244,19 @@ class Folder(unittest.TestCase):
         self.assertEqual(update.kind(), "folder")
         update.install(update.look())
         self.assertEqual(update.version(), "1.1.0")
+        self.assertEqual((HOME / "installed").read_text(), "1.1.0\n--off\n")
+        self.assertIsNone(update.offered())
+
+    def test_a_failed_installation_is_offered_again(self):
+        new, run = update.look(), update._run
+
+        def fails(args, **more):
+            return (1, "Missing packages.") if args[0].endswith("install.sh") else run(args, **more)
+        with mock.patch.object(update, "_run", fails), self.assertRaisesRegex(update.Trouble, "installation failed"):
+            update.install(new)
+        self.assertEqual(update.version(), "1.1.0")
+        self.assertEqual(update.offered()["version"], "1.1.0")
+        update.install(update.look())
         self.assertEqual((HOME / "installed").read_text(), "1.1.0\n--off\n")
         self.assertIsNone(update.offered())
 

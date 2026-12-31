@@ -27,15 +27,16 @@ def _read(args):
 
 
 def understand(text):
-    """{family: {"styles": {style: file}, "mono": bool}} from fc-list's lines."""
+    """{family: {"styles": {style: file}, "files": every file of the family, "mono": bool}} from fc-list's lines."""
     out = {}
     for line in text.splitlines():
         parts = line.split("\t")
         if len(parts) != 4 or not parts[0] or parts[0].startswith("."):
             continue
         family, style, path, spacing = parts
-        entry = out.setdefault(family, {"styles": {}, "mono": False})
+        entry = out.setdefault(family, {"styles": {}, "files": set(), "mono": False})
         entry["styles"].setdefault(style or "Regular", path)
+        entry["files"].add(path)
         entry["mono"] = entry["mono"] or spacing == "100"
     return dict(sorted(out.items(), key=lambda x: x[0].casefold()))
 

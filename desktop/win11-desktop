@@ -30,7 +30,7 @@ def switch(on, names):
     for part in reversed(parts.PARTS):
         if names and part.id not in names:
             continue
-        if not names and (part.missing() if on else not part.is_on()):
+        if not names and (part.missing() if on else not (part.is_on() or part.left_behind())):
             if on:
                 print(f"{part.title}: {part.missing()}.")
             continue
@@ -50,6 +50,7 @@ def status():
 
 def main(args):
     if args == ["--first-login"]:
+        parts.keep_way_back(forget=False)       # the version may be newer than the one that made it
         # Once for everyone who logs in after the package was installed, unless they already chose.
         if leftovers.load().get("asked") or any(p.is_on() for p in parts.PARTS):
             return 0

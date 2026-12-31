@@ -420,6 +420,24 @@ class Pages(unittest.TestCase):
         control("other-users", "Sign in automatically", Switch).click()
         self.assertEqual(calls(before), ["SetPasswordMode", "SetLanguage", "SetAutomaticLogin"])
 
+    def test_last_administrator(self):
+        a = {"path": "/u/1", "Uid": 4242, "UserName": "ann", "RealName": "Ann Example", "AccountType": 1, "online": False, "PasswordMode": 0, "LoginTime": 1700000000, "Language": ""}
+        win.go("other-users")
+        page = win.pages["other-users"]
+        settle(150)
+        mine = user.is_admin
+        self.addCleanup(setattr, user, "is_admin", mine)
+        for me_admin, others, locked in ((False, [a], True), (True, [a], False), (False, [a, {**a, "path": "/u/2", "Uid": 4243}], False)):
+            user.is_admin = lambda me_admin=me_admin: me_admin
+            page.languages, page.seen = [], None
+            page.have(others, None)
+            card = page.cards[0]
+            self.assertEqual(not card.kind.isEnabled(), locked)
+        before = len(system.log)
+        answer("Cancel")
+        page.set_type(a, user.STANDARD)
+        self.assertEqual(calls(before), [])
+
     def test_date_and_time(self):
         system.fakes["org.freedesktop.DBus.Properties.GetAll"] = lambda a: ({"NTP": False, "CanNTP": True, "Timezone": "Asia/Tokyo", "ServerName": "time.example.org"},)
         win.go("time")

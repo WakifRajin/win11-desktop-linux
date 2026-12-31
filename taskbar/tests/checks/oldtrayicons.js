@@ -64,6 +64,22 @@ return T.checks({
         blinking.forEach(p => p.force_exit());
         return await T.until(() => old().length === 0, 3000) || old().length;
     },
+    'the tray extension switched off and on in the Extensions app': async () => {
+        const manager = Main.extensionManager;
+        const tray = ['ubuntu-appindicators@ubuntu.com', 'appindicatorsupport@rgcjonas.gmail.com'].find(u => T.ext(u)?.state === 1);
+        const guard = () => T.ext(uuid).stateObj.oldIcons;
+        const mine = guard();
+        const p = app();
+        await T.until(() => old().length === 1, 5000);
+        manager.disableExtension(tray);
+        await T.wait(3000);
+        const kept = guard() === mine;          // or the icon was dropped the way that can end GNOME
+        manager.enableExtension(tray);
+        const ok = await back() && await T.until(() => old().length === 1, 8000);
+        p.force_exit();
+        await T.until(() => old().length === 0, 3000);
+        return ok && kept || [tray, ok, kept, old().length];
+    },
     'switched off for good, the app keeps working and the icon returns': async () => {
         const tray = new Gio.Settings({schema_id: 'org.gnome.shell.extensions.appindicator'});
         const p = app();

@@ -255,6 +255,10 @@ def install(release, progress=lambda part: None, stopped=lambda: False, ready=la
     if numbers(version()) != numbers(release["version"]):
         raise Trouble("The update did not arrive. Try again, or install it from GitHub.")
     save(told={})
+    try:
+        parts.keep_way_back(forget=False)       # copies the clean-up as the new version has it
+    except OSError as exc:
+        print(exc, file=sys.stderr)
     # The new version starts its own desktop icons; the taskbar follows at the next login.
     _run([parts.command("win11-file-explorer", "file-explorer/file-explorer"), "--desktop-restart"])
 

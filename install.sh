@@ -18,6 +18,7 @@ if [[ "$HOME" != "$account" && "$(realpath -m "$data")/" != "$(realpath -m "$HOM
 fi
 uuid=win11-taskbar@azwad.local
 extension="${data:?}/gnome-shell/extensions/${uuid:?}"
+lockscreen="${data:?}/gnome-shell/extensions/win11-lockscreen@azwad.local"
 # name, and its command in this folder. They are started through links, because some desktop tools
 # cannot start a command with a space in its path.
 apps=("win11-file-explorer file-explorer/file-explorer" "win11-task-manager task-manager/task-manager" "win11-settings settings/settings" "win11-desktop desktop/win11-desktop")
@@ -39,7 +40,8 @@ case "${1:-}" in
     # Made by Settings once a touchpad gesture was changed.
     gestures="$data/gnome-shell/extensions/win11-gestures@azwad.local"
     [[ ! -L "$gestures" ]] || { gnome-extensions disable win11-gestures@azwad.local 2>/dev/null || true; unlink "$gestures"; }
-    (cd "$here/desktop" && /usr/bin/python3 -c 'from win11desktop import leftovers; leftovers.drop_focus()') || true
+    (cd "$here/desktop" && /usr/bin/python3 -c 'from win11desktop import leftovers; leftovers.drop_focus(); leftovers.drop_lock_screen(); leftovers.drop_kept()') || true
+    rm -rf "${lockscreen:?}"
     for app in "${apps[@]}"; do
         name="${app%% *}"
         rm -f "${data:?}/applications/${name:?}.desktop" "${data:?}/icons/hicolor/scalable/apps/${name:?}.svg"
@@ -98,22 +100,25 @@ user_systemd restart "$timer.timer"
 if command -v gnome-shell >/dev/null; then
     # Not in PATH on every system.
     compile="$(command -v glib-compile-schemas || ls /usr/lib/*/glib-2.0/glib-compile-schemas 2>/dev/null | head -1)"
-    # Swapped in whole, so that a half-copied version is never loaded.
     mkdir -p "$data/gnome-shell/extensions"
-    new="$(mktemp -d "$data/gnome-shell/extensions/.win11-XXXXXX")"
-    trap 'rm -rf "${new:?}"' EXIT
-    cp -r "$here/taskbar/extension/." "$new/"
-    cp "$here/LICENSE" "$new/"
-    if [[ -n "$compile" ]]; then
-        "$compile" --strict "$new/schemas"
-    elif [[ ! -e "$new/schemas/gschemas.compiled" ]]; then
-        echo "glib-compile-schemas is missing. It comes with the development files of GLib." >&2
-        exit 1
-    fi
-    chmod 755 "$new"
-    rm -rf "${extension:?}"
-    mv "$new" "$extension"
-    trap - EXIT
+    for pair in "taskbar $extension" "lockscreen $lockscreen"; do
+        # Swapped in whole, so that a half-copied version is never loaded.
+        to="${pair#* }"
+        new="$(mktemp -d "$data/gnome-shell/extensions/.win11-XXXXXX")"
+        trap 'rm -rf "${new:?}"' EXIT
+        cp -r "$here/${pair%% *}/extension/." "$new/"
+        cp "$here/LICENSE" "$new/"
+        if [[ -n "$compile" ]]; then
+            "$compile" --strict "$new/schemas"
+        elif [[ ! -e "$new/schemas/gschemas.compiled" ]]; then
+            echo "glib-compile-schemas is missing. It comes with the development files of GLib." >&2
+            exit 1
+        fi
+        chmod 755 "$new"
+        rm -rf "${to:?}"
+        mv "$new" "$to"
+        trap - EXIT
+    done
     install -m 755 "$here/taskbar/win11-taskbar" "$bin/win11-taskbar"
 fi
 

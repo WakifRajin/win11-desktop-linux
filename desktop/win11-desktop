@@ -2,7 +2,7 @@
 """Turns the Windows 11 Desktop on and off for the current user.
 
   win11-desktop                 open the window with the switches
-  win11-desktop on [PART...]    switch on everything, or only these parts
+  win11-desktop on [PART...]    switch on everything but the extras, or only these parts
   win11-desktop off [PART...]   back to how your desktop was before
   win11-desktop status          what is on now
   win11-desktop update          get the newest version (--check only looks for it)
@@ -10,6 +10,7 @@
   win11-desktop --version
 
 Parts: taskbar, file-explorer, desktop-icons, task-manager
+Extras: clipboard, lock-screen, accent-color
 """
 # SPDX-License-Identifier: GPL-3.0-or-later
 import os
@@ -28,7 +29,7 @@ def switch(on, names):
     good = True
     # The taskbar comes last: it shows what the others have pinned.
     for part in reversed(parts.PARTS):
-        if names and part.id not in names:
+        if names and part.id not in names or on and not names and part.extra:
             continue
         if not names and (part.missing() if on else not part.is_on()):
             if on:
@@ -44,7 +45,7 @@ def status():
     for part in parts.PARTS:
         state = "on, after you log out and in" if part.needs_login else "on" if part.is_on() else "off"
         why = part.missing()
-        print(f"{part.title + ':':15} {state}{f' ({why})' if why else ''}")
+        print(f"{part.title + ':':29} {state}{f' ({why})' if why else ''}")
     return 0
 
 

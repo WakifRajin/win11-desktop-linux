@@ -25,13 +25,18 @@ class ScreenPicture(QWidget):
     def __init__(self, w=132, h=82, desktop=False):
         super().__init__()
         self.setFixedSize(w, h)
-        self.pm, self.colour, self.desktop = None, None, desktop
+        self.pm, self.colour, self.desktop, self.own = None, None, desktop, ""
         G(BACKGROUND).changed.connect(lambda _: self.load())
         T.changed.connect(self.load)
         self.load()
 
+    def show_picture(self, path):
+        """Another one than the background."""
+        self.own = path
+        self.load()
+
     def load(self):
-        path, self.colour = wallpaper()
+        path, self.colour = (self.own, None) if self.own else wallpaper()
         if self.colour is None:
             thumb(path, (self.width(), self.height()), self._have)
         self.update()

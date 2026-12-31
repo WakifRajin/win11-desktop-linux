@@ -86,8 +86,47 @@ def supports():
             "File Explorer and Task Manager are meant for other desktops too, but untested there.")
 
 
+def extension_folder(uuid):
+    """Where an extension of ours is, for this user or for everyone."""
+    for base in (GLib.get_user_data_dir(), "/usr/share"):
+        path = Path(base, "gnome-shell/extensions", uuid)
+        if (path / "metadata.json").exists():
+            return path
+    return None
+
+
+def own_settings(uuid, schema):
+    """The settings an extension brings itself, or None."""
+    folder = extension_folder(uuid)
+    if not folder or not (folder / "schemas/gschemas.compiled").exists():
+        return None
+    try:
+        source = Gio.SettingsSchemaSource.new_from_directory(str(folder / "schemas"), Gio.SettingsSchemaSource.get_default(), False)
+    except GLib.Error:
+        return None
+    found = source.lookup(schema, False)
+    return Gio.Settings.new_full(found, None, None) if found else None
+
+
+def extension_is_on(uuid):
+    shell = leftovers.settings("org.gnome.shell")
+    return bool(shell) and uuid in shell.get_strv("enabled-extensions") and uuid not in shell.get_strv("disabled-extensions")
+
+
+def known_to_gnome(uuid):
+    """GNOME finds new extensions only when it starts."""
+    try:
+        info = Gio.bus_get_sync(Gio.BusType.SESSION).call_sync(
+            "org.gnome.Shell", "/org/gnome/Shell", "org.gnome.Shell.Extensions", "GetExtensionInfo",
+            GLib.Variant("(s)", (uuid,)), None, Gio.DBusCallFlags.NO_AUTO_START, 3000).unpack()[0]
+    except GLib.Error:
+        return False
+    return "state" in info
+
+
 class Part:
     needs_login = False
+    extra = False       # only switched on by itself, never along with everything
 
     def missing(self):
         """Why this part cannot be used here, or an empty text."""
@@ -96,14 +135,12 @@ class Part:
 
 class Taskbar(Part):
     id, title, icon = "taskbar", "Taskbar", "win11-desktop"
-    text = "Start, apps, quick settings and calendar in one bar, plus snap layouts. Replaces the dock and top bar"
+    uuid = leftovers.TASKBAR
+    text = "Start, quick settings, calendar and snap layouts in one bar"
 
     def _extension(self):
-        for base in (GLib.get_user_data_dir(), "/usr/share"):
-            path = Path(base, "gnome-shell/extensions", leftovers.TASKBAR, "metadata.json")
-            if path.exists():
-                return json.loads(path.read_text())
-        return None
+        folder = extension_folder(self.uuid)
+        return json.loads((folder / "metadata.json").read_text()) if folder else None
 
     def made_for(self):
         return (self._extension() or {}).get("shell-version", [])
@@ -120,22 +157,11 @@ class Taskbar(Part):
         return ""
 
     def is_on(self):
-        shell = leftovers.settings("org.gnome.shell")
-        return bool(shell) and leftovers.TASKBAR in shell.get_strv("enabled-extensions") \
-            and leftovers.TASKBAR not in shell.get_strv("disabled-extensions")
+        return extension_is_on(self.uuid)
 
     @property
     def needs_login(self):
-        """GNOME finds new extensions only when it starts."""
-        if not self.is_on() or self.missing():
-            return False
-        try:
-            info = Gio.bus_get_sync(Gio.BusType.SESSION).call_sync(
-                "org.gnome.Shell", "/org/gnome/Shell", "org.gnome.Shell.Extensions", "GetExtensionInfo",
-                GLib.Variant("(s)", (leftovers.TASKBAR,)), None, Gio.DBusCallFlags.NO_AUTO_START, 3000).unpack()[0]
-        except GLib.Error:
-            return True
-        return "state" not in info
+        return self.is_on() and not self.missing() and not known_to_gnome(self.uuid)
 
     def _tool(self, what):
         return run(command("win11-taskbar", "taskbar/win11-taskbar"), what)
@@ -149,7 +175,7 @@ class Taskbar(Part):
 
 class Explorer(Part):
     id, title, icon = "file-explorer", "File Explorer", "win11-file-explorer"
-    text = "Opens your folders, and “Show in folder”, Open and Save As windows of other apps"
+    text = "Your folders, and the Open and Save windows of other apps"
 
     # Only the file managers that desktops pin by themselves make way.
     REPLACES = ("org.gnome.Nautilus.desktop", "nemo.desktop")
@@ -226,7 +252,74 @@ class TaskManager(Part):
         return True, "Ctrl+Shift+Esc no longer opens Task Manager."
 
 
-PARTS = (Taskbar(), Explorer(), DesktopIcons(), TaskManager())
+class InTaskbar(Part):
+    """A part that lives in the taskbar and is one of its settings."""
+    extra = True
+
+    def _settings(self):
+        found = own_settings(leftovers.TASKBAR, "org.gnome.shell.extensions.win11-taskbar")
+        return found if found and found.props.settings_schema.has_key(self.key) else None
+
+    def missing(self):
+        why = PARTS[0].missing()
+        if why:
+            return why
+        if not self._settings():
+            return "Needs the newest taskbar"
+        return "" if PARTS[0].is_on() else "Needs the taskbar. Turn that on first"
+
+    def is_on(self):
+        found = self._settings()
+        return bool(found) and found.get_boolean(self.key) and PARTS[0].is_on()
+
+    def _switch(self, on):
+        found = self._settings()
+        if found:
+            found.set_boolean(self.key, on)
+            Gio.Settings.sync()
+        return True, f"{self.title}: {'on' if on else 'off'}."
+
+    def on(self):
+        return self._switch(True)
+
+    def off(self):
+        return self._switch(False)
+
+
+class Clipboard(InTaskbar):
+    id, title, icon, key = "clipboard", "Clipboard history and emoji", "win11-desktop", "clipboard-panel"
+    text = "Win+V shows what you copied, Win+. has emoji and symbols"
+
+
+class Accent(InTaskbar):
+    id, title, icon, key = "accent-color", "Accent color", "win11-settings", "accent-everywhere"
+    text = "Your color in the taskbar and the apps. Choose it in Settings"
+
+
+class LockScreen(Taskbar):
+    id, title, icon = "lock-screen", "Lock screen", "win11-desktop"
+    text = "The clock and sign-in of Windows, with your own picture"
+    uuid, extra = leftovers.LOCK, True
+
+    def on(self):
+        shell = leftovers.settings("org.gnome.shell")
+        off, enabled = shell.get_strv("disabled-extensions"), shell.get_strv("enabled-extensions")
+        # Others that change the lock screen would do so at the same time.
+        parked = [u for u in enabled if u != self.uuid and u not in off and leftovers.OTHER_LOCKS.search(u)]
+        if parked:
+            leftovers.save(lock_parked=sorted({*leftovers.load().get("lock_parked", []), *parked}))
+        shell.set_strv("disabled-extensions", [u for u in off if u != self.uuid] + parked)
+        shell.set_strv("enabled-extensions", [u for u in enabled if u != self.uuid] + [self.uuid])
+        Gio.Settings.sync()
+        return True, "The lock screen is on." + (" Log out and in again to start it." if self.needs_login else "")
+
+    def off(self):
+        leftovers.drop_lock_screen()
+        return True, "The lock screen is GNOME's own again."
+
+
+# The extras come last, and so are switched off before the taskbar they need.
+PARTS = (Taskbar(), Explorer(), DesktopIcons(), TaskManager(), Clipboard(), LockScreen(), Accent())
 
 
 def by_id(name):

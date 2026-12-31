@@ -7,7 +7,7 @@ from PyQt5.QtWidgets import QColorDialog, QFileDialog, QGridLayout, QWidget
 
 from .. import looks, prefs, system
 from ..common import ScreenPicture
-from ..controls import DropButton, Flow, InfoBar, Page, Row, Swatch, Tile, clear_layout
+from ..controls import DropButton, Flow, InfoBar, Page, Row, Swatch, Switch, Tile, clear_layout
 from ..pictures import path_of, thumb, wallpaper
 from ..system import BACKGROUND, INTERFACE, NOTIFICATIONS, G
 from ..theme import T
@@ -253,10 +253,12 @@ class Colors(Page):
 
 
 class LockPicture(ScreenPicture):
-    """The picture as the lock screen shows it: blurred, darker, with the time."""
+    """The picture as the lock screen shows it, with the time: sharp on that of Windows, blurred and darker on GNOME's."""
+    windows = False
 
     def _desktop(self, p, r):
-        p.fillRect(r, QColor(0, 0, 0, 90))
+        if not self.windows:
+            p.fillRect(r, QColor(0, 0, 0, 90))
         now = QDateTime.currentDateTime()
         p.setPen(QColor("white"))
         p.setFont(T.font(38, QFont.DemiBold))
@@ -266,23 +268,75 @@ class LockPicture(ScreenPicture):
         p.drawText(QRectF(r.x(), r.y() + 74, r.width(), 20), Qt.AlignCenter, QLocale().toString(now, "dddd, MMMM d"))
 
     def _have(self, pm):
+        if self.windows:
+            super()._have(pm)
+            return
         # Made small and drawn large again: a cheap blur.
         small = pm.scaled(26, 18, Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
         super()._have(small.scaled(pm.size(), Qt.IgnoreAspectRatio, Qt.SmoothTransformation))
 
 
 class LockScreen(Page):
+    ABOUT = "The clock and sign-in screen of Windows. Turned off, you have GNOME's own"
+
     def build(self):
-        self.add(LockPicture(290, 180, desktop=True))
+        self.picture = self.add(LockPicture(290, 180, desktop=True))
         self.col.itemAt(0).setAlignment(Qt.AlignLeft)
         self.col.addSpacing(12)
-        self.link("picture", "Lock screen picture", "The lock screen always shows your desktop background, blurred. Change it under Background.", "background")
+        self.lock = system.lock_screen()
+        if self.lock:
+            self.on = Switch(False)
+            self.on.clicked.connect(self.turn)
+            self.on_row = self.row("lock", "Windows 11 lock screen", self.ABOUT, self.on)
+            card = self.own = self.expander("picture", "Personalize your lock screen", "", open_=True)
+            self.kind = DropButton([("", "Same as the desktop"), ("own", "Picture")])
+            self.kind.chosen.connect(lambda v: self.browse() if v else self.lock.set("picture", ""))
+            card.row("Lock screen picture", "", self.kind)
+            view = PushButton("Browse photos")
+            view.clicked.connect(self.browse)
+            self.choose = card.row("Choose a photo", "", view)
+            self.switch("", "Show the lock screen background picture on the sign-in screen", "", self.lock, "picture-on-sign-in", into=card)
+            self.lock.changed.connect(lambda _: self.sync())
+            G("org.gnome.shell").changed.connect(lambda _: self.sync())
+        self.plain = self.link("picture", "Lock screen picture", "GNOME's lock screen always shows your desktop background, blurred. Change it under Background.", "background")
+        self.sync()
         self.switch("bell", "Notifications on the lock screen", "Show what arrives while the screen is locked", G(NOTIFICATIONS), "show-in-lock-screen")
         self.switch("person", "Show your name on the lock screen", "", G("org.gnome.desktop.privacy"), "show-full-name-in-top-bar")
         self.section("Related settings")
         self.link("clock", "Screen timeout", "When the screen turns off", "power")
         self.link("lock", "Screen lock", "When the password is needed", "screen-lock")
         self.link("sun", "Night light", "", "night-light")
+
+
+    def sync(self):
+        on = bool(self.lock) and system.taskbar_on(system.LOCK)
+        own = self.lock.get("picture") if on else ""
+        own = own if own and os.path.isfile(own) else ""
+        if self.lock:
+            self.on.setChecked(on)
+            self.on.setEnabled(True)
+            self.own.setVisible(on)
+            self.kind.set_value("own" if own else "")
+            self.choose.setVisible(bool(own))
+            self.choose.set_text(os.path.basename(own))
+        self.plain.setVisible(not on)
+        self.picture.windows = on
+        self.picture.show_picture(own)
+
+    def turn(self, on):
+        self.on.setEnabled(False)
+
+        def done(said, error):
+            self.on_row.set_text(error or ("Sign out and in again to start it" if "Log out" in (said or "") else self.ABOUT))
+            self.sync()
+        system.switch_part("lock-screen", on, done)
+
+    def browse(self):
+        from ..disk import HOME, user_folder
+        path, _ = QFileDialog.getOpenFileName(self.win, "Choose a photo", user_folder("PICTURES") or HOME, "Pictures (*" + " *".join(looks.PICTURES) + ")")
+        if path:
+            self.lock.set("picture", path)
+        self.sync()
 
 
 class TaskbarPage(Page):

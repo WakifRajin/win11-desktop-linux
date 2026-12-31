@@ -16,7 +16,7 @@ win11-settings display
 Links such as `ms-settings:bluetooth` work too. `win11-settings display#scale` opens a page at one setting. If Settings is already open, its window switches to that page.
 
 Some of the pages: `home`, `display`, `color-profiles`, `sound`, `notifications`, `focus`, `power`, `battery`, `storage`, `disks`,
-`multitasking`, `remote-desktop`, `developers`, `about`, `bluetooth`, `printers`, `mouse`, `touchpad`, `pen`, `network`, `wifi`,
+`multitasking`, `clipboard`, `remote-desktop`, `developers`, `about`, `bluetooth`, `printers`, `mouse`, `touchpad`, `pen`, `network`, `wifi`,
 `ethernet`, `vpn`, `dialup`, `hotspot`, `proxy`, `personalization`, `background`, `colors`, `themes`, `lockscreen`, `start`, `taskbar`, `fonts`,
 `apps`, `installed-apps`, `default-apps`, `startup`, `accounts`, `sign-in`, `email-accounts`, `time`, `language`, `typing`,
 `accessibility`, `privacy`, `firewall`, `device-security`, `update`. The full list is in [catalog.py](winsettings/catalog.py).
@@ -53,8 +53,9 @@ Changes made elsewhere, such as in GNOME Settings or on the taskbar, show up her
 ## What is different from Windows
 
 - **Display changes:** GNOME itself asks "Keep these display settings?" and goes back after 20 seconds without an answer.
-- **Lock screen:** GNOME always shows your desktop background, blurred. A separate picture is not possible.
-- **Accent color** is used by the apps of the desktop. The Windows 11 taskbar and its apps keep the blue of Windows.
+- **Lock screen:** a picture of its own needs the Windows 11 lock screen, which has a switch on that page. GNOME's own always shows your
+  desktop background, blurred.
+- **Accent color** is used by the apps of the desktop. With "Use it everywhere", also by the Windows 11 taskbar and its apps.
 - **Camera and microphone** switches apply to sandboxed apps that ask first. Linux cannot hold back other apps.
 - **Updates** are installed by the updater of your system, and it asks for your password.
 - **Uninstalling** shows what would be removed first. It refuses when parts the desktop needs would go too.

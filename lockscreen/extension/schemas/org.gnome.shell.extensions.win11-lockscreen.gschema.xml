@@ -3,6 +3,5 @@
   <schema id="org.gnome.shell.extensions.win11-lockscreen" path="/org/gnome/shell/extensions/win11-lockscreen/">
     <key name="picture" type="s"><default>''</default><summary>The file of the picture on the lock screen; empty means that of the desktop</summary></key>
     <key name="picture-on-sign-in" type="b"><default>true</default><summary>Show the picture behind the password too, blurred</summary></key>
-    <key name="parked" type="as"><default>[]</default><summary>Other extensions for the lock screen that were switched off for this one</summary></key>
   </schema>
 </schemalist>

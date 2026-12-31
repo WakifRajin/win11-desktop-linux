@@ -287,4 +287,5 @@ class System(Page):
         self.link("sliders", "Troubleshoot", "What went wrong, and what can be restarted", "troubleshoot")
         self.link("history", "Recovery", "Advanced startup, snapshots, system kernels", "recovery")
         self.link("remote", "Remote Desktop", "Remote Desktop users, connection permissions", "remote-desktop")
+        self.link("clipboard", "Clipboard", "Copy and paste history, clear", "clipboard")
         self.link("info", "About", "Device specifications, rename PC, system specifications", "about")

@@ -13,7 +13,7 @@ from .controls import Card, FluentDialog, FluentWindow, FollowScale, LinkButton,
 from .updatewindow import UpdateWindow
 
 LOCAL_ICONS = {"win11-desktop": "desktop/icon.svg", "win11-file-explorer": "file-explorer/icon.svg",
-               "win11-task-manager": "task-manager/icon.svg"}
+               "win11-task-manager": "task-manager/icon.svg", "win11-settings": "settings/icon.svg"}
 
 
 def picture(name):
@@ -24,7 +24,7 @@ def picture(name):
 class PartCard(Card):
     def __init__(self, part, control):
         super().__init__("app", part.title, part.text, control)
-        self.layout().setContentsMargins(60, 12, 16, 12)
+        self.layout().setContentsMargins(60, *((4, 16, 4) if part.extra else (8, 16, 8)))
         self.part, self.picture = part, picture(part.icon)
 
     def paintEvent(self, _):
@@ -100,6 +100,8 @@ class Window(FluentDialog):
         self.body.setSpacing(8)
         self.cards = []
         for part in parts.PARTS:
+            if part.extra and not self.cards[-1].part.extra:
+                self.text("Extras, if you want them", 12, colour="text2")
             switch = Switch(False)
             switch.clicked.connect(lambda on, p=part: self.start([(p, on)]))
             card = PartCard(part, switch)
@@ -133,8 +135,8 @@ class Window(FluentDialog):
             c.switch.setEnabled(on or not why)
             c.switch.setVisible(on or not why)
             login = login or c.part.needs_login
-            off = off or not (on or why)
-        note = trouble or ("Log out and in again to start the taskbar. Save your work first." if login else
+            off = off or not (on or why or c.part.extra)
+        note = trouble or ("Log out and in again to start what is new. Save your work first." if login else
                            "Everything is on. You find this window under “Windows 11 Desktop” in your apps." if not off else "")
         self.note.setText(note)
         self.note.setVisible(bool(note))
@@ -154,7 +156,7 @@ class Window(FluentDialog):
         """As high as its contents. adjustSize() would stop at two thirds of the display and squeeze them."""
         for c in self.cards:
             c.setFixedWidth(self.width() - 2 * self.SHADOW - 48)
-            c.setMinimumHeight(max(62, c.layout().totalHeightForWidth(c.width())))
+            c.setMinimumHeight(max(48 if c.part.extra else 58, c.layout().totalHeightForWidth(c.width())))
         self.layout().invalidate()
         self.resize(self.width(), self.layout().totalHeightForWidth(self.width()))
 
@@ -166,7 +168,7 @@ class Window(FluentDialog):
 
     def turn_all_on(self):
         # The taskbar comes last: it shows what the others have pinned.
-        self.start([(c.part, True) for c in reversed(self.cards) if not c.part.missing() and not c.part.is_on()])
+        self.start([(c.part, True) for c in reversed(self.cards) if not c.part.extra and not c.part.missing() and not c.part.is_on()])
 
     def start(self, jobs):
         self.setEnabled(False)

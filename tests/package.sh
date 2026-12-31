@@ -31,6 +31,9 @@ for app in "file-explorer explorer win11-file-explorer" "task-manager taskman wi
     missing+="$(cd "$here/../$folder" && find "$module" -type f ! -path '*/__pycache__/*' | while read -r f; do cmp -s "$f" "$work/pkg/usr/share/$name/$f" || echo "$f "; done)"
 done
 expect "every file of the apps is in the package" "[$missing]" "[]"
+for part in taskbar lockscreen; do
+    expect "and of the $part" "[$(diff -rq "$here/../$part/extension" "$work/pkg/usr/share/gnome-shell/extensions/win11-$part@azwad.local" | grep -v gschemas.compiled || true)]" "[]"
+done
 
 export WIN11_TEST_DIR="$work/shell" WIN11_TEST_SHOTS="$work" TEST_NEW=1 TEST_NOEXT=1
 # Without this user's own copies of the apps.

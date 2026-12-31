@@ -376,15 +376,24 @@ def G(schema, path=None):
 
 
 TASKBAR = "win11-taskbar@azwad.local"
+LOCK = "win11-lockscreen@azwad.local"
 
 
 def taskbar():
     """The settings of the taskbar extension, which brings its own schema."""
-    key = "org.gnome.shell.extensions.win11-taskbar", None
+    return own("org.gnome.shell.extensions.win11-taskbar", TASKBAR)
+
+
+def lock_screen():
+    return own("org.gnome.shell.extensions.win11-lockscreen", LOCK)
+
+
+def own(schema, uuid):
+    key = schema, None
     if key not in _schemas:
         source = None
         for base in (GLib.get_user_data_dir(), "/usr/local/share", "/usr/share"):
-            folder = os.path.join(base, "gnome-shell/extensions", TASKBAR, "schemas")
+            folder = os.path.join(base, "gnome-shell/extensions", uuid, "schemas")
             if os.path.exists(folder + "/gschemas.compiled"):
                 try:
                     source = Gio.SettingsSchemaSource.new_from_directory(folder, Gio.SettingsSchemaSource.get_default(), False)
@@ -395,9 +404,15 @@ def taskbar():
     return _schemas[key]
 
 
-def taskbar_on():
+def taskbar_on(uuid=TASKBAR):
     shell = G("org.gnome.shell")
-    return TASKBAR in shell.get("enabled-extensions", []) and TASKBAR not in shell.get("disabled-extensions", [])
+    return uuid in shell.get("enabled-extensions", []) and uuid not in shell.get("disabled-extensions", [])
+
+
+def switch_part(name, on, done=None):
+    """Has “Windows 11 Desktop” switch one of its parts, as it knows what must make way."""
+    beside = os.path.join(os.path.dirname(os.path.realpath(__file__)), "../../desktop/win11-desktop")
+    run([beside if os.path.exists(beside) else shutil.which("win11-desktop") or "win11-desktop", "on" if on else "off", name], done, write=True)
 
 
 INTERFACE = "org.gnome.desktop.interface"

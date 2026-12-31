@@ -16,8 +16,10 @@ mkdir "$tmp/package" "$tmp/app"
 cp "$here/dist/win11-desktop_${version}_all.deb" "$tmp/package/"
 # What install.sh runs from, without tests and pictures.
 tar -c -C "$here" --exclude=tests --exclude=__pycache__ --exclude='*.pyc' --exclude=gschemas.compiled \
-    VERSION LICENSE install.sh taskbar/extension taskbar/win11-taskbar file-explorer settings task-manager desktop | tar -x -C "$tmp/app"
-glib-compile-schemas --strict "$tmp/app/taskbar/extension/schemas"      # not every system has this tool
+    VERSION LICENSE install.sh taskbar/extension taskbar/win11-taskbar lockscreen/extension file-explorer settings task-manager desktop | tar -x -C "$tmp/app"
+for part in taskbar lockscreen; do
+    glib-compile-schemas --strict "$tmp/app/$part/extension/schemas"      # not every system has this tool
+done
 touch "$tmp/app/BUNDLE"         # so that it knows how to update itself
 chmod -R u=rwX,go=rX "$tmp/app"
 tar -c -C "$tmp" --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$stamp" package app | gzip -9n > "$tmp/all.tar.gz"

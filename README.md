@@ -179,6 +179,18 @@ the firewall, Remote Desktop, languages and device security. With the taskbar on
 
 Everything follows the light or dark style of your system.
 
+### Extras
+
+These are off until you want them. Each has its own switch in the **Windows 11 Desktop** window and in Settings:
+
+- **Clipboard history and emoji:** <kbd>Super</kbd>+<kbd>V</kbd> shows the last 25 texts and pictures you copied; click one
+  to paste it, pin what should stay. <kbd>Super</kbd>+<kbd>.</kbd> has emoji, kaomoji and symbols with a search. The history
+  is kept in memory only, except for pinned items, and what password managers mark as secret is left out.
+- **Lock screen:** the large clock over a sharp picture, your own or that of the desktop, and the sign-in screen of Windows.
+  It only changes how GNOME's lock screen looks: your password is still asked for and checked by GNOME.
+- **Accent color:** one of the 48 colors of Windows, your own, or one taken from the background, in the taskbar, Start
+  and all the apps.
+
 ## Updates
 
 Once a day it looks on GitHub for a new version. If there is one, you get a notification: click it to read what is new,
@@ -209,7 +221,8 @@ Open **Windows 11 Desktop** from your apps and use the switches, or use a termin
 ```bash
 win11-desktop off               # everything back to how it was
 win11-desktop off taskbar       # only one part: taskbar, file-explorer, desktop-icons or task-manager
-win11-desktop on                # everything on again
+win11-desktop on                # everything on again, except the extras
+win11-desktop on lock-screen    # an extra: clipboard, lock-screen or accent-color
 win11-desktop status            # what is on now
 ```
 

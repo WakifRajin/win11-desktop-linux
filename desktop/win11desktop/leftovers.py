@@ -7,6 +7,7 @@ this they would be left without a dock. So this file must work alone, without th
 # SPDX-License-Identifier: GPL-3.0-or-later
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -20,6 +21,8 @@ COPY = FOLDER / "leftovers.py"
 AUTOSTART = Path(GLib.get_user_config_dir()) / "autostart/win11-desktop-leftovers.desktop"
 
 TASKBAR = "win11-taskbar@azwad.local"
+LOCK = "win11-lockscreen@azwad.local"
+OTHER_LOCKS = re.compile(r"lock-?screen|unlock-?dialog", re.I)     # extensions that change the lock screen
 TASKBAR_BEFORE = DATA / "win11-taskbar/before.json"
 BORROWED = "/org/gnome/shell/extensions/win11-taskbar/borrowed"
 DOCKS = ("dash-to-dock@micxgx.gmail.com", "ubuntu-dock@ubuntu.com", "hidetopbar@mathieu.bidon.ca", "openbar@neuromorph",
@@ -116,6 +119,28 @@ def drop_shortcut():
     for key in ("name", "command", "binding"):
         mine.reset(key)
     Gio.Settings.sync()
+
+
+# -- the lock screen --------------------------------------------------------------------------------------
+def drop_lock_screen():
+    """GNOME's own again, and the extensions that made way for ours."""
+    shell = settings("org.gnome.shell")
+    if not shell:
+        return
+    parked = load().get("lock_parked") or []
+    if LOCK in shell.get_strv("enabled-extensions"):
+        shell.set_strv("enabled-extensions", [u for u in shell.get_strv("enabled-extensions") if u != LOCK])
+    if parked:
+        shell.set_strv("disabled-extensions", [u for u in shell.get_strv("disabled-extensions") if u not in parked])
+        save(lock_parked=None)
+    Gio.Settings.sync()
+
+
+def drop_kept():
+    """What the taskbar keeps in files: pinned clipboard items, and its colours."""
+    (DATA / "win11-taskbar/clipboard.json").unlink(missing_ok=True)
+    for path in (Path(GLib.get_user_cache_dir()) / "win11-taskbar").glob("accent-*"):
+        path.unlink(missing_ok=True)
 
 
 # -- after the package was removed ------------------------------------------------------------------------
@@ -219,7 +244,9 @@ def drop_focus():
 def main():
     if installed():
         return 0
+    drop_lock_screen()
     drop_taskbar()
+    drop_kept()
     drop_shortcut()
     drop_desktop_icons()
     unpin_explorer()

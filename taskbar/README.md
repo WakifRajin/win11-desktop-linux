@@ -105,6 +105,8 @@ extensions, never in the running desktop.
     tests/run.sh calendar                           the calendar with and without notifications
     tests/run.sh quick quickmore quickedit          the quick settings panel
     tests/run.sh lock                               locking while icons come and go
+    tests/run.sh lockscreen lockscreen2 lockscreen3 the Windows 11 lock screen (in ../lockscreen)
+    tests/run.sh accent clipboard                   the accent color; clipboard history, emoji and symbols
     tests/run.sh oldtrayicons                      locking with old-style tray icons
     tests/run.sh glassclean signs                  no panel shows another one through its glass; recording and sharing
     tests/run.sh osd                               the small window for volume and brightness

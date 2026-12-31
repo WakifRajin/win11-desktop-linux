@@ -15,6 +15,7 @@ from gi.repository import GLib
 from PyQt5 import sip
 from PyQt5.QtCore import QEvent, QObject, QPoint, Qt
 from PyQt5.QtTest import QTest
+from PyQt5.QtGui import QImage
 from PyQt5.QtWidgets import QWidget
 
 import make_index
@@ -314,7 +315,7 @@ class Pages(unittest.TestCase):
 
     def test_every_search_result_exists(self):
         """Only what needs the taskbar, which these tests do not have, or an optional service may be missing."""
-        optional = {"Windows 11 Desktop version", "Title bar window shake", "Windows keyboard shortcuts", "Transparency effects", "Taskbar alignment", "Search", "Task view",
+        optional = {"Personalize your lock screen", "Clipboard history", "Emoji and symbols", "Clear clipboard data", "Windows 11 Desktop version", "Title bar window shake", "Windows keyboard shortcuts", "Transparency effects", "Taskbar alignment", "Search", "Task view",
                         "Open Start with the Windows key", "Pinned apps", "Reset pinned apps", "Remote login",
                     "Restart into the firmware settings (UEFI)", "Restart into the boot menu", "Bluetooth", "Printer", "Name lookups (DNS)", "Sound", "Check for updates", "Install updates automatically",
                     "Restart automatically when an update needs it", "Pause updates of Snap apps", "Driver updates", "Graphics mode", "Choose the graphics card for an app", "Open camera app"}
@@ -687,6 +688,50 @@ class Personalize(unittest.TestCase):
             t.reset("start-pinned")
         finally:
             system._schemas[key] = real
+
+    def own_schemas(self, part):
+        """Stands in for an extension of ours that is installed."""
+        import subprocess
+
+        from gi.repository import Gio
+        out = tempfile.mkdtemp(dir=HOME)
+        subprocess.run(["glib-compile-schemas", "--targetdir", out, os.path.join(os.path.dirname(os.path.abspath(__file__)), f"../../{part}/extension/schemas")], check=True)
+        key = f"org.gnome.shell.extensions.win11-{part}", None
+        real = system.own(key[0], f"win11-{part}@azwad.local")
+        self.addCleanup(lambda: system._schemas.__setitem__(key, real))
+        system._schemas[key] = made = system.Schema(key[0], None, Gio.SettingsSchemaSource.new_from_directory(out, Gio.SettingsSchemaSource.get_default(), False))
+        return made
+
+    def test_lock_screen(self):
+        from winsettings.pages.personalization import LockScreen
+        s, shell = self.own_schemas("lockscreen"), system.G("org.gnome.shell")
+        page = LockScreen(win)
+        self.assertEqual([page.plain.isHidden(), page.own.isHidden()], [False, True])
+        page.turn(True)
+        self.assertEqual(system.log[-1][1:], ["on", "lock-screen"])
+        self.addCleanup(shell.reset, "enabled-extensions")
+        shell.set("enabled-extensions", [system.LOCK])
+        picture = os.path.join(HOME, "lock.png")
+        QImage(8, 8, QImage.Format_RGB32).save(picture)
+        s.set("picture", picture)
+        page.sync()
+        self.assertEqual([page.plain.isHidden(), page.own.isHidden(), page.picture.own, page.choose.isHidden()], [True, False, picture, False])
+        s.set("picture", "/gone.png")
+        page.sync()
+        self.assertEqual([page.picture.own, page.choose.isHidden()], ["", True])
+
+    def test_clipboard(self):
+        from winsettings.pages.clipboard import Clipboard
+        t = self.own_schemas("taskbar")
+        page = Clipboard(win)
+        pump()
+        self.assertTrue(page.history.isHidden())
+        t.set("clipboard-panel", True)
+        pump()
+        self.assertFalse(page.history.isHidden())
+        from PyQt5.QtWidgets import QPushButton
+        page.clear(QPushButton(), t)
+        self.assertGreater(t.get("clipboard-cleared"), 0)
 
     def test_home_recommends_what_was_used(self):
         from winsettings.pages import home

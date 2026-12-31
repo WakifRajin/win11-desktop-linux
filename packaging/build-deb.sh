@@ -51,11 +51,13 @@ printf '[D-BUS Service]\nName=org.freedesktop.impl.portal.desktop.win11explorer\
     > "$share/win11-file-explorer/dbus/org.freedesktop.impl.portal.desktop.win11explorer.service"
 install -Dm 644 "$here/file-explorer/portal/win11explorer.portal" "$share/win11-file-explorer/portal/win11explorer.portal"
 
-extension="$share/gnome-shell/extensions/win11-taskbar@azwad.local"
-mkdir -p "$extension"
-cp -r "$here/taskbar/extension/." "$extension/"
-glib-compile-schemas --strict "$extension/schemas"
-find "$extension" -type d -exec chmod 755 {} + -o -type f -exec chmod 644 {} +
+for part in taskbar lockscreen; do
+    extension="$share/gnome-shell/extensions/win11-$part@azwad.local"
+    mkdir -p "$extension"
+    cp -r "$here/$part/extension/." "$extension/"
+    glib-compile-schemas --strict "$extension/schemas"
+    find "$extension" -type d -exec chmod 755 {} + -o -type f -exec chmod 644 {} +
+done
 install -m 755 "$here/taskbar/win11-taskbar" "$root/usr/bin/win11-taskbar"
 
 # Asks everyone once, at their next login, whether to switch it on.

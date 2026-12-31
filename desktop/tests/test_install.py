@@ -41,6 +41,7 @@ class Script(Temporary):
         self.home.mkdir()
         (self.project / "taskbar/extension/schemas").mkdir(parents=True)
         (self.project / "taskbar/extension/schemas/gschemas.compiled").touch()
+        shutil.copytree(ROOT / "lockscreen", self.project / "lockscreen")
         (self.project / "LICENSE").touch()
         shutil.copy(ROOT / "install.sh", self.project)
         for folder, name, command in APPS:

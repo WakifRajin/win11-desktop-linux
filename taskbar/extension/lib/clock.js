@@ -83,8 +83,9 @@ export class Clock {
     constructor(host, dateMenu) {
         this._host = host;
         this._dateMenu = dateMenu;
-        this._original = dateMenu._clockDisplay.get_parent();
-        this._original.hide();
+        // Another extension may have taken GNOME's clock out just now; the bell is in the same box.
+        this._original = dateMenu._clockDisplay.get_parent() ?? dateMenu._indicator.get_parent();
+        this._original?.hide();
 
         this.actor = new St.BoxLayout({style_class: 'win11-clock'});
         const lines = new St.BoxLayout({...VERTICAL, y_align: Clutter.ActorAlign.CENTER, y_expand: true});
@@ -199,7 +200,7 @@ export class Clock {
             setVertical(this._area, false);
         this._undress();
         this.actor.destroy();
-        this._original.show();
+        this._original?.show();
     }
 }
 

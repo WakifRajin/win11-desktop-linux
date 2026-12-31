@@ -513,6 +513,7 @@ def trash_dirs(network=False):
     out = [(os.path.join(data, "Trash"), "/")]
     uid = os.getuid()
     # Looking into an autofs folder would connect it; the other two are GNOME's own views, where nothing is recycled.
+    seen = set()            # a disk can be connected in two places
     never = ("autofs", "fuse.gvfsd-fuse", "fuse.portal", *(() if network else NETWORK))
     for top, kind in sorted(mount_points().items()):
         if kind in never:
@@ -522,7 +523,8 @@ def trash_dirs(network=False):
                 st = os.lstat(t)
             except OSError:
                 continue
-            if stat.S_ISDIR(st.st_mode) and st.st_uid == uid:       # another user's must not show up as ours
+            if stat.S_ISDIR(st.st_mode) and st.st_uid == uid and (st.st_dev, st.st_ino) not in seen:       # another user's must not show up as ours
+                seen.add((st.st_dev, st.st_ino))
                 out.append((t, top))
     return out
 

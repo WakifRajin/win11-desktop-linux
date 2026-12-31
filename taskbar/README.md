@@ -103,6 +103,7 @@ extensions, never in the running desktop.
     tests/run.sh -s 3072x1728 -x 2 bar              other screen size and scale
     tests/run.sh -m 2 bar                           two displays
     tests/run.sh calendar                           the calendar with and without notifications
+    tests/run.sh calendarback                      the calendar after locking and after switching off
     tests/run.sh quick quickmore quickedit          the quick settings panel
     tests/run.sh lock                               locking while icons come and go
     tests/run.sh lockscreen lockscreen2 lockscreen3 the Windows 11 lock screen (in ../lockscreen)

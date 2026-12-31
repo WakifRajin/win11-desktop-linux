@@ -47,7 +47,12 @@ function dressCalendar(dateMenu) {
         write();
         undo.push(() => {
             delete calendar._update;
-            calendar._buildHeader?.();
+            // The header takes the days with it, so they are made again too.
+            if (calendar._buildHeader && calendar._rebuildCalendar) {
+                calendar._buildHeader();
+                calendar._rebuildCalendar();
+                calendar._update();
+            }
         });
     }
     if (clocks?._sync) {

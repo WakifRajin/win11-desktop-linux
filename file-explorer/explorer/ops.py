@@ -52,7 +52,8 @@ def flush(folder):
 
 
 def _as_copied(st):
-    return st.st_ino, st.st_size, st.st_mtime_ns
+    """Not by its number: on network folders that may be another one each time."""
+    return stat.S_IFMT(st.st_mode), st.st_size, st.st_mtime_ns
 
 
 def unique_name(folder, name, is_dir=False, style="copy", taken=()):

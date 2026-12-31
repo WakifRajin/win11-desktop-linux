@@ -128,6 +128,24 @@ class Copy(Base):
         self.assertEqual(tree(self.b), {"x": None, "x/ok": "1"})
         self.assertEqual(len(job.errors), 1)
 
+    @unittest.skipIf(os.getuid() == 0, "root may read everything")
+    def test_unreadable_folder_in_a_merge_is_asked_about(self):
+        self.put("a/x/ok", "1")
+        self.put("a/x/shut/f", "2")
+        os.makedirs(self.b + "/x/shut")
+        os.chmod(self.a + "/x/shut", 0)
+        self.addCleanup(os.chmod, self.a + "/x/shut", 0o700)
+        job = self.run_job("copy", [self.a + "/x"], self.b, answer="skip")
+        self.assertEqual((self.questions, len(job.errors), tree(self.b)), (["error"], 1, {"x": None, "x/ok": "1", "x/shut": None}))
+
+    @unittest.skipIf(os.getuid() == 0, "root may read everything")
+    def test_what_cannot_be_looked_at_is_reported(self):
+        self.put("a/x/f", "1")
+        os.chmod(self.a + "/x", 0o400)          # the names can be read, the files cannot be reached
+        self.addCleanup(os.chmod, self.a + "/x", 0o700)
+        job = self.run_job("copy", [self.a + "/x"], self.b)
+        self.assertEqual([p for p, _ in job.untold], [self.a + "/x/f"])
+
     def test_odd_names(self):
         for n in ("sp ace", "new\nline", "a#b%20?", "বাংলা.txt", "-rf", "x" * 255):
             self.put("a/" + n, n)
@@ -255,6 +273,18 @@ class Trash(Base):
         self.assertEqual(len(pairs), 2)
         self.run_job("restore", pairs=pairs)
         self.assertEqual(sorted(tree(self.a).values()), ["1", "2"])
+
+    def test_bins_of_disks_that_are_not_listed(self):
+        uid = os.getuid()
+        tops = {os.path.join(self.d, n): kind for n, kind in (("disk", "ext4"), ("nas", "nfs4"), ("auto", "autofs"))}
+        for top in tops:
+            self.put(f"{top}/.Trash-{uid}/files/f")
+            self.put(f"{top}/.Trash-{uid}/info/f.trashinfo", "[Trash Info]\nPath=f\nDeletionDate=2026-01-01T00:00:00\n")
+        real, fs.mount_points = fs.mount_points, lambda: tops
+        self.addCleanup(setattr, fs, "mount_points", real)
+        disk, nas = os.path.join(self.d, "disk"), os.path.join(self.d, "nas")
+        self.assertEqual([top for _, top in fs.trash_dirs()[1:]], [disk])
+        self.assertEqual([e.extra["origin"] for e in fs.list_trash() if e.extra["origin"].startswith(self.d)], [disk + "/f", nas + "/f"])
 
     def test_stick_cannot_say_where(self):
         for path, expect in (("in/f", "/media/s/in/f"), ("../../home/me/.config/x", "/media/s/x"), ("/home/me/.bashrc", "/media/s/.bashrc"), ("/media/s/a", "/media/s/a")):

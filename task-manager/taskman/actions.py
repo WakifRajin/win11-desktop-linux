@@ -77,7 +77,7 @@ def end(keys, grace=3.0, as_root=False):
     -> (keys that need administrator rights, keys still there)"""
     keys, denied = list(keys), []
     if as_root:
-        root_signal(keys, "TERM")
+        root_end(keys, grace)       # one step for both signals, so the password is asked for once
     else:
         for k in keys:
             try:
@@ -88,12 +88,10 @@ def end(keys, grace=3.0, as_root=False):
             except Denied:
                 denied.append(k)
     left = [k for k in keys if k not in denied]
-    until = time.monotonic() + grace
+    until = time.monotonic() + (0 if as_root else grace)
     while left and time.monotonic() < until:
         time.sleep(.05)
         left = [k for k in left if alive(k)]
-    if left and as_root:
-        root_signal(left, "KILL")
     for k in left if not as_root else ():
         try:
             send(k, signal.SIGKILL)
@@ -109,12 +107,18 @@ def end(keys, grace=3.0, as_root=False):
     return denied, left
 
 
-ROOT_SIGNAL = r'''sig=$1; shift
-for k in "$@"; do
-  pid=${k%%:*}; want=${k##*:}
-  have=$(sed 's/^.*) //' "/proc/$pid/stat" 2>/dev/null | cut -d' ' -f20)
-  [ "$have" = "$want" ] && kill -s "$sig" "$pid"
-done; exit 0'''
+ROOT_END = r'''tenths=$1; shift
+same() {        # the process is still the same one, and has not ended
+  have=$(sed 's/^.*) //' "/proc/${1%%:*}/stat" 2>/dev/null | cut -d' ' -f1,20)
+  case $have in [ZX]\ *) return 1;; *" ${1##*:}") return 0;; esac; return 1
+}
+for k in "$@"; do same "$k" && kill -s TERM "${k%%:*}" && kill -s CONT "${k%%:*}"; done
+while [ "$tenths" -gt 0 ]; do
+  left=; for k in "$@"; do same "$k" && left=1; done
+  [ "$left" ] || exit 0
+  sleep .1; tenths=$((tenths - 1))
+done
+for k in "$@"; do same "$k" && kill -s KILL "${k%%:*}"; done; exit 0'''
 ROOT_NICE = r'''have=$(sed 's/^.*) //' "/proc/$2/stat" 2>/dev/null | cut -d' ' -f20)
 [ "$have" = "$3" ] || exit 3
 exec renice -n "$1" -p "$2"'''
@@ -130,8 +134,8 @@ def _pkexec(*args):
     return r.returncode
 
 
-def root_signal(keys, sig):
-    _pkexec("/bin/sh", "-c", ROOT_SIGNAL, "sh", sig, *(f"{p}:{s}" for p, s in keys))
+def root_end(keys, grace):
+    _pkexec("/bin/sh", "-c", ROOT_END, "sh", str(round(grace * 10)), *(f"{p}:{s}" for p, s in keys))
 
 
 def set_priority(key, nice, as_root=False):

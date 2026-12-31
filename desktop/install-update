@@ -7,10 +7,12 @@ The file belongs to the user, who could swap it at any time. So a copy that only
 checked and installed. Anything that is not a newer version of this very package is refused.
 """
 # SPDX-License-Identifier: GPL-3.0-or-later
+import contextlib
 import hashlib
 import os
 import re
 import shutil
+import signal
 import stat
 import subprocess
 import sys
@@ -18,6 +20,7 @@ import tempfile
 
 NAME, MOST = "win11-desktop", 200 * 1024 * 1024
 ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C.UTF-8", "DEBIAN_FRONTEND": "noninteractive"}
+LOG = "/var/log/win11-desktop-update.log"
 
 
 def stop(why):
@@ -28,6 +31,30 @@ def stop(why):
 def ask(*args):
     done = subprocess.run(args, capture_output=True, text=True, env=ENV, stdin=subprocess.DEVNULL)
     return done.stdout.strip() if done.returncode == 0 else ""
+
+
+def install(package):
+    """apt writes to a file of root's own, not to the user's program: logging out would end that one, and a
+    write to it would then end apt in the middle of the package."""
+    for sig in (signal.SIGPIPE, signal.SIGHUP):
+        signal.signal(sig, signal.SIG_IGN)
+    try:
+        fd = os.open(LOG, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW | os.O_CLOEXEC, 0o644)
+    except OSError as e:
+        stop(f"{LOG}: {e.strerror}")
+    with os.fdopen(fd, "wb") as log:
+        # Nothing may be removed for it, and settings files that were edited stay as they are.
+        done = subprocess.run(["apt-get", "install", "-y", "--no-remove", "-o", "DPkg::Lock::Timeout=120",
+                               "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold",
+                               "-o", "APT::Sandbox::User=root", package], env=ENV, stdin=subprocess.DEVNULL,
+                              stdout=log, stderr=log, restore_signals=False)     # SIGPIPE stays ignored
+    if done.returncode:
+        # What went wrong, for the window that asked. It may be gone by now.
+        with open(LOG, encoding="utf-8", errors="replace") as log:
+            lines = log.read().splitlines()
+        with contextlib.suppress(OSError):
+            print(*([line for line in lines if line.startswith("E:")] or lines)[-3:], sep="\n", file=sys.stderr, flush=True)
+    return done.returncode
 
 
 def main(args):
@@ -59,11 +86,7 @@ def main(args):
         new, old = ask("dpkg-deb", "-f", copy, "Version"), ask("dpkg-query", "-W", "-f=${Version}", NAME)
         if not old or subprocess.run(["dpkg", "--compare-versions", new, "gt", old], env=ENV).returncode:
             stop(f"Version {new} is not newer than {old or 'nothing'}.")
-        # Nothing may be removed for it, and settings files that were edited stay as they are.
-        done = subprocess.run(["apt-get", "install", "-y", "--no-remove", "-o", "DPkg::Lock::Timeout=120",
-                               "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold",
-                               "-o", "APT::Sandbox::User=root", copy], env=ENV, stdin=subprocess.DEVNULL)
-        return 0 if done.returncode == 0 else 4
+        return 0 if install(copy) == 0 else 4
     finally:
         shutil.rmtree(folder, ignore_errors=True)
 

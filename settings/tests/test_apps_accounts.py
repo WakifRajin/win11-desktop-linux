@@ -10,6 +10,7 @@ HOME = tempfile.mkdtemp(prefix="win11-apps-test-")
 os.environ.update(HOME=HOME, XDG_CONFIG_HOME=HOME + "/.config", XDG_DATA_HOME=HOME + "/.local/share", XDG_CACHE_HOME=HOME + "/.cache", XDG_RUNTIME_DIR=HOME,
                   QT_QPA_PLATFORM=os.environ.get("WIN11_TEST_PLATFORM", "offscreen"), GSETTINGS_BACKEND="memory", WIN11_SETTINGS_DRY="1", LC_ALL="C.UTF-8")
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+from gi.repository import GLib
 from PyQt5.QtCore import QEventLoop, QTimer
 from PyQt5.QtTest import QTest
 
@@ -214,6 +215,9 @@ class Parsing(unittest.TestCase):
         startup.add_command("My tool", "/bin/true --rate 50%")
         item = next(i for i in startup.items() if i.file == "win11-my-tool.desktop")
         self.assertIn("50%%", item.command)
+        startup.add_command("Dates", "/bin/true +%d%%")
+        self.assertEqual(next(i for i in startup.items() if i.name == "Dates").command, "/bin/true +%%d%%%%")
+        os.remove(os.path.join(startup.user_dir(), "win11-dates.desktop"))
         startup.set_delay(item, 30)
         self.assertEqual(next(i for i in startup.items() if i.file == item.file).delay, 30)
         startup.set_delay(item, 0)
@@ -253,6 +257,34 @@ class Parsing(unittest.TestCase):
         with open(path, "w") as f:
             f.write('ID=nixos\n')
         self.assertEqual(locales.system_kind(path), "")
+
+    def test_locale_spelled_as_listed(self):
+        real = locales.SUPPORTED, locales.LOCALE_GEN
+        locales.SUPPORTED = locales.LOCALE_GEN = path = os.path.join(HOME, "locale.gen")
+        with open(path, "w") as f:
+            f.write("# bn_BD UTF-8\n# ca_ES ISO-8859-1\n# ca_ES@valencia UTF-8\nde_DE.UTF-8 UTF-8\n")
+        try:
+            for code, want in (("bn_BD.UTF-8", "bn_BD"), ("ca_ES.UTF-8@valencia", "ca_ES@valencia"), ("de_DE.UTF-8", "de_DE.UTF-8")):
+                for kind in ("debian", "arch", "ubuntu"):
+                    self.assertEqual(locales.plan(code, kind).command[4], want)
+        finally:
+            locales.SUPPORTED, locales.LOCALE_GEN = real
+
+    def test_startup_off_by_the_system(self):
+        folder = os.path.join(HOME, "xdg")
+        os.makedirs(folder + "/autostart", exist_ok=True)
+        with open(folder + "/autostart/off.desktop", "w") as f:
+            f.write("[Desktop Entry]\nType=Application\nName=Off\nExec=true\nHidden=true\n")
+        real = os.environ.get("XDG_CONFIG_DIRS")
+        os.environ["XDG_CONFIG_DIRS"] = folder
+        try:
+            now = lambda: next(i for i in startup.items() if i.file == "off.desktop")
+            for on in (True, False, True):
+                startup.set_enabled(now(), on)
+                self.assertEqual(now().enabled, on)
+            os.remove(os.path.join(startup.user_dir(), "off.desktop"))
+        finally:
+            os.environ.pop("XDG_CONFIG_DIRS") if real is None else os.environ.__setitem__("XDG_CONFIG_DIRS", real)
 
     def test_xkb(self):
         have = ["caps:escape", "compose:ralt", "grp:x"]
@@ -438,6 +470,20 @@ class Pages(unittest.TestCase):
         page.set_type(a, user.STANDARD)
         self.assertEqual(calls(before), [])
 
+    def test_clock_removed_by_what_it_is(self):
+        from winsettings import worldclocks
+        from winsettings.pages.timelang import DateTime
+        real = worldclocks.saved, worldclocks.save
+        a, b, c = (GLib.Variant("s", x) for x in "abc")
+        kept = []
+        worldclocks.saved = lambda: [c, a, b]         # the list changed since it was shown
+        page = type("P", (), {"keep_clocks": lambda self, places: kept.extend(places)})()
+        try:
+            DateTime.remove_clock(page, GLib.Variant("s", "a"))
+            self.assertEqual([p.unpack() for p in kept], ["c", "b"])
+        finally:
+            worldclocks.saved, worldclocks.save = real
+
     def test_date_and_time(self):
         system.fakes["org.freedesktop.DBus.Properties.GetAll"] = lambda a: ({"NTP": False, "CanNTP": True, "Timezone": "Asia/Tokyo", "ServerName": "time.example.org"},)
         win.go("time")
@@ -476,7 +522,7 @@ class Pages(unittest.TestCase):
         system.fakes["org.freedesktop.DBus.Properties.GetAll"] = lambda a: ({"Locale": ["LANG=en_US.UTF-8"]},) if "locale" in a[0] else ({"Language": "en_US.UTF-8"},)
         system.fakes["pkexec"] = lambda args: ""
         real = locales.installed, locales.available, locales.plan, locales.system_kind
-        locales.installed = lambda: ["en_US.UTF-8", "en_GB.UTF-8"]
+        locales.installed = lambda: ["en_US.UTF-8", "en_GB.UTF-8"] + ["de_DE.UTF-8"] * any(c[0] == "pkexec" for c in system.log)
         locales.available = lambda: ["en_US.UTF-8", "de_DE.UTF-8"]
         locales.plan = lambda code: locales.Plan(["sh", "-c", "x", "sh", code], ["language-pack-de"], 2_000_000, "Formats are generated")
         locales.system_kind = lambda: "ubuntu"

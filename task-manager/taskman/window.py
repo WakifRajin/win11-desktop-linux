@@ -397,7 +397,7 @@ class TaskManager(FluentWindow):
         return bool(message(self, title, text, "warning" if danger else "info", ((yes, True, not danger), ("Cancel", False, danger)), detail))
 
     # -- processes -------------------------------------------------------------------
-    def end(self, procs, name, ask=False):
+    def end(self, procs, name, ask=False, tree=False):
         """Ends the given processes, after asking where Windows would."""
         if not procs:
             return
@@ -407,8 +407,12 @@ class TaskManager(FluentWindow):
             return self.close()
         keys, critical = [p.key for p in procs], [p.name for p in procs if actions.is_critical(p)]
         if critical:
-            ok = self.ask_user("Task Manager", f"Do you want to end the system process '{critical[0]}'?",
-                               "Ending this process can sign you out, make the system unusable or shut it down. You will lose all work that is not saved.", "End process", True)
+            question, detail, yes = f"Do you want to end the system process '{critical[0]}'?", "", "End process"
+            if tree:
+                question, yes = f"Do you want to end the process tree of {name}, with the system process '{critical[0]}'?", "End process tree"
+                detail = f"{len(procs)} {'process' if len(procs) == 1 else 'processes'} will end. "
+            ok = self.ask_user("Task Manager", question, detail +
+                               "Ending this process can sign you out, make the system unusable or shut it down. You will lose all work that is not saved.", yes, True)
         else:
             ok = not ask or self.ask_user("Task Manager", f"Do you want to end {name}?",
                                           "If an open program is associated with this process, it will close and you will lose any unsaved data. "
@@ -433,12 +437,15 @@ class TaskManager(FluentWindow):
 
     def end_tree(self, p):
         procs = actions.tree(self.sampler.last.procs, p.pid) if self.sampler.last else []
-        if not procs:
-            return
+        # A number may have passed to another process since the list was read; only the same ones count.
+        procs = [x for x in procs if actions.start_of(x.pid) == x.start]
+        if not any(x.key == p.key for x in procs):
+            self.ask()
+            return self.tell("Unable to end process", f"'{p.name}' has already ended.")
         if any(x.pid == os.getpid() for x in procs):
             return self.tell("Task Manager", f"The process tree of '{p.name}' cannot be ended.", "Task Manager itself is part of it.")
         if any(x.kernel or actions.is_critical(x) for x in procs):
-            return self.end(procs, p.name)
+            return self.end(procs, p.name, tree=True)
         if self.ask_user("Task Manager", f"Do you want to end the process tree of {p.name}?", f"{len(procs)} {'process' if len(procs) == 1 else 'processes'} will end. "
                          "If open programs are associated with this process tree, they will close and you will lose any unsaved data.", "End process tree", True):
             self._end([x.key for x in procs], p.name, False)

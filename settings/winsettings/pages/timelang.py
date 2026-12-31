@@ -188,16 +188,24 @@ class DateTime(Page):
     def fill_clocks(self):
         self.clocks.clear()
         places = worldclocks.saved()
-        for n, place in enumerate(places):
+        for place in places:
             city, zone = worldclocks.name_of(place)
             b = PushButton("Remove")
             b.setAccessibleName(f"Remove {city}")
-            b.clicked.connect(lambda _, n=n: self.keep_clocks([p for i, p in enumerate(worldclocks.saved()) if i != n]))
+            b.clicked.connect(lambda _, p=place: self.remove_clock(p))
             self.clocks.row(city, zone_name(zone) if zone else "", b)
         add = PushButton("Add")
         add.setAccessibleName("Add a clock")
         add.clicked.connect(self.add_clock)
         self.clocks.row("Add a clock", "", add)
+
+    def remove_clock(self, place):
+        """By what it is, not where it was in the list: GNOME Clocks may have changed the list meanwhile."""
+        places = worldclocks.saved()
+        at = next((i for i, p in enumerate(places) if p.equal(place)), None)
+        if at is not None:
+            del places[at]
+        self.keep_clocks(places)
 
     def keep_clocks(self, places):
         worldclocks.save(places)
@@ -352,6 +360,12 @@ class Language(Page):
             self.working("")
             self.win.complain(error, "The language was not installed.")
             self.opened()
+            if error is None:
+                system.work(locales.installed, check)
+
+        def check(codes, _):
+            if codes and code not in codes:
+                self.win.tell("Add a language", f"{locale_name(code)} was not added.", f"The system did not generate the formats of {code}.")
         system.as_admin(plan.command, done)
 
 

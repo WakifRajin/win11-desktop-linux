@@ -192,6 +192,13 @@ class Window(unittest.TestCase):
 FAKE = "org.freedesktop.impl.portal.desktop.fake"
 
 
+class Results(unittest.TestCase):
+    def test_a_chosen_folder_may_be_written_to(self):
+        for options in ({}, {"directory": True}):
+            ask = portal.to_ask("OpenFile", "app", "", "Title", options)
+            self.assertTrue(portal.to_results(ask, {"paths": ["/tmp"], "filter": -1, "choices": {}})["writable"].get_boolean())
+
+
 class Bus(unittest.TestCase):
     """With the service, a stand-in for the desktop's own window, and the portal itself."""
 

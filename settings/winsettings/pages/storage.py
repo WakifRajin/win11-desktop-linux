@@ -197,17 +197,25 @@ class Temporary(Page):
         self.go.setEnabled(False)
         self.again.setEnabled(False)
         self.sum.setText("Removing files")
-        before = sum(self.sizes[k] for k in what)
-        todo, errors = list(what), []
+        sizes = dict(self.sizes)
+        before = sum(sizes[k] for k in what)
+        todo, errors, skipped, current = list(what), [], [], [None]
 
         def step(*result):
-            if len(result) > 1 and result[1] and str(result[1]):
-                errors.append(str(result[1]))
+            if len(result) > 1 and result[1] is not None:
+                if str(result[1]):
+                    errors.append(str(result[1]))
+                else:           # the password window was cancelled
+                    skipped.append(current[0])
             if not todo:
-                self.info.say(f"Some files could not be removed: {errors[0]}" if errors else f"{size_text(before)} of temporary files were removed.", "caution" if errors else "ok")
+                removed = before - sum(sizes[k] for k in skipped)
+                said = [f"Some files could not be removed: {errors[0]}"] if errors else [f"{size_text(removed)} of temporary files were removed."] if len(skipped) < len(what) else []
+                if skipped:
+                    said.append(f"Skipped because the password was not given: {', '.join(self.lines[k].a.text() for k in skipped)}.")
+                self.info.say(" ".join(said), "caution" if errors or skipped else "ok")
                 self.scan()
                 return
-            key = todo.pop(0)
+            key = current[0] = todo.pop(0)
             if key == "trash":
                 system.run(["gio", "trash", "--empty"], step, write=True)
             elif key == "thumbnails":

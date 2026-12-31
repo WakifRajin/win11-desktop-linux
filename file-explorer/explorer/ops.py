@@ -9,7 +9,6 @@ Safety rules kept throughout:
 import ctypes
 import errno
 import os
-import re
 import shutil
 import stat
 import tarfile
@@ -21,6 +20,7 @@ from PyQt5.QtCore import QObject, QThread, pyqtSignal
 from gi.repository import Gio, GLib
 
 from . import fs
+from .fs import mount_points
 
 CHUNK = 4 << 20
 
@@ -49,16 +49,6 @@ def flush(folder):
             raise OSError(code, os.strerror(code))
     finally:
         os.close(fd)
-
-
-def mount_points():
-    """Where another disk or a network folder is connected, also a second view of a folder of this disk."""
-    try:
-        with open("/proc/self/mountinfo", "rb") as f:
-            lines = f.read().splitlines()
-    except OSError:
-        return set()
-    return {os.fsdecode(re.sub(rb"\\([0-7]{3})", lambda m: bytes([int(m.group(1), 8)]), line.split()[4])) for line in lines}
 
 
 def _as_copied(st):
@@ -450,11 +440,12 @@ class Job(QThread):
         self._tick()
 
     def _merge(self, src, dst, move):
-        try:
-            names = os.listdir(src)
-        except OSError as exc:
-            self.errors.append((src, explain(exc)))
-            return False
+        names = []
+
+        def read():
+            names[:] = os.listdir(src)
+        if not self._guard(src, read):
+            return self._skip(src)
         ok = True
         for n in names:
             ok = self._transfer(os.path.join(src, n), os.path.join(dst, n), move) and ok
@@ -471,7 +462,8 @@ class Job(QThread):
             before = os.lstat(src)
             mode = before.st_mode
         except OSError as exc:
-            self.errors.append((src, explain(exc)))
+            if all(path != src for path, _ in self.untold):     # a missing source has been told already
+                self._tell(src, explain(exc))
             return False
         if stat.S_ISDIR(mode):
             if not self._guard(src, lambda: os.mkdir(dst)):

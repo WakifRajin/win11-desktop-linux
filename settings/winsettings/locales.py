@@ -105,6 +105,20 @@ def parse_uris(text):
     return [n for n, _ in found], sum(int(s) for _, s in found)
 
 
+def spelled(code, kind):
+    """The locale as the list of this system writes it, such as "bn_BD" for bn_BD.UTF-8 and "ca_ES@valencia"."""
+    for path in (SUPPORTED, LOCALE_GEN) if kind == "ubuntu" else (LOCALE_GEN, SUPPORTED):
+        try:
+            with open(path, encoding="utf-8") as f:
+                for line in f:
+                    words = line.lstrip("# \t").split()
+                    if len(words) > 1 and CODE.fullmatch(words[0]) and parse_list(line) == [code]:
+                        return words[0]
+        except OSError:
+            continue
+    return code
+
+
 def plan(code, kind=None):
     """How to add the locale here, or None. Slow: asks what would be downloaded."""
     kind = kind or system_kind()
@@ -130,5 +144,5 @@ def plan(code, kind=None):
         make = 'sed -i "s/^#[[:space:]]*\\($1[[:space:]]\\)/\\1/" /etc/locale.gen; locale-gen'
     script = f'set -e; {make}; shift; if [ $# -gt 0 ]; then apt-get install -y "$@"; fi' if kind != "arch" else f"set -e; {make}"
     # The values go in as arguments of the script, never as part of it.
-    result = Plan(["sh", "-c", script, "sh", code, *packages], packages_shown, size, "The language’s formats are generated on this PC")
+    result = Plan(["sh", "-c", script, "sh", spelled(code, kind), *packages], packages_shown, size, "The language’s formats are generated on this PC")
     return result

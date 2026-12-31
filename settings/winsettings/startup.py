@@ -34,6 +34,10 @@ class Item:
         return "Disabled" if not self.enabled else "Not used here" if self.reason else "Enabled"
 
 
+def switched_on(d):
+    return d.get("Hidden", "").lower() != "true" and d.get("X-GNOME-Autostart-enabled", "").lower() != "false"
+
+
 def why_not(d):
     """Why this desktop would skip an entry that is switched on, or ''."""
     here = set(desktops())
@@ -73,7 +77,7 @@ def items():
                 continue
             i = out[n] = Item()
             i.file, i.path, i.system_path = n, path, None if d == own else path
-            i.enabled = e.get("Hidden", "").lower() != "true" and e.get("X-GNOME-Autostart-enabled", "").lower() != "false"
+            i.enabled = switched_on(e)
             i.name, i.comment, i.icon, i.command = e.get("Name", n[:-8]), e.get("Comment", ""), e.get("Icon", ""), e.get("Exec", "")
             i.program = program_of(split_command(i.command))
             i.delay = int(e.get("X-GNOME-Autostart-Delay", "0")) if e.get("X-GNOME-Autostart-Delay", "0").isdigit() else 0
@@ -133,7 +137,7 @@ def set_enabled(item, on):
         if "X-GNOME-Autostart-enabled" in has:
             changes["X-GNOME-Autostart-enabled"] = "false"
     text = with_keys(text, changes)
-    if on and item.system_path and source == own:
+    if on and item.system_path and source == own and switched_on(parse_entry(item.system_path)):
         with open(item.system_path, encoding="utf-8", errors="surrogateescape", newline="") as f:
             original = f.read()
         if text == original or text == with_keys(original, {"Hidden": None}):
@@ -224,5 +228,5 @@ def add_command(name, command):
     while os.path.exists(os.path.join(user_dir(), file)):
         file, n = f"{stem}-{n}.desktop", n + 1
     # A single % would be read as a field code.
-    command = re.sub(r"%(?![%a-zA-Z])", "%%", command.strip())
+    command = command.strip().replace("%", "%%")
     _write(os.path.join(user_dir(), file), f"[Desktop Entry]\nType=Application\nName={name}\nExec={command}\n")

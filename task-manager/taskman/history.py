@@ -59,8 +59,8 @@ class History:
                 a = self.apps[p.app.name] = {"icon": p.app.icon, **dict.fromkeys(FIELDS, 0.0)}
             a["icon"] = a["icon"] or p.app.icon
             a["cpu"] += max(0, now[0] - old[0]) / TICK
-            a["read"] += max(0, now[1] - old[1])
-            a["write"] += max(0, now[2] - old[2])
+            a["read"] += max(0, now[1] - old[1] - p.child_read)        # children that ended were counted while they ran
+            a["write"] += max(0, now[2] - old[2] - p.child_write)
             if net:
                 a["up"] += net[0]
                 a["down"] += net[1]

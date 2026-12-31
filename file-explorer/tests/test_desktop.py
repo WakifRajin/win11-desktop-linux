@@ -547,6 +547,17 @@ class OnOff(unittest.TestCase):
         mode.turn_off()
         self.assertEqual(self.off(), ["other@x"])
 
+    def test_the_other_icons_stay_when_ours_do_not_start(self):
+        start, mode.start = mode.start, lambda: False
+        os.environ["DISPLAY"] = ":none"
+        try:
+            self.assertEqual(mode.turn_on(), 1)
+        finally:
+            mode.start = start
+            del os.environ["DISPLAY"]
+        self.assertFalse(mode.is_on())
+        self.assertEqual(self.off(), ["other@x"])
+
     def test_leaves_alone_what_was_off_already(self):
         self.shell.set_strv("disabled-extensions", [mode.OTHERS[0]])
         mode.turn_on()

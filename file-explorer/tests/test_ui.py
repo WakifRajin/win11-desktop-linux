@@ -18,15 +18,15 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from PyQt5.QtCore import QEventLoop, QMimeData, QPoint, QPointF, Qt, QTimer, QUrl  # noqa: E402
 from PyQt5.QtGui import QDragEnterEvent, QDragMoveEvent, QDropEvent, QMouseEvent, QWheelEvent  # noqa: E402
 from PyQt5.QtTest import QTest  # noqa: E402
-from PyQt5.QtWidgets import QApplication, QLineEdit, QWidget  # noqa: E402
+from PyQt5.QtWidgets import QAbstractButton, QApplication, QLineEdit, QWidget  # noqa: E402
 
-from explorer import defaults, fs, ops, service  # noqa: E402
+from explorer import defaults, dialogs, fs, ops, service  # noqa: E402
 from explorer.app import create_app, to_items, to_location  # noqa: E402
 
 app = create_app(["test"])
 from explorer.jobs import Clip, Jobs  # noqa: E402
 from explorer.settings import S  # noqa: E402
-from explorer.widgets import FluentDialog  # noqa: E402
+from explorer.widgets import Check, FluentDialog  # noqa: E402
 from explorer.window import open_window, windows  # noqa: E402
 
 errors = []
@@ -330,6 +330,16 @@ class UI(unittest.TestCase):
             self.settle()
             with open(self.dir + "/sub/a1.txt") as f:
                 self.assertEqual(f.read(), want)
+
+    def test_conflicts_that_are_not_listed_follow_the_column_boxes(self):
+        pairs = [(f"{self.dir}/{n}", f"{self.dir}/sub/{n}") for n in (f"f{i}" for i in range(402))]
+
+        def press():
+            d = dialog()
+            next(c for c in d.findChildren(Check) if c.text().startswith("Files from")).setChecked(True)
+            next(b for b in d.findChildren(QAbstractButton) if b.text() == "Continue").click()
+        QTimer.singleShot(300, press)
+        self.assertEqual(dialogs.compare_files(self.w, pairs), {dst: "replace" for _, dst in pairs})
 
     def test_delete_goes_to_recycle_bin_and_back(self):
         self.click("a1.txt")

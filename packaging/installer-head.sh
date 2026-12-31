@@ -102,6 +102,11 @@ if [[ "$family" == apt && ! -d "$app" ]]; then
     ((!updating)) || die "This is not a copy made by the installer."
     say "Installing the package of version $version."
     chmod 755 "$tmp"            # apt reads it as a user of its own
+    # Over a package that is there already, the person's switches stay as they are.
+    case "$(dpkg-query -W -f='${Status}' win11-desktop 2>/dev/null || true)" in
+    ""|*" not-installed"|*" config-files") ;;
+    *) options=(--off) ;;
+    esac
     command -v gnome-shell >/dev/null || say "This system has no GNOME: File Explorer and Task Manager will work, the taskbar will not."
     wait=()
     ((!yes)) || wait=(-y)

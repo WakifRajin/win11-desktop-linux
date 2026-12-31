@@ -162,6 +162,33 @@ def rule_text(words):
     return f"{action} {way}: {target}", f"From {source}"
 
 
+REMOTE = {22: ("ssh", "openssh"), 3389: ("rdp", "ms-wbt-server")}    # port: the names of SSH and Remote Desktop
+
+
+def remote_ports(words, apps={}):
+    """Which of REMOTE a ufw rule is about; apps: as ufw_apps() gives them."""
+    found = set()
+    if "udp" in words:
+        return found
+    for word in words:
+        for part in re.split(r"[, ]+", apps[word][1] if word in apps else word):
+            number, _, proto = part.partition("/")
+            span = port(number)
+            low, _, high = (span or "0").partition(":")
+            found |= {p for p, names in REMOTE.items() if proto != "udp" and (number.lower() in names or int(low) <= p <= int(high or low))}
+    return found
+
+
+def remote_ports_fwd(rule):
+    """The same for a rule of a firewalld zone, as fwd_rule() makes them."""
+    if rule[0] == "service":
+        return remote_ports([rule[1]])
+    if rule[0] == "port":
+        return remote_ports([f"{rule[1]}/{rule[2]}"])
+    words = re.findall(r'(?:service name|port port)="([^"]+)"', rule[1])
+    return set() if 'protocol="udp"' in rule[1] else remote_ports(words)
+
+
 def fwd_rule(action, what, value, proto, source):
     """What to add to a firewalld zone: ("service", name), ("port", number, proto) or ("rich", rule); ValueError says what is wrong."""
     source = address(source)

@@ -280,14 +280,17 @@ class Sound(Page):
         self.clip = soundtools.temporary()
         self.probe.setEnabled(False)
         self.probe_row.set_text("Recording. Say something.")
-        self.rec = QProcess(self)
-        self.rec.start("pw-record", (["--target", node.name] if node else []) + [self.clip])
-        QTimer.singleShot(5000, self._play)
+        self.rec = rec = QProcess(self)
+        # Connected first: the recording may end by itself, as when the microphone is unplugged.
+        rec.finished.connect(self._playing)
+        rec.errorOccurred.connect(lambda e: e == QProcess.FailedToStart and self._playing())
+        rec.start("pw-record", (["--target", node.name] if node else []) + [self.clip])
+        QTimer.singleShot(5000, lambda: self._stop(rec))
 
-    def _play(self):
-        self.rec.finished.connect(self._playing)
-        self.rec.terminate()
-        QTimer.singleShot(1500, lambda: self.rec.state() and self.rec.kill())
+    def _stop(self, rec):
+        if rec.state():
+            rec.terminate()
+            QTimer.singleShot(1500, lambda: rec.state() and rec.kill())
 
     def _playing(self, *_):
         self.probe_row.set_text("Playing what was recorded.")

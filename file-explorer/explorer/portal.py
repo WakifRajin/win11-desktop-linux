@@ -65,7 +65,7 @@ def to_results(ask, answer):
         out["choices"] = GLib.Variant("a(ss)", list(answer["choices"].items()))
     if ask["filters"] and answer["filter"] >= 0:
         out["current_filter"] = GLib.Variant("(sa(us))", ask["filters"][answer["filter"]])
-    if ask["mode"] == "open":
+    if ask["mode"] in ("open", "folder"):
         out["writable"] = GLib.Variant("b", True)
     return out
 

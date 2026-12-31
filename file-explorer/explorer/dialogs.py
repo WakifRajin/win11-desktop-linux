@@ -238,6 +238,9 @@ def compare_files(parent, conflicts):
     d = FluentDialog(f"{plural(len(conflicts), 'Total File Conflict')}", parent, art("folder_full", 16), width=600)
     d.text("Which files do you want to keep?", 16)
     d.text("If you select both versions, the copied file will have a number added to its name.", colour="text2")
+    if len(conflicts) > 400:
+        d.text(f"Only the first 400 files are listed. The boxes at the top of the two columns also decide for the other {len(conflicts) - 400:,}; "
+               "with neither selected, those are skipped.", colour="text2")
     host, rows = QWidget(), []
     grid = QGridLayout(host)
     grid.setContentsMargins(0, 4, 8, 4)
@@ -270,9 +273,11 @@ def compare_files(parent, conflicts):
     d.body.itemAt(d.body.count() - 1).widget().setMinimumHeight(min(420, 100 + 104 * len(conflicts)))
 
     def finish():
-        out = {dst: "skip" for _, dst in conflicts}
+        def choice(new, old):
+            return "both" if new and old else "replace" if new else "skip"
+        out = {dst: choice(*(h.isChecked() for h in heads)) for _, dst in conflicts}     # those not listed
         for dst, (a, b) in rows:
-            out[dst] = "both" if a.check.isChecked() and b.check.isChecked() else "replace" if a.check.isChecked() else "skip"
+            out[dst] = choice(a.check.isChecked(), b.check.isChecked())
         d.finish(out)
     d.button("Continue", accent=True, fn=finish)
     d.button("Cancel", "cancel")

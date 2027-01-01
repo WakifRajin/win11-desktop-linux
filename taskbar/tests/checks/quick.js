@@ -128,6 +128,24 @@ return T.checks({
         slider.value = was;
         return out.every(o => o === true) || out;
     },
+    'a page comes and goes without the panel jumping, and not through the tiles': async () => {
+        const out = [];
+        for (const item of of('tile').filter(c => c._menuButton?.visible)) {
+            const seen = new Set(), both = [], of2 = item.menu;
+            const id = global.stage.connect('after-paint', () => {
+                seen.add([...T.box(menu.box), ...T.box(grid)].join());
+                both.push(Math.min(grid.opacity, of2.actor.visible ? of2.box.opacity : 0));
+            });
+            of2.open();
+            await T.wait(450);
+            const a = T.box(of2.actor), g = T.box(grid);
+            of2.close();
+            await T.wait(450);
+            global.stage.disconnect(id);
+            out.push(seen.size === 1 && both.length > 10 && Math.max(...both) < 130 && a[1] === g[1] && a[3] === g[3] || [item.title, [...seen], Math.max(...both), both.length, a, g]);
+        }
+        return out.length > 0 && out.every(o => o === true) || out;
+    },
     'an arrow opens a page over the panel, and back returns': async () => {
         const out = [];
         for (const item of of('tile').filter(c => c._menuButton?.visible)) {
@@ -137,7 +155,7 @@ return T.checks({
             await T.wait(500);
             await T.shot(`quick-page-${of('tile').indexOf(item)}-${mode}`);
             const a = T.box(item.menu.actor), p = T.box(menu.box);
-            out.push(grid.opacity === 0 && Math.abs(a[1] - p[1]) <= 2 * scale && a[3] >= before[3] - 4 * scale && a[1] + a[3] <= p[1] + p[3] + 1 && p[1] >= 0 || [item.title, a, p, grid.opacity]);
+            out.push(grid.opacity === 0 && Math.abs(a[1] - p[1]) <= 2 * scale && Math.abs(a[3] - before[3]) <= 4 * scale && p[3] === before[3] && a[1] + a[3] <= p[1] + p[3] + 1 && p[1] >= 0 || [item.title, a, p, grid.opacity]);
             await T.clickActor(item.menu._header.get_children().find(c => c.has_style_class_name?.('win11-quick-back')));
             await T.wait(500);
             out.push(!item.menu.isOpen && !item.menu.actor.visible && menu.isOpen && grid.opacity === 255 && T.box(menu.box)[3] === before[3] || ['back', item.title]);

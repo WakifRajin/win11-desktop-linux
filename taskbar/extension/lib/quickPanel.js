@@ -17,7 +17,10 @@ import {settingsApp} from './menus.js';
 import {QuickEdit} from './quickEdit.js';
 import {Redraw} from './redraw.js';
 import {VERTICAL} from './versions.js';
+import {glide} from './glide.js';
 import {WifiList} from './wifi.js';
+
+import {ensureActorVisibleInScrollView} from 'resource:///org/gnome/shell/misc/animationUtils.js';
 
 const WIDTH = 360, PADDING = 24, COLUMNS = 3, COLUMN_GAP = 12, ROW_GAP = 14, SLIDER_GAP = 4;
 
@@ -553,20 +556,42 @@ export class QuickPanel {
             if (words)
                 this._set(link.label, {text: words}, undo);
         }
-        // The link to the settings lies at the bottom of every page.
+        // A page is as high as the panel, so that nothing jumps when it comes and goes. The title stays at the top and
+        // the link to the settings at the bottom; what is between them scrolls.
         const items = box.get_children(), last = items.findLastIndex(c => c._delegate instanceof PopupMenu.PopupSeparatorMenuItem);
-        if (last > 0) {
-            const spacer = new Clutter.Actor({y_expand: true});
-            box.insert_child_at_index(spacer, last);
-            undo.push(() => spacer.destroy());
-        }
+        const first = items.indexOf(menu._header) + 1, middle = items.slice(first, last > 0 ? last : undefined);
+        const inside = new St.BoxLayout({...VERTICAL, x_expand: true});
+        const scroll = menu._win11Page = glide(new St.ScrollView({hscrollbar_policy: St.PolicyType.NEVER, overlay_scrollbars: true,
+            x_expand: true, y_expand: true, child: inside}));
+        middle.forEach(c => {
+            box.remove_child(c);
+            inside.add_child(c);
+        });
+        box.insert_child_at_index(scroll, first);
+        menu._getMenuItems = () => box.get_children().flatMap(c => c === scroll ? inside.get_children() : [c]).map(c => c._delegate)
+            .filter(d => d instanceof PopupMenu.PopupBaseMenuItem || d instanceof PopupMenu.PopupMenuSection);
+        // What the keyboard goes to is scrolled to. The pointer takes the focus along as well, and must not.
+        global.stage.connectObject('notify::key-focus', () => {
+            const focus = global.stage.key_focus;
+            if (focus && scroll.mapped && inside.contains(focus) && Clutter.get_current_event()?.type() === Clutter.EventType.KEY_PRESS)
+                ensureActorVisibleInScrollView(scroll, focus);
+        }, scroll);
+        undo.push(() => {
+            delete menu._getMenuItems;
+            delete menu._win11Page;
+            inside.get_children().forEach((c, i) => {
+                inside.remove_child(c);
+                box.insert_child_at_index(c, first + i);
+            });
+            scroll.destroy();
+        });
         menu.connectObject('open-state-changed', (_m, open) => this._turnPage(menu, open), this);
         undo.push(() => {
             menu.disconnectObject(this);
             box.remove_all_transitions();
             box.set({translation_x: 0, opacity: 255});
             actor.remove_all_transitions();
-            actor.set({height: -1, style: null});
+            actor.height = -1;
             if (!menu.isOpen)
                 actor.hide();
         });
@@ -591,7 +616,8 @@ export class QuickPanel {
     _turnPage(menu, open) {
         const {actor, box} = menu, scale = scaleFactor(), mode = Clutter.AnimationMode.EASE_OUT_CUBIC;
         this._grid.remove_all_transitions();
-        this._grid.ease({opacity: open ? 0 : 255, duration: open ? 80 : 160, mode});
+        // One after the other: with both half there the words would lie over each other.
+        this._grid.ease({opacity: open ? 0 : 255, duration: open ? 70 : 170, delay: open ? 0 : 60, mode});
         if (open) {
             // The shell measures this while the panel is still sliding in.
             const {bin} = this._menu._boxPointer, panel = this._menu.box;
@@ -600,17 +626,18 @@ export class QuickPanel {
             actor.remove_all_transitions();
             box.remove_all_transitions();
             // The switches underneath are out of sight, and must be out of reach.
-            actor.set({height: -1, style: `min-height: ${Math.floor(this._grid.height / scale)}px;`});
+            actor.set({height: this._grid.layout_manager.linesHeight || this._grid.height});
+            menu._win11Page.vadjustment.value = 0;
             box.set({opacity: 0, translation_x: 40 * scale});
-            box.ease({opacity: 255, translation_x: 0, duration: 200, mode});
+            box.ease({opacity: 255, translation_x: 0, duration: 200, delay: 40, mode});
         } else if (actor.visible) {
             actor.remove_all_transitions();
             box.remove_all_transitions();
             box.ease({
-                opacity: 0, translation_x: 40 * scale, duration: 120, mode,
+                opacity: 0, translation_x: 40 * scale, duration: 90, mode,
                 onComplete: () => {
                     box.translation_x = 0;
-                    actor.set({height: -1, style: null});
+                    actor.height = -1;
                     actor.hide();
                     menu.emit('menu-closed');
                 },

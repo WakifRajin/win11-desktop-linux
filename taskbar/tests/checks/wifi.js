@@ -18,6 +18,12 @@ const open = async () => { await T.placed(qs); await T.clickActor(qs); await T.u
 const shut = async () => { for (let i = 0; i < 3 && menu.isOpen; i++) { await T.key('Escape'); await T.wait(400); } };
 const state = r => { const s = find(r, 'win11-wifi-state'); return s.visible ? s.text : null; };
 const labels = r => all(r, 'win11-wifi-button').filter(b => b.mapped).map(b => b.label || b.accessible_name).join();
+const into = async r => {       // as with the wheel
+    const bar = wifi.menu._win11Page.vadjustment, [, y] = T.box(r), [, top] = T.box(wifi.menu._win11Page);
+    bar.value += y - top;
+    await T.wait(200);
+};
+const within = a => { const [, y, , h] = T.box(a), [, top, , room] = T.box(wifi.menu._win11Page); return y >= top - 1 && y + h <= top + room + 1; };
 const other = () => rows().find(r => !r.network.is_active);
 // Networks come and go by themselves: a check that lost its row meanwhile is done again.
 const again = list => Object.fromEntries(Object.entries(list).map(([name, fn]) => [name, async () => {
@@ -61,6 +67,7 @@ return T.checks(again({
             return true;
         await T.clickActor(a._label);
         await T.wait(300);
+        await into(b);
         await T.clickActor(b._label);
         await T.wait(300);
         return state(a) === null && state(b) !== null;
@@ -69,6 +76,7 @@ return T.checks(again({
         const row = other(), {network} = row, calls = [];
         network.activate = () => calls.push(1);
         network.hasConnections = () => true;
+        await into(row);
         if (state(row) === null)
             await T.clickActor(row._label);
         await T.wait(300);
@@ -88,6 +96,7 @@ return T.checks(again({
         if (!row)
             return true;
         row.network.activate = () => calls.push(1);
+        await into(row);
         if (state(row) === null)
             await T.clickActor(row._label);
         await T.wait(300);
@@ -125,6 +134,25 @@ return T.checks(again({
         const back = [...list._networkItems.values()].find(r => aps.every(ap => r.network._accessPoints.has(ap)));
         await shut();
         return was !== null && gone && !!back && back !== row && !!find(back, 'win11-wifi-state') && state(back) === null || [was, gone, !!back, count];
+    },
+    'the list scrolls, the title and the link stay': async () => {
+        await open();
+        const bar = wifi.menu._win11Page.vadjustment, list = rows(), last = list.at(-1), {_header: header} = wifi.menu;
+        const where = () => [T.box(header)[1], T.box(wifi.menu.box.get_children().at(-1))[1]].join();
+        const was = where(), long = bar.upper > bar.page_size + 1;
+        for (let i = 0; i < 12 && !within(last); i++) {
+            await T.scroll(...T.center(wifi.menu._win11Page), 1);
+            await T.wait(150);
+        }
+        await T.wait(300);
+        await T.shot(`wifi-end-${mode}`);
+        const seen = within(last);
+        await T.clickActor(last._label);
+        await T.wait(500);
+        await T.shot(`wifi-last-${mode}`);
+        const open2 = within(last) && state(last) !== null, same = where() === was;
+        await shut();
+        return seen && open2 && same || [long, seen, open2, was, where(), bar.value];
     },
     'inside the screen': async () => {
         await open();

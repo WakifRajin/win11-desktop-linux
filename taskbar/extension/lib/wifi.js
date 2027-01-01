@@ -9,6 +9,7 @@ import {attempt} from './flyout.js';
 import {openApp} from './menus.js';
 import {VERTICAL} from './versions.js';
 
+import {ensureActorVisibleInScrollView} from 'resource:///org/gnome/shell/misc/animationUtils.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 const {ActiveConnectionState: State, DeviceState} = NM;
@@ -47,6 +48,11 @@ export class WifiList {
     open(network) {
         this.opened = network;
         this.draw();
+        const scroll = this._toggle.menu._win11Page, row = [...this._rows.keys()].find(r => r.network === network);
+        if (!network || !row?.mapped || !scroll?.mapped)
+            return;
+        row.get_allocation_box();       // lays it out at its new height
+        ensureActorVisibleInScrollView(scroll, row);
     }
 
     draw() {

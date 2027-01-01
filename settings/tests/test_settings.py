@@ -9,7 +9,7 @@ import unittest
 
 HOME = tempfile.mkdtemp(prefix="win11-settings-test-")
 os.environ.update(HOME=HOME, XDG_CONFIG_HOME=HOME + "/.config", XDG_DATA_HOME=HOME + "/.local/share", XDG_CACHE_HOME=HOME + "/.cache", XDG_RUNTIME_DIR=HOME,
-                  QT_QPA_PLATFORM=os.environ.get("WIN11_TEST_PLATFORM", "offscreen"), GSETTINGS_BACKEND="memory", WIN11_SETTINGS_DRY="1", LC_ALL="C.UTF-8")
+                  QT_QPA_PLATFORM=os.environ.get("WIN11_TEST_PLATFORM", "offscreen"), GSETTINGS_BACKEND="memory", WIN11_SETTINGS_DRY="1", LC_ALL="C.UTF-8", XDG_SESSION_TYPE="wayland")
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 from gi.repository import GLib
 from PyQt5 import sip
@@ -318,7 +318,7 @@ class Pages(unittest.TestCase):
         optional = {"Personalize your lock screen", "Clipboard history", "Emoji and symbols", "Clear clipboard data", "Windows 11 Desktop version", "Title bar window shake", "Windows keyboard shortcuts", "Transparency effects", "Taskbar alignment", "Search", "Task view",
                         "Open Start with the Windows key", "Pinned apps", "Reset pinned apps", "Remote login",
                     "Restart into the firmware settings (UEFI)", "Restart into the boot menu", "Bluetooth", "Printer", "Name lookups (DNS)", "Sound", "Check for updates", "Install updates automatically",
-                    "Restart automatically when an update needs it", "Pause updates of Snap apps", "Driver updates", "Graphics mode", "Choose the graphics card for an app", "Open camera app"}
+                    "Restart automatically when an update needs it", "Pause updates of Snap apps", "Driver updates", "Graphics mode", "Choose the graphics card for an app", "Open camera app", "Clocks for other places"}
         missing = []
         for page, title, _ in catalog.items():
             p = win.make(page)

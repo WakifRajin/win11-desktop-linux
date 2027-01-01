@@ -411,6 +411,8 @@ GitHub release with the tag `v` + version and three files attached, the `.deb`, 
 [win11-file-explorer-linux](https://github.com/WakifRajin/win11-file-explorer-linux). The text above its first "Install" heading is shown as what is new.
 
 The tests use temporary folders and a private, off-screen desktop, never your own.
+GitHub runs those of the apps and builds the package for every change ([`tests.yml`](.github/workflows/tests.yml)). Those of the taskbar need a
+whole GNOME desktop and only run on your computer, and so does signing.
 
 ## License
 

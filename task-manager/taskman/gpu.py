@@ -3,6 +3,8 @@
 Intel and AMD: the kernel reports the time each program kept each engine busy (/proc/PID/fdinfo). An ordinary user
 sees this only for their own programs, so the card's use is the sum of those.
 NVIDIA: asked from the driver's own library, libnvidia-ml.
+Graphics in the chip of most ARM computers (Mali, Adreno, VideoCore): as Intel and AMD, but they have no PCI address. A
+program's connection to one says only the name of the driver.
 """
 import ctypes
 import os
@@ -13,7 +15,12 @@ from .procfs import pci_name, read, read_int, read_or
 ENGINES = {"render": "3D", "gfx": "3D", "rcs": "3D", "copy": "Copy", "dma": "Copy", "bcs": "Copy",
            "video": "Video Decode", "dec": "Video Decode", "vcs": "Video Decode", "vcn": "Video Decode", "dec_1": "Video Decode",
            "video-enhance": "Video Processing", "vecs": "Video Processing", "enc": "Video Encode", "enc_1": "Video Encode",
-           "compute": "Compute", "ccs": "Compute"}
+           "compute": "Compute", "ccs": "Compute",
+           # Mali
+           "fragment": "3D", "vertex-tiler": "Geometry", "panthor": "3D", "pp": "3D", "gp": "Geometry",
+           # Adreno, VideoCore, Vivante
+           "gpu": "3D", "bin": "Geometry", "tfu": "Copy", "csd": "Compute", "cache_clean": None, "cpu": None,      # those two are not drawing
+           "pipe-3D": "3D", "pipe-2D": "2D", "pipe-VG": "Vector graphics"}
 UNIT = {"": 1, "KiB": 1024, "MiB": 1024**2, "GiB": 1024**3}
 
 
@@ -44,6 +51,8 @@ def parse_fdinfo(text):
 
 class Card:
     nvidia = False
+    on_chip = False             # part of the processor's chip, without a PCI address
+    switched_off = False        # the driver could tell the use, but an administrator has to switch that on
     IDLE_WAIT = 15              # seconds between looks at a card nobody uses, so that it can power down
 
     def __init__(self, address, driver, node):
@@ -212,7 +221,77 @@ class NvidiaCard(Card):
         self.per_process = {k: tuple(v) for k, v in out.items()}
 
 
+# ------------------------------------------------------------------ graphics on the chip
+CHIPS = {"panfrost": "Arm Mali", "panthor": "Arm Mali", "lima": "Arm Mali", "msm": "Qualcomm Adreno", "v3d": "Broadcom VideoCore", "vc4": "Broadcom VideoCore",
+         "asahi": "Apple GPU", "etnaviv": "Vivante", "tegra": "NVIDIA Tegra", "powervr": "Imagination PowerVR"}
+
+
+def chip_driver(name):
+    """The name a driver gives itself in fdinfo, from the one it has as a part of the system."""
+    if name.startswith(("msm", "adreno")):
+        return "msm"
+    return {"vc4-drm": "vc4", "drm": "tegra", "tegra-drm": "tegra"}.get(name, name)
+
+
+def chip_name(driver, compatible):
+    """compatible: what the device tree says the graphics are, such as "arm,mali-t860" or "qcom,adreno-730.1"."""
+    m = re.search(r"arm,mali-([tg]?\d+)", compatible)
+    if m:
+        return f"Arm Mali-{m.group(1).upper()}"
+    m = re.search(r"qcom,adreno-(\d{3})", compatible)
+    if m:
+        return f"Qualcomm Adreno {m.group(1)}"
+    for part, name in (("2711-v3d", "VI"), ("2712-v3d", "VII"), ("2835-vc4", "IV")):
+        if part in compatible:
+            return f"Broadcom VideoCore {name}"
+    return CHIPS.get(driver) or "Graphics card"
+
+
+class ChipCard(Card):
+    on_chip = True
+
+    def __init__(self, address, driver, node, dev, platform="/sys/bus/platform/devices/", thermal="/sys/class/thermal/"):
+        super().__init__(address, driver, node)
+        self.dev = self.core = dev + "/"
+        if driver == "msm":         # the screen and the graphics are two devices there, and the first one is the card
+            self.core = next((platform + d + "/" for d in _listed(platform) if d.endswith(".gpu")), self.core)
+        self.name = chip_name(driver, read_or(self.core + "of_node/compatible").replace("\0", " "))
+        self.heat = next((thermal + z + "/temp" for z in _listed(thermal) if z.startswith("thermal_zone") and re.match(r"gpu", read_or(thermal + z + "/type"))), None)
+
+    def rests(self, now, needed):
+        return False                # nothing here wakes it
+
+    def sensors(self):
+        self.switched_off = read_or(self.dev + "profiling") == "0"
+        speed = next((v for v in (read_int(f"{self.core}devfreq/{d}/cur_freq") for d in _listed(self.core + "devfreq")) if v), None)
+        self.clock = 0 if speed and read_or(self.core + "power/runtime_status") == "suspended" else round(speed / 1e6) if speed else None
+        t = read_int(self.heat) if self.heat else None
+        self.temperature = t / 1000 if t and t > 0 else None
+
+
+def _listed(path):
+    try:
+        return sorted(os.listdir(path))
+    except OSError:
+        return []
+
+
 # ----------------------------------------------------------------------------- all
+def find_chips(root="/sys/class/drm"):
+    """Cards that are no PCI devices. Those without a node for drawing only drive a screen, and are left out."""
+    out = []
+    for node in _listed(root):
+        real = os.path.realpath(f"{root}/{node}/device")
+        if not re.fullmatch(r"card\d+", node) or os.path.basename(os.path.realpath(real + "/subsystem")) not in ("platform", "host1x"):
+            continue
+        if not any(n.startswith("renderD") for n in _listed(real + "/drm")) or not os.path.exists(real + "/driver"):
+            continue
+        driver = chip_driver(os.path.basename(os.path.realpath(real + "/driver")))
+        if driver in CHIPS:
+            out.append(ChipCard(os.path.basename(real), driver, node, real))
+    return out
+
+
 def find_cards():
     cards = []
     try:
@@ -226,7 +305,7 @@ def find_cards():
         if not re.fullmatch(r"[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.\d", address):
             continue
         cards.append(NvidiaCard(address, node) if driver == "nvidia" else Card(address, driver, node))
-    return cards
+    return cards + find_chips()
 
 
 class Graphics:
@@ -239,6 +318,7 @@ class Graphics:
 
     def update(self, procs, now, watched=None):
         """Fills in gpu, gpu_engine and gpu_mem. watched: address of the card on screen."""
+        chips = {c.driver: c.address for c in self.cards if c.on_chip}
         span = now - self.time if self.time else None
         self.time = now
         for p in procs.values():
@@ -253,6 +333,7 @@ class Graphics:
                     driver, address, client, engines, mem = parse_fdinfo(read(f"/proc/{pid}/fdinfo/{fd}", 4096))
                 except (OSError, ValueError, IndexError):
                     continue
+                address = address or chips.get(driver, "")
                 if not client or (address, client) in clients:
                     continue                # the same connection to the card, opened twice
                 clients[(address, client)] = engines
@@ -269,6 +350,8 @@ class Graphics:
                     whole = total - old[name][2] if total and old[name][2] else span * 1e9
                     pct = max(0.0, min(100.0, 100 * spent / whole / capacity)) if whole > 0 else 0.0
                     nice = ENGINES.get(name, name)
+                    if nice is None:
+                        continue
                     sums.setdefault(address, {}).setdefault(nice, 0.0)
                     sums[address][nice] += pct
                     if pct > (p.gpu or 0):
@@ -285,7 +368,8 @@ class Graphics:
                             p.gpu, p.gpu_engine = use, f"GPU {i} - {engine}"
             else:
                 c.engines = {k: min(100.0, v) for k, v in sums.get(c.address, {}).items()}
-                c.use = max(c.engines.values(), default=0.0) if any(a == c.address for a, _ in clients) or c.driver in ("i915", "xe", "amdgpu") else None
+                tells = any(a == c.address and (engines or not c.on_chip) for (a, _), engines in clients.items())
+                c.use = max(c.engines.values(), default=0.0) if tells or c.driver in ("i915", "xe", "amdgpu") else None
                 if not c.dedicated:
                     c.memory = memory.get(c.address, 0)
                 if not c.rests(now, watched == c.address or c.address in memory):

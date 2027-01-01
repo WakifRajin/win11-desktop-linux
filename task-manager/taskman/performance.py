@@ -210,9 +210,10 @@ class Reader:
         return dict(title="CPU", device=info["name"], rows=rows, head=head, big=[
             ("Utilization", f"{s.cpu:.0f}%"), ("Speed", fmt.ghz(s.speed)), None,
             ("Processes", f"{len(s.procs):,}"), ("Threads", f"{s.threads:,}"), ("Open files", f"{s.files:,}" if s.files is not None else NO), None,
-            ("Up time", fmt.up(s.uptime))], small=[
+            ("Up time", fmt.up(s.uptime)), *([("Temperature", f"{s.cpu_heat:.0f} °C")] if s.cpu_heat else [])], small=[
             ("Base speed:", fmt.ghz(info["base"]) if info["base"] else NO), ("Sockets:", str(info["sockets"])), ("Cores:", str(info["cores"])),
-            ("Logical processors:", str(info["logical"])), ("Virtualization:", info["virtual"] or NO), *((f"L{k} cache:", fmt.size(v)) for k, v in sorted(c.items()))])
+            ("Logical processors:", str(info["logical"])), ("Virtualization:", info["virtual"] or NO), *((f"L{k} cache:", fmt.size(v)) for k, v in sorted(c.items())),
+            *([("Power draw:", "Needs administrator" if s.cpu_power < 0 else f"{s.cpu_power:.0f} W")] if s.cpu_power is not None else [])])
 
     def _mem(self, part):
         m, g, gb = self.s.mem, self.page.series, 2**30
@@ -220,10 +221,14 @@ class Reader:
         dirty = m.get("Dirty", 0) + m.get("Writeback", 0)
         cached = max(0, all_ - used - free - dirty)
         swap, swap_used = m.get("SwapTotal", 0), m.get("SwapTotal", 0) - m.get("SwapFree", 0)
-        bar = [("In use", used, "Memory used by programs, drivers and the kernel"), ("Modified", dirty, "Changed data that has to be written to disk before the memory can be reused"),
+        packed = self.s.squeezed            # None without compressed memory
+        text = "Memory used by programs, drivers and the kernel"
+        if packed and packed[0]:
+            text += f". {fmt.size(packed[1])} of it is compressed memory, which holds {fmt.size(packed[0])} and so saves {fmt.size(max(0, packed[0] - packed[1]))}"
+        bar = [("In use", used, text), ("Modified", dirty, "Changed data that has to be written to disk before the memory can be reused"),
                ("Standby", cached, "Cached files. Linux gives this memory up as soon as a program needs it"), ("Free", free, "Memory that holds nothing")]
         return dict(title="Memory", device=f"{all_ / gb:.1f} GB", rows=[[dict(lines=[(g["mem"], False, True)], top=all_, left="Memory usage", right=f"{all_ / gb:.1f} GB")]], bar=bar, big=[
-            ("In use", f"{used / gb:.1f} GB"), ("Available", f"{m.get('MemAvailable', 0) / gb:.1f} GB"), None,
+            ("In use (Compressed)", f"{used / gb:.1f} GB ({fmt.size(packed[1])})") if packed else ("In use", f"{used / gb:.1f} GB"), ("Available", f"{m.get('MemAvailable', 0) / gb:.1f} GB"), None,
             ("Committed", f"{m.get('Committed_AS', 0) / gb:.1f}/{m.get('CommitLimit', 0) / gb:.1f} GB"), ("Cached", f"{(m.get('Cached', 0) + m.get('Buffers', 0) + m.get('SReclaimable', 0)) / gb:.1f} GB"), None,
             ("Swap in use", f"{swap_used / gb:.1f}/{swap / gb:.1f} GB" if swap else "No swap"), ("Shared", fmt.size(m.get("Shmem", 0)))], small=[
             ("Kernel, reclaimable:", fmt.size(m.get("SReclaimable", 0))), ("Kernel, fixed:", fmt.size(m.get("SUnreclaim", 0))), ("Page tables:", fmt.size(m.get("PageTables", 0))),
@@ -277,21 +282,33 @@ class Reader:
             self.net_extra[name] = r
             self.page.view.refresh()
 
+    @staticmethod
+    def _clock(c):
+        return "Resting" if c.clock == 0 else f"{c.clock:,} MHz" if c.clock else NO
+
+    @staticmethod
+    def _place(c):
+        return "On the processor's chip" if c.on_chip else c.address
+
     def _gpu(self, part):
         c, g = self.find(part), self.page.series
         if c is None:
             return None
         if c.use is None and not c.asleep:
-            return dict(title=f"GPU {part.index}", device=c.name, rows=[], big=[("Utilization", NO)], small=[("Driver:", c.driver or "None"), ("Location:", c.address)],
-                        note="This card's driver does not report how much it is used.")
+            known = [*([("GPU memory", fmt.size(c.memory))] if c.memory else []), *([("Clock", self._clock(c))] if c.clock is not None else []),
+                     *([("GPU temperature", f"{c.temperature:.0f} °C")] if c.temperature else [])]
+            return dict(title=f"GPU {part.index}", device=c.name, rows=[], big=[("Utilization", NO), *known], small=[("Driver:", c.driver or "None"), ("Location:", self._place(c))],
+                        note="This card's driver does not report how much it is used" + (" unless an administrator switches that on." if c.switched_off else "."))
         names = ["3D", "Copy", "Video Encode", "Video Decode"] if c.nvidia else ["3D", "Copy", "Video Decode", "Video Processing"]
+        if c.on_chip:               # each kind has other parts
+            names = list(c.engines)[:4]
         if c.nvidia:
             names[1] = "Memory controller"
         graphs = [dict(lines=[(g[f"{part.key}:{n}"], False, True)], top=100, left=n, right=f"{c.engines.get(n, 0):.0f}%", grid=(6, 5), weight=2) for n in names]
         top = c.memory_total if c.dedicated and c.memory_total else self.s.mem["MemTotal"]
         what = "Dedicated GPU memory usage" if c.dedicated else "Shared GPU memory usage (your programs)"
-        rows = [graphs[:2], graphs[2:], [dict(lines=[(g[part.key + ":memory"], False, True)], top=top, left=what, right=fmt.size(top), weight=1.4)]]
-        small = [("Driver:", c.driver), *([("Driver version:", c.version)] if c.version else []), ("Location:", c.address)]
+        rows = [*(graphs[i:i + 2] for i in range(0, len(graphs), 2)), [dict(lines=[(g[part.key + ":memory"], False, True)], top=top, left=what, right=fmt.size(top), weight=1.4)]]
+        small = [("Driver:", c.driver), *([("Driver version:", c.version)] if c.version else []), ("Location:", self._place(c))]
         if c.power is not None:
             small.append(("Power, with CPU:" if c.with_cpu else "Power draw:", f"{c.power:.0f} W"))
         note = "" if c.nvidia else "Linux shows a normal user only the use by their own programs, so the use by system services is not included."
@@ -299,7 +316,7 @@ class Reader:
             note = "This card is switched off to save power. Task Manager does not wake it."
         return dict(title=f"GPU {part.index}", device=c.name, rows=rows, big=[
             ("Utilization", "0%" if c.asleep else f"{c.use:.0f}%"), ("GPU memory", f"{fmt.size(c.memory)}" + (f" / {fmt.size(c.memory_total)}" if c.memory_total else "")), None,
-            ("Clock", "Resting" if c.clock == 0 else f"{c.clock:,} MHz" if c.clock else NO), ("GPU temperature", f"{c.temperature:.0f} °C" if c.temperature else NO)], small=small, note=note)
+            ("Clock", self._clock(c)), ("GPU temperature", f"{c.temperature:.0f} °C" if c.temperature else NO)], small=small, note=note)
 
 
 class PartList(SmoothScroller, QAbstractScrollArea):

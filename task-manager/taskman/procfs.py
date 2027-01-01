@@ -290,6 +290,58 @@ class Cpu:
         return sum(map(float, m)) / len(m) * 1e6 if m else None
 
 
+class CpuSensors:
+    """Temperature and power of the processor. Where they are is looked up once."""
+    # Names of drivers, and the labels for the whole processor in the order they are wanted.
+    DRIVERS = {"coretemp": ("Package id",), "k10temp": ("Tdie", "Tctl"), "zenpower": ("Tdie", "Tctl"), "cpu_thermal": ("",), "scpi_sensors": ("CPU",)}
+
+    def __init__(self, sys="/sys/class/"):
+        self.heats, self.meters, self.last = [], [], None
+        for h in _names(sys + "hwmon"):
+            at = f"{sys}hwmon/{h}/"
+            labels = self.DRIVERS.get(read_or(at + "name"))
+            if not labels:
+                continue
+            found = {f[:-6]: read_or(f"{at}{f[:-6]}_label") for f in _names(at) if re.fullmatch(r"temp\d+_input", f)}
+            for want in labels:
+                hit = [f"{at}{t}_input" for t, label in found.items() if label.startswith(want)]
+                if hit:
+                    self.heats += hit           # one for each socket
+                    break
+        if not self.heats:
+            zones = [(read_or(f"{sys}thermal/{z}/type"), f"{sys}thermal/{z}/temp") for z in _names(sys + "thermal") if z.startswith("thermal_zone")]
+            self.heats = [p for kind, p in zones if kind == "x86_pkg_temp"] or [p for kind, p in zones if re.match(r"cpu|soc[-_]thermal", kind)]
+        for d in _names(sys + "powercap"):      # Intel's meter, which AMD's processors have as well
+            at = f"{sys}powercap/{d}/"
+            if re.fullmatch(r"intel-rapl:\d+", d) and read_or(at + "name").startswith("package"):
+                self.meters.append((at + "energy_uj", read_int(at + "max_energy_range_uj")))
+
+    def heat(self):
+        """The hottest sensor in degrees, or None."""
+        v = [x / 1000 for x in map(read_int, self.heats) if x and 0 < x < 150_000]
+        return max(v, default=None)
+
+    def power(self, now):
+        """Watts since the last call; None when there is no meter or nothing to compare with, -1 when only administrators may read it."""
+        if not self.meters:
+            return None
+        used = [read_int(path) for path, _ in self.meters]
+        if None in used:
+            return -1 if not os.access(self.meters[0][0], os.R_OK) else None
+        last, self.last = self.last, (now, used)
+        if not last or now <= last[0]:
+            return None
+        spent = sum(b - a if b >= a else b - a + (top or 0) for a, b, (_, top) in zip(last[1], used, self.meters))
+        return max(0.0, spent / 1e6 / (now - last[0]))
+
+
+def _names(path):
+    try:
+        return sorted(os.listdir(path))
+    except OSError:
+        return []
+
+
 def size_text(text):
     """'1280K' -> bytes"""
     m = re.match(r"(\d+)([KMG]?)", text or "")
@@ -345,6 +397,21 @@ def memory():
         out[k] = int(n[0]) * (1024 if len(n) > 1 else 1)
     out["Used"] = out["MemTotal"] - out.get("MemAvailable", out["MemFree"])
     return out
+
+
+def squeezed(proc="/proc/", sys="/sys/"):
+    """Memory that Linux keeps compressed: (bytes that are in it, bytes it takes), or None when neither zram nor zswap is used."""
+    inside = takes = 0
+    on = False
+    for line in read_or(proc + "swaps").splitlines()[1:]:
+        m = re.match(r"/dev/(zram\d+)\s", line)
+        v = read_or(f"{sys}block/{m.group(1)}/mm_stat").split() if m else []
+        if len(v) > 2:
+            on, inside, takes = True, inside + int(v[0]), takes + int(v[2])
+    m = dict(re.findall(r"^(Zswap|Zswapped):\s+(\d+) kB", read_or(proc + "meminfo"), re.M))
+    if int(m.get("Zswapped", 0)) or read_or(sys + "module/zswap/parameters/enabled") == "Y":
+        on, inside, takes = True, inside + int(m.get("Zswapped", 0)) * 1024, takes + int(m.get("Zswap", 0)) * 1024
+    return (inside, takes) if on else None
 
 
 def unescape(text):

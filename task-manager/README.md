@@ -27,7 +27,7 @@ To try it from this folder, run `./task-manager`. NVIDIA figures come from the d
 | Startup apps | What starts when you sign in, with Enable and Disable |
 | Users | Use per logged-in user |
 | Details | All processes; right-click to end one or its tree, set its priority, find its file or copy. Right-click the header for more columns |
-| Services | systemd services of the system and of you, with Start, Stop and Restart |
+| Services | systemd services of the system and of you, with Start, Stop and Restart. Properties, a double click or Enter shows more about one, with its log |
 | Settings | Start page, update speed, always on top, theme |
 
 ## Keyboard
@@ -42,6 +42,7 @@ To try it from this folder, run `./task-manager`. NVIDIA figures come from the d
 | Arrows, Home, End, letters | Move in a list. Right and Left open and close a row |
 | Shift+F10 or the Menu key | Right-click menu |
 | Ctrl+C | Copy the row |
+| Enter or Alt+Enter on a service | Its properties and log |
 | Hold Ctrl | Pause updates |
 
 ## What Linux does not show
@@ -53,7 +54,15 @@ Values that cannot be read are shown as "—" or "Not available", never as a gue
 - **Disk, network and GPU use of other users' and system programs** is hidden from normal users.
 - **Intel GPU use** is the sum of your own programs' use, for the same reason.
 - **Power of AMD processors with graphics** is that of the whole chip, so it is called "Power, with CPU".
-- **Graphics cards that are not on the PCI bus**, as in many ARM computers, are not shown.
+- **Graphics in the chip of ARM computers** (Mali, Adreno, VideoCore and others) are shown with what their driver
+  tells. Mali drivers report the use only after an administrator switches that on, and the page says so. This was
+  tested with made-up drivers only, and has not been tried on such a computer yet.
+- **CPU temperature** is shown where the computer has a sensor for it. **CPU power** needs administrator rights on most
+  computers.
+- **Compressed memory**, "In use (Compressed)", is shown when zram or zswap is in use. It counts the room that the
+  compressed memory takes; point at "In use" in the bar to see what it holds.
+- **The log of a system service** can be read by administrators, which the first user of Ubuntu is. Properties shows
+  the last 200 entries.
 - **App history** counts while Task Manager is open. For programs that were already running, processor time and disk
   use since they started are included. Programs that ran only while it was closed are missing.
 - **Memory speed and slots** need administrator rights. **Startup impact** and **publisher** do not exist on Linux.

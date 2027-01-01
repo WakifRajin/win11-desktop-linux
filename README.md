@@ -342,6 +342,7 @@ takes priority over the package.
 - Plugging monitors in and out while the desktop icons are shown
 - Updating the package with the real password prompt (the installation itself is tested in a sandbox)
 - Task Manager actions that need an administrator's password
+- Task Manager's graphics page on ARM computers, whose graphics are part of the processor's chip
 
 ## FAQ
 

@@ -12,7 +12,7 @@ POINTS = 61
 
 class Snapshot:
     """What was measured at one moment. Lists are new each time; Proc objects live on."""
-    __slots__ = ("when", "procs", "groups", "cpu", "cpu_kernel", "cores", "speed", "threads", "files", "uptime", "mem", "disks", "nets", "cards",
+    __slots__ = ("when", "procs", "groups", "cpu", "cpu_kernel", "cores", "speed", "cpu_heat", "cpu_power", "threads", "files", "uptime", "mem", "squeezed", "disks", "nets", "cards",
                  "windows_ok", "windows_why", "net_failed", "cost")
 
 
@@ -26,7 +26,7 @@ class Collector(QObject):
         self.windows = None
 
     def _begin(self):
-        self.procs, self.cpu = procfs.Processes(), procfs.Cpu()
+        self.procs, self.cpu, self.sensors = procfs.Processes(), procfs.Cpu(), procfs.CpuSensors()
         self.disks, self.net = procfs.Disks(), procfs.Network()
         self.files = sockets.Files()
         self.traffic = sockets.NetworkUse(self.files, procfs.ME)
@@ -61,6 +61,7 @@ class Collector(QObject):
         self.history.add(procs, sums)
         s.when, s.procs = now, procs
         s.cpu, s.cpu_kernel, s.cores, s.speed = self.cpu.total, self.cpu.kernel, list(self.cpu.cores), self.cpu.speed()
+        s.cpu_heat, s.cpu_power, s.squeezed = self.sensors.heat(), self.sensors.power(now), procfs.squeezed()
         s.threads, s.files, s.uptime = procfs.load_average_threads(), procfs.open_files(), procfs.uptime()
         s.mem, s.disks, s.nets, s.cards = procfs.memory(), list(self.disks.all.values()), list(self.net.all.values()), self.graphics.cards
         for card in s.nets:

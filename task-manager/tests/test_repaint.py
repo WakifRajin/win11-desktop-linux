@@ -1,5 +1,6 @@
 """Looks for leftovers on screen: after scrolling, hovering and resizing, what is shown must equal a full repaint.
-Needs a private X screen, as it moves the pointer:  WIN11_REPAINT_DISPLAY=:64 python3 test_repaint.py  (also QT_SCALE_FACTOR=1.25, 2)."""
+Needs a private X screen, as it moves the pointer:  WIN11_REPAINT_DISPLAY=:64 python3 test_repaint.py  (also QT_SCALE_FACTOR=1.25, 2).
+Names of pages, and "window" for the rest, run only those, so that parts can run side by side on screens of their own."""
 import atexit
 import os
 import shutil
@@ -127,7 +128,10 @@ def run():
 
     def live():
         w.timer.start(150)
+    wanted = sys.argv[1:]
     for name, *_ in w.PAGES:
+        if wanted and name not in wanted:
+            continue
         live()
         w.go(name)
         wait(500)
@@ -194,7 +198,24 @@ def run():
                 app.activePopupWidget().close()
                 wait()
             check(f"{name}: menu closed")
+        if name == "services":
+            page.properties(next(s for s in page.items if s.running))
+            check("properties")
+            log = w.dialog.log if getattr(w, "dialog", None) else next(t for t in app.topLevelWidgets() if t.isVisible() and hasattr(t, "log")).log
+            log.show_log([(1e9 + i, i % 7, f"Line {i} " + "and some more words " * (i % 9)) for i in range(150)], "")
+            log.window().busy = True                # no news meanwhile
+            check("properties: log")
+            wheel(log, 200, 100, 3)
+            check("properties: log scrolled")
+            drag(log, 130, 40, 200, 60)
+            check("properties: log selected")
+            log.window().reject()
+            check("properties closed")
+    if wanted and "window" not in wanted:
+        return w.close()
     w.go("processes")
+    still()
+    wait(700)                   # figures that were asked for before
     w.toggle_nav()
     check("navigation collapsed")
     w.toggle_nav()
@@ -204,6 +225,7 @@ def run():
         w.resize(wide + 2 * w.shadow, high + 2 * w.shadow)
         wait(400)
         still()
+        wait(300)
         check(f"resized to {wide}x{high}")
     w.toggle_max()
     check("maximized")

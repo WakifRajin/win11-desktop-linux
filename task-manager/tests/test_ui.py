@@ -381,6 +381,72 @@ class UI(unittest.TestCase):
             self.assertIn("depends on this service", seen[0])
             self.assertEqual(page.busy, set())
 
+    def test_service_properties(self):
+        from taskman import services
+        from taskman.properties import ServiceProperties
+        self.w.go("services")
+        page = self.w.page
+        self.assertTrue(until(lambda: page.items, 20000))
+        page.table.select(None)
+        self.assertFalse(page.c_more.isEnabled())
+        s = next(s for s in page.items if s.running)
+        page.table.select(s.key)
+        self.assertTrue(page.c_more.isEnabled())
+        real, lines = services.log, [(1e9 + i, 3 if i == 5 else 6, f"Line {i} " + "with more than fits in one row " * (i % 7)) for i in range(150)]
+        services.log = lambda scope, name: (list(lines), "")
+        try:
+            QTest.keyClick(page.table, Qt.Key_Return)
+            self.assertTrue(until(lambda: isinstance(dialog(), ServiceProperties)))
+            d = dialog()
+            self.assertTrue(until(lambda: d.log.entries), "no log")
+            self.assertEqual(d.values["Service status:"].text().split("  ")[0], s.status)
+            bar = d.log.verticalScrollBar()
+            self.assertGreater(bar.maximum(), 500)
+            self.assertEqual(bar.value(), bar.maximum())        # the newest is in view
+            lines.append((2e9, 6, "A new one"))
+            d.look()
+            self.assertTrue(until(lambda: "A new one" in d.log.toPlainText()))
+            self.assertEqual(bar.value(), bar.maximum())
+            bar.setValue(200)                                   # reading further up is left alone
+            lines.append((2e9, 6, "Another"))
+            d.look()
+            self.assertTrue(until(lambda: "Another" in d.log.toPlainText()))
+            self.assertEqual(bar.value(), 200)
+            buttons(d)["Copy log"].click()
+            self.assertTrue(app.clipboard().text().endswith("\tAnother"))
+            QTest.keyClick(d, Qt.Key_Escape)
+            self.assertTrue(until(lambda: dialog() is None))
+        finally:
+            services.log = real
+
+    def test_a_service_that_fails_offers_its_log(self):
+        from taskman import services
+        self.w.go("services")
+        page = self.w.page
+        self.assertTrue(until(lambda: page.items, 20000))
+        s = next(s for s in page.items if not s.running)
+
+        class Broken:
+            def act(self, verb, name):
+                e = services.ServiceError("The service ended with an error.")
+                e.has_log = True
+                raise e
+
+            def details(self, name):
+                raise services.ServiceError("no")
+        real, services.manager = services.manager, lambda scope: Broken()
+        log, services.log = services.log, lambda scope, name: ([], "Nothing here.")
+        try:
+            page.asking = True                                  # no looking up meanwhile
+            seen = []
+            answer("Show log", seen)
+            page._act("Start", s)
+            self.assertTrue(until(lambda: dialog() is not None and hasattr(dialog(), "log") and dialog().log.toPlainText() == "Nothing here."))
+            self.assertIn("could not be started", seen[0])
+            dialog().reject()
+        finally:
+            services.manager, services.log, page.asking = real, log, False
+
     def test_run_dialog(self):
         QTest.keyClick(self.w, Qt.Key_N, Qt.AltModifier)
         self.assertTrue(until(dialog))

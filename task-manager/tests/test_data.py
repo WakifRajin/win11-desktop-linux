@@ -1,5 +1,6 @@
 """Readings, grouping, startup entries and actions. Acts only on processes and services it starts itself."""
 import atexit
+import json
 import os
 import shutil
 import signal
@@ -264,6 +265,145 @@ class Graphics(unittest.TestCase):
         self.assertEqual(looks("auto", range(1, 17), watched="0000:03:00.0"), 16)
         self.assertEqual(looks("auto", range(1, 17), busy=5), 16)
         self.assertEqual(looks("on", range(1, 17)), 16)
+
+
+class Tree(unittest.TestCase):
+    """Made-up /sys folders, for hardware this computer does not have."""
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp() + "/"
+        self.addCleanup(shutil.rmtree, self.root)
+
+    def put(self, **files):
+        for name, value in files.items():
+            os.makedirs(os.path.dirname(self.root + name), exist_ok=True)
+            with open(self.root + name, "w") as f:
+                f.write(f"{value}\n")
+
+    def card(self, node, device, driver, bus="platform", draws=True, **files):
+        at = f"devices/{device}/"
+        os.makedirs(self.root + at + f"drm/{node}")
+        if draws:
+            os.makedirs(self.root + at + "drm/renderD128")
+        for link, to in (("driver", f"bus/{bus}/drivers/{driver}"), ("subsystem", f"bus/{bus}")):
+            os.makedirs(self.root + to, exist_ok=True)
+            os.symlink(self.root + to, self.root + at + link)
+        os.makedirs(self.root + f"class/drm/{node}")
+        os.symlink(self.root + at, self.root + f"class/drm/{node}/device")
+        self.put(**{at + k: v for k, v in files.items()})
+
+
+class ChipGraphics(Tree):
+    def cards(self):
+        return gpu.find_chips(self.root + "class/drm")
+
+    def use(self, cards, texts):
+        """What is measured when the connection of process 5 says the first text, and a second later the other one."""
+        files = sockets.Files()
+        files.readable, files.graphics = {5}, {5: ["1"]}
+        g, p = gpu.Graphics(files), procfs.Proc(5, 1)
+        g.cards, g.by_address = cards, {c.address: c for c in cards}
+        real = gpu.read
+        try:
+            for i, text in enumerate(texts):
+                gpu.read = lambda path, size=0, t=text: t if "/fdinfo/" in path else real(path)
+                g.update({5: p}, 10.0 + i)
+        finally:
+            gpu.read = real
+        return p
+
+    def test_raspberry_pi(self):
+        self.card("card0", "fec00000.v3d", "v3d", **{"of_node/compatible": "brcm,2711-v3d\0"})
+        self.card("card1", "gpu", "vc4-drm", draws=False)          # only drives the screen
+        c, = cards = self.cards()
+        self.assertEqual((c.name, c.address, c.on_chip), ("Broadcom VideoCore VI", "fec00000.v3d", True))
+        text = "drm-driver:\tv3d\ndrm-client-id:\t4\ndrm-engine-bin: \t%d ns\ndrm-engine-render: \t%d ns\ndrm-engine-cpu: \t%d ns\ndrm-jobs-bin: \t9 jobs\ndrm-resident-memory:\t3 MiB\n"
+        p = self.use(cards, [text % (0, 0, 0), text % (100_000_000, 400_000_000, 900_000_000)])
+        self.assertAlmostEqual(c.use, 40.0)
+        self.assertEqual({k: round(v) for k, v in c.engines.items()}, {"Geometry": 10, "3D": 40})      # and not the work of the processor
+        self.assertEqual((p.gpu_engine, p.gpu_mem, c.memory), ("GPU 0 - 3D", 3 << 20, 3 << 20))
+
+    def test_mali(self):
+        self.card("card1", "fde60000.gpu", "panfrost", **{"of_node/compatible": "rockchip,rk3568-mali\0arm,mali-bifrost\0", "profiling": 0, "devfreq/fde60000.gpu/cur_freq": 600000000,
+                                                        "power/runtime_status": "active"})
+        c, = cards = self.cards()
+        text = "drm-driver:\tpanfrost\ndrm-client-id:\t4\ndrm-maxfreq-fragment:\t800000000 Hz\ndrm-curfreq-fragment:\t600000000 Hz\ndrm-resident-memory:\t8 MiB\n"
+        self.use(cards, [text, text])
+        self.assertEqual((c.name, c.use, c.switched_off, c.clock, c.memory), ("Arm Mali", None, True, 600, 8 << 20))      # unknown, and not 0%
+        text += "drm-engine-fragment:\t%d ns\ndrm-cycles-fragment:\t77\n"
+        self.put(**{"devices/fde60000.gpu/profiling": 1, "devices/fde60000.gpu/power/runtime_status": "suspended"})
+        self.use(cards, [text % 0, text % 250_000_000])
+        self.assertEqual((round(c.use), c.switched_off, c.clock), (25, False, 0))
+
+    def test_adreno(self):
+        self.card("card0", "ae00000.display-subsystem", "msm-mdss", **{"of_node/compatible": "qcom,sm8450-mdss"})
+        self.put(**{"platform/3d00000.gpu/of_node/compatible": "qcom,adreno-730.1\0qcom,adreno", "platform/3d00000.gpu/devfreq/3d00000.gpu/cur_freq": 401000000,
+                    "thermal/thermal_zone0/type": "cpu0-thermal", "thermal/thermal_zone0/temp": 60000, "thermal/thermal_zone1/type": "gpu0-thermal", "thermal/thermal_zone1/temp": 47100})
+        c = gpu.ChipCard("ae00000.display-subsystem", self.cards()[0].driver, "card0", self.root + "devices/ae00000.display-subsystem", self.root + "platform/", self.root + "thermal/")
+        text = "drm-driver:\tmsm\ndrm-client-id:\t4\ndrm-engine-gpu:\t%d ns\n"
+        self.use([c], [text % 0, text % 500_000_000])
+        self.assertEqual((c.driver, c.name, round(c.use), c.clock, c.temperature), ("msm", "Qualcomm Adreno 730", 50, 401, 47.1))
+
+    def test_what_is_no_card(self):
+        self.card("card0", "vgem", "vgem")
+        self.card("card1", "0000:00:02.0", "i915", bus="pci")
+        self.assertEqual(self.cards(), [])
+
+
+class ProcessorSensors(Tree):
+    def sensors(self):
+        return procfs.CpuSensors(self.root)
+
+    def test_two_sockets(self):
+        for i, t in ((0, 51000), (1, 64000)):
+            self.put(**{f"hwmon/hwmon{i}/name": "coretemp", f"hwmon/hwmon{i}/temp1_label": f"Package id {i}", f"hwmon/hwmon{i}/temp1_input": t,
+                        f"hwmon/hwmon{i}/temp2_label": "Core 0", f"hwmon/hwmon{i}/temp2_input": 99000})
+        self.put(**{"hwmon/hwmon2/name": "nvme", "hwmon/hwmon2/temp1_input": 90000})
+        self.assertEqual(self.sensors().heat(), 64.0)
+
+    def test_amd_and_arm(self):
+        self.put(**{"hwmon/hwmon0/name": "k10temp", "hwmon/hwmon0/temp1_label": "Tctl", "hwmon/hwmon0/temp1_input": 72000, "hwmon/hwmon0/temp2_label": "Tdie", "hwmon/hwmon0/temp2_input": 62000})
+        self.assertEqual(self.sensors().heat(), 62.0)
+        shutil.rmtree(self.root + "hwmon")
+        self.put(**{"thermal/thermal_zone0/type": "cpu-thermal", "thermal/thermal_zone0/temp": 48300, "thermal/thermal_zone1/type": "gpu-thermal", "thermal/thermal_zone1/temp": 90000})
+        self.assertEqual(self.sensors().heat(), 48.3)
+
+    def test_power(self):
+        meter = "powercap/intel-rapl:0/energy_uj"
+        self.put(**{"powercap/intel-rapl:0/name": "package-0", meter: 1_000_000, "powercap/intel-rapl:0/max_energy_range_uj": 90_000_000, "powercap/intel-rapl:1/name": "psys", "powercap/intel-rapl:1/energy_uj": 5})
+        c = self.sensors()
+        self.assertIsNone(c.power(1.0))
+        self.put(**{meter: 31_000_000})
+        self.assertAlmostEqual(c.power(3.0), 15.0)
+        self.put(**{meter: 1_000_000})              # the meter began again
+        self.assertAlmostEqual(c.power(5.0), 30.0)
+        os.chmod(self.root + meter, 0)
+        if os.getuid():
+            self.assertEqual(c.power(6.0), -1)
+
+    def test_nothing_there(self):
+        c = self.sensors()
+        self.assertEqual((c.heat(), c.power(1.0)), (None, None))
+
+
+class CompressedMemory(Tree):
+    SWAPS = "Filename Type Size Used Priority\n"
+
+    def look(self):
+        return procfs.squeezed(self.root + "proc/", self.root + "sys/")
+
+    def test_none(self):
+        self.put(**{"proc/swaps": self.SWAPS + "/swap.img file 100 0 -2", "proc/meminfo": "MemTotal: 9 kB\nZswap: 0 kB\nZswapped: 0 kB", "sys/module/zswap/parameters/enabled": "N",
+                    "sys/block/zram0/mm_stat": "9 9 9"})       # a zram disk that is not for swap
+        self.assertIsNone(self.look())
+
+    def test_zram_and_zswap(self):
+        self.put(**{"proc/swaps": self.SWAPS + "/dev/zram0 partition 100 0 100", "proc/meminfo": "Zswap: 10 kB\nZswapped: 30 kB", "sys/block/zram0/mm_stat": " 4096000 1000000 1200000 0 1300000 5 0 0 0"})
+        self.assertEqual(self.look(), (4096000 + 30720, 1200000 + 10240))
+
+    def test_switched_on_and_still_empty(self):
+        self.put(**{"proc/swaps": self.SWAPS, "sys/module/zswap/parameters/enabled": "Y"})
+        self.assertEqual(self.look(), (0, 0))
 
 
 def fake(pid, ppid, name, exe="", cgroup="", uid=None, argv=None):
@@ -563,6 +703,51 @@ class Services(unittest.TestCase):
         for name, want in (("gdm.service", True), ("systemd-logind.service", True), ("user@1000.service", True), ("cups.service", False)):
             s.name = name
             self.assertEqual(s.critical, want)
+
+    def test_details_and_log(self):
+        """A service of ours that writes to its log and then fails."""
+        folder, path = f"/run/user/{os.getuid()}/systemd/user", f"/run/user/{os.getuid()}/systemd/user/{self.NAME}"
+        os.makedirs(folder, exist_ok=True)
+        with open(path, "w") as f:
+            f.write("[Unit]\nDescription=Task Manager test\n[Service]\nType=oneshot\nExecStart=/bin/sh -c 'echo taskman says hello; exit 3'\n")
+        subprocess.run(["systemctl", "--user", "daemon-reload"], check=True)
+        try:
+            m = services.manager("User")
+            with self.assertRaises(services.ServiceError) as caught:
+                m.act("Restart", self.NAME)
+                raise services.ServiceError("it should have failed")
+            self.assertNotIn("should have", str(caught.exception))
+            d = m.details(self.NAME)
+            self.assertEqual((d["status"], d["description"], d["code"], d["file"], d["pid"], d["memory"]), ("Failed", "Task Manager test", 3, path, 0, None))
+            self.assertIn("taskman says hello", d["command"])
+            end = time.time() + 10
+            while time.time() < end and not any("hello" in text for _, _, text in services.log("User", self.NAME)[0]):
+                time.sleep(.2)
+            entries, note = services.log("User", self.NAME)
+            self.assertIn("taskman says hello", [text for _, _, text in entries])
+            self.assertEqual(note, "")
+            self.assertLess(abs(entries[-1][0] - time.time()), 60)
+        finally:
+            subprocess.run(["systemctl", "--user", "reset-failed", self.NAME], capture_output=True)
+            os.remove(path)
+            subprocess.run(["systemctl", "--user", "daemon-reload"])
+
+    def test_log_entries(self):
+        lines = [{"__REALTIME_TIMESTAMP": "1000000", "PRIORITY": "3", "MESSAGE": "\x1b[31mbad\x1b[0m\x07 end"}, {"__REALTIME_TIMESTAMP": "2000000", "MESSAGE": [104, 105, 255]},
+                 {"__REALTIME_TIMESTAMP": "3000000", "MESSAGE": None}, {"MESSAGE": "without a time"}]
+        got = services.log_entries("\n".join(map(json.dumps, lines)) + "\nnot json\n")
+        self.assertEqual(got, [(1.0, 3, "bad  end"), (2.0, 6, "hi\ufffd"), (3.0, 6, "(a very long message)")])
+
+    def test_why_a_log_is_empty(self):
+        def ends(out="", err="", code=0):
+            return lambda *a, **k: subprocess.CompletedProcess(a, code, out, err)
+
+        def missing(*a, **k):
+            raise FileNotFoundError
+        for run, want in ((ends(err="Hint: You are currently not seeing messages from other users and the system."), "administrators"), (ends(out="-- No entries --"), "written nothing"), (missing, "keeps no log")):
+            entries, note = services.log("System", "x.service", run)
+            self.assertEqual(entries, [])
+            self.assertIn(want, note)
 
     def test_missing_service(self):
         self.assertRaises(services.ServiceError, services.manager("User").act, "Start", "taskman-not-there.service")

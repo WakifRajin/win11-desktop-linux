@@ -1,5 +1,9 @@
 """systemd services of the system and of the user, over D-Bus. No Qt in here. Calls block; use them off the main thread."""
+import json
+import os
 import re
+import shlex
+import subprocess
 
 from gi.repository import Gio, GLib
 
@@ -30,7 +34,7 @@ def description_in(path):
 
 
 class ServiceError(Exception):
-    pass
+    has_log = False         # its log tells more
 
 
 class Service:
@@ -115,8 +119,28 @@ class Manager:
         unit = self.call("LoadUnit", GLib.Variant("(s)", (name,)))[0]
         state = self.call("Get", GLib.Variant("(ss)", (NAME + ".Unit", "ActiveState")), unit, PROPS)[0]
         if verb != "Stop" and state == "failed":
-            raise ServiceError(f"{name} did not start. Its log is shown by: {'journalctl' if self.scope == 'System' else 'journalctl --user'} -u {name}")
+            e = ServiceError("The service ended with an error. Its log may tell why.")
+            e.has_log = True
+            raise e
         return state
+
+    def details(self, name):
+        """What Properties shows: a dict with everything that is known."""
+        path = self.call("LoadUnit", GLib.Variant("(s)", (name,)))[0]
+        unit = self.call("GetAll", GLib.Variant("(s)", (NAME + ".Unit",)), path, PROPS)[0]
+        service = self.call("GetAll", GLib.Variant("(s)", (SERVICE,)), path, PROPS)[0]
+
+        def number(key):
+            v = service.get(key)
+            return v if v is not None and v < 1 << 63 else None       # the largest number stands for "not measured"
+        s = Service()
+        s.name, s.scope, s.active, s.sub = name, self.scope, unit.get("ActiveState", ""), unit.get("SubState", "")
+        command = next(iter(service.get("ExecStart") or []), None)
+        return {"description": unit.get("Description", ""), "status": s.status, "running": s.running, "file": unit.get("FragmentPath", ""),
+                "startup": STARTUP.get(unit.get("UnitFileState", ""), ""), "command": shlex.join(command[1] or [command[0]]) if command else "",
+                "since": (unit.get("ActiveEnterTimestamp" if s.running else "InactiveEnterTimestamp") or 0) / 1e6,
+                "pid": service.get("MainPID", 0) if s.running else 0, "account": service.get("User") or ("System" if self.scope == "System" else "You"),
+                "memory": number("MemoryCurrent") if s.running else None, "result": service.get("Result", "success"), "code": service.get("ExecMainStatus", 0)}
 
 
 def friendly(e):
@@ -127,6 +151,43 @@ def friendly(e):
     if "Masked" in name:
         return "This service is blocked (masked), so it cannot be started."
     return text
+
+
+LINES = 200
+COLOURS = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")
+
+
+def log_entries(text):
+    """Lines of `journalctl -o json` -> [(seconds, priority, message)]"""
+    out = []
+    for line in text.splitlines():
+        try:
+            d = json.loads(line)
+            when, level, said = int(d["__REALTIME_TIMESTAMP"]) / 1e6, int(d.get("PRIORITY") or 6), d.get("MESSAGE")
+        except (ValueError, KeyError, TypeError):
+            continue
+        if isinstance(said, list):          # not plain text
+            said = bytes(x for x in said if isinstance(x, int) and 0 <= x < 256).decode("utf-8", "replace") if all(isinstance(x, int) for x in said) else " ".join(map(str, said))
+        said = COLOURS.sub("", "(a very long message)" if said is None else str(said))
+        out.append((when, level, "".join(c if c.isprintable() or c in "\n\t" else " " for c in said).strip()[:4000]))
+    return out
+
+
+def log(scope, name, run=subprocess.run):
+    """-> ([(seconds, priority, message)], why there is nothing or not everything)"""
+    words = ["journalctl", "--unit" if scope == "System" else "--user-unit", name, "-n", str(LINES), "-o", "json", "--no-pager", "--output-fields=MESSAGE,PRIORITY"]
+    try:
+        r = run(words, capture_output=True, text=True, errors="replace", timeout=20, env={**os.environ, "LC_ALL": "C"})
+    except FileNotFoundError:
+        return [], "This system keeps no log of its services."
+    except (OSError, subprocess.SubprocessError):
+        return [], "The log could not be read."
+    found = log_entries(r.stdout)
+    if found:
+        return found, ""
+    if "not seeing messages" in r.stderr or "insufficient permissions" in r.stderr:
+        return [], "Only administrators can read this log."
+    return [], "The log could not be read." if r.returncode and r.stderr.strip() and "No entries" not in r.stderr else "This service has written nothing to its log."
 
 
 _managers = {}

@@ -15,7 +15,7 @@ from .sampler import in_background
 from .settings import S, SPEEDS
 from .table import Column, Row, Table, Tree
 from .theme import T
-from .widgets import Card, DropButton, FlatButton, FluentMenu, FluentScrollBar, LinkButton, Switch
+from .widgets import Card, DropButton, FlatButton, FluentMenu, FluentScrollBar, LinkButton, Switch, message
 
 NO_DISK = "Linux shows disk use only for your own running programs."
 NO_NET = "Linux shows only for your own running programs which connections are theirs."
@@ -702,6 +702,7 @@ class Services(Page):
         self.c_start = self.command("play", "Start", "Start the selected service", lambda: self._act("Start"))
         self.c_stop = self.command("stop", "Stop", "Stop the selected service", lambda: self._act("Stop"))
         self.c_restart = self.command("refresh", "Restart", "Stop and start the selected service", lambda: self._act("Restart"))
+        self.c_more = self.command("info", "Properties", "More about the selected service, and its log", self.properties)
         self.table = Table("services", [
             Column("name", "Name", 270, lambda s: s.title, least=140),
             Column("pid", "PID", 76, lambda s: str(s.pid) if s.pid else "", lambda s: s.pid or None, True),
@@ -713,6 +714,7 @@ class Services(Page):
         self.table.sorted.connect(self.show_data)
         self.table.selected.connect(self._picked)
         self.table.menu_for.connect(self._menu)
+        self.table.activated.connect(lambda r: self.properties(r.obj))
         self.box.addWidget(self.table, 1)
         self.items, self.asked, self.asking, self.goal, self.busy = None, -99, False, None, set()
         self.table.empty = "Looking up services…"
@@ -763,6 +765,14 @@ class Services(Page):
         self.c_start.setEnabled(free and not s.running and s.startup != "Blocked")
         self.c_stop.setEnabled(free and s.running)
         self.c_restart.setEnabled(free and s.running)
+        self.c_more.setEnabled(s is not None)
+
+    def properties(self, s=None):
+        from .properties import ServiceProperties
+        r = self.table.row()
+        s = s or (r.obj if r else None)
+        if s is not None:
+            ServiceProperties(self, s).open()
 
     def _act(self, verb, s=None):
         r = self.table.row()
@@ -780,7 +790,11 @@ class Services(Page):
         def done(result, error):
             self.busy.discard(s.key)
             if error:
-                self.win.tell("Services", f"'{name}' could not be {dict(Start='started', Stop='stopped', Restart='restarted')[verb]}.", str(error))
+                text = f"'{name}' could not be {dict(Start='started', Stop='stopped', Restart='restarted')[verb]}."
+                if not getattr(error, "has_log", False):
+                    self.win.tell("Services", text, str(error))
+                elif message(self.win, "Services", text, "error", (("Show log", True, False), ("Close", False, True)), str(error)):
+                    self.properties(s)
             self.reload(False)
         in_background(lambda: services.manager(s.scope).act(verb, s.name), done)
 
@@ -795,7 +809,15 @@ class Services(Page):
         m.item("Search online", lambda: self.win.search_online(s.name), "search")
         m.addSeparator()
         m.item("Copy", lambda: QApplication.clipboard().setText(self.table.line(r)), "copy", "Ctrl+C")
+        m.addSeparator()
+        m.item("Properties", lambda: self.properties(s), "info", "Alt+Enter")
         m.open_at(pos)
+
+    def keyPressEvent(self, e):
+        if e.key() in (Qt.Key_Return, Qt.Key_Enter) and e.modifiers() & Qt.AltModifier:
+            self.properties()
+        else:
+            super().keyPressEvent(e)
 
 
 # ------------------------------------------------------------------------- settings

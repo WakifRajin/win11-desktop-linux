@@ -16,6 +16,7 @@ import {settingsApp} from './menus.js';
 import {QuickEdit} from './quickEdit.js';
 import {Redraw} from './redraw.js';
 import {VERTICAL} from './versions.js';
+import {WifiList} from './wifi.js';
 
 const WIDTH = 360, PADDING = 24, COLUMNS = 3, COLUMN_GAP = 12, ROW_GAP = 14, SLIDER_GAP = 4;
 
@@ -322,6 +323,12 @@ export class QuickPanel {
             this._makeSlider(item, undo);
         if (item.menu) {
             this._makePage(item, undo);
+            if (item.menu._header && item.constructor.name === 'NMWirelessToggle') {
+                attempt(() => {
+                    const list = new WifiList(this._host, item);
+                    undo.push(() => list.destroy());
+                });
+            }
             this._redraw.watch(item.menu.actor);
         }
         this._redraw.watch(item);

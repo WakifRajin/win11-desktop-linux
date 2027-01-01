@@ -77,6 +77,10 @@ start)
              org.gnome.Settings.SearchProvider org.gnome.Calculator.SearchProvider; do
         cp "/usr/share/dbus-1/services/$s.service" "$RUN/services/"
     done
+    # TEST_CALENDARS=1: with the calendar service, whose files are all in the private home folder, so it starts empty.
+    [ -n "${TEST_CALENDARS:-}" ] && for s in org.gnome.evolution.dataserver.Sources5 org.gnome.evolution.dataserver.Calendar8 org.gnome.Shell.CalendarServer; do
+        cp "/usr/share/dbus-1/services/$s.service" "$RUN/services/" 2>/dev/null
+    done
     # The settings window needs to be told which display to open on.
     show="WAYLAND_DISPLAY=wayland-test GDK_BACKEND=wayland"; [ -n "${TEST_X11:-}" ] && show="DISPLAY=$TEST_X11 GDK_BACKEND=x11"
     sed -i "s|^Exec=|Exec=/usr/bin/env $show |" "$RUN/services/org.gnome.Shell.Extensions.service"

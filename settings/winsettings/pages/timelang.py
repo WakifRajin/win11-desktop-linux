@@ -133,7 +133,9 @@ class DateTime(Page):
         self.clocks = None
         if worldclocks.available():
             self.section("Additional clocks")
-            self.clocks = self.expander("globe", "Clocks for other places", "Shown in the calendar by the clock", open_=True)
+            # GNOME's own calendar has no switch for them.
+            shown = self.switch_for(system.taskbar(), "calendar-clocks") if worldclocks.ours() else None
+            self.clocks = self.expander("globe", "Clocks for other places", "Shown in the calendar by the clock", shown, open_=True)
             self.fill_clocks()
         self.section("Related settings")
         self.link("globe", "Language & region", "Date and number formats", "language")
@@ -216,6 +218,8 @@ class DateTime(Page):
         chosen = PickDialog(self.win, "Add a clock", [(n, city, more) for n, (_, city, more) in enumerate(found)], ok="Add").run()
         if chosen is not None:
             self.keep_clocks([*worldclocks.saved(), found[chosen][0]])
+            if worldclocks.ours():      # nobody adds a clock to keep it out of sight
+                system.taskbar().set("calendar-clocks", True)
 
 
 class Language(Page):

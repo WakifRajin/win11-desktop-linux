@@ -91,6 +91,7 @@
     <key name="accent-on-bar" type="b"><default>false</default><summary>Start and the taskbar have the accent colour, when they are dark</summary></key>
     <key name="accent-now" type="as"><default>[]</default><summary>The accent colour in use with its shades for dark and light surfaces, for our apps</summary></key>
     <key name="calendar-folded" type="b"><default>false</default><summary>Only the date is shown of the calendar</summary></key>
+    <key name="calendar-clocks" type="b"><default>false</default><summary>Clocks of other places above the calendar</summary></key>
     <key name="clipboard-panel" type="b"><default>false</default><summary>Clipboard history, emoji and symbols in one panel, as in Windows</summary></key>
     <key name="clipboard-history" type="b"><default>true</default><summary>Remember what was copied, for that panel</summary></key>
     <key name="clipboard-cleared" type="x"><default>0</default><summary>Changes when the clipboard history is to be cleared</summary></key>

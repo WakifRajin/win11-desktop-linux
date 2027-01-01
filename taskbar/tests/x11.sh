@@ -8,6 +8,7 @@ base=${WIN11_TEST_BASE:-${TMPDIR:-/tmp}/win11-x11}
 display=:${TEST_DISPLAY:-77}
 mkdir -p "$base/shots"
 outer() { WIN11_TEST_DIR=$base/outer "$here/shell.sh" "$@"; }
+[[ " $* " = *" calendarevents "* ]] && export TEST_CALENDARS=1
 export WIN11_TEST_SHOTS=$base/shots WIN11_TEST_HERE=$here
 TEST_BARE=1 outer start 3200x1900 1
 outer run Xwayland "$display" -geometry ${SIZE:-1536x864} -ac -noreset

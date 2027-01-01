@@ -1,8 +1,8 @@
-"""The additional clocks of the calendar by the clock: those of GNOME's Clocks, which the shell shows there."""
+"""The additional clocks of the calendar by the clock: those of GNOME's Clocks, which the shell and our taskbar show there."""
 import gi
 from gi.repository import Gio, GLib
 
-from .system import G
+from .system import G, taskbar, taskbar_on
 
 CLOCKS, SHELL = "org.gnome.clocks", "org.gnome.shell.world-clocks"
 
@@ -17,12 +17,17 @@ def weather():
 
 
 def available():
-    """The calendar shows them only where the Clocks app is installed."""
+    """Our taskbar shows them by itself; GNOME's calendar only where the Clocks app is installed."""
     try:
-        there = Gio.DesktopAppInfo.new("org.gnome.clocks.desktop") is not None
+        there = ours() or Gio.DesktopAppInfo.new("org.gnome.clocks.desktop") is not None
     except TypeError:
         there = False
     return there and weather() is not None and G(SHELL).has("locations")
+
+
+def ours():
+    """Whether our taskbar is there with its switch for them."""
+    return taskbar_on() and taskbar().has("calendar-clocks")
 
 
 def saved():

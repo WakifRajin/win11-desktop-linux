@@ -1,6 +1,7 @@
 """Apps, Accounts, and Time & language, with made-up apps, readers, accounts and a made-up passwd. Nothing is changed."""
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -10,7 +11,7 @@ HOME = tempfile.mkdtemp(prefix="win11-apps-test-")
 os.environ.update(HOME=HOME, XDG_CONFIG_HOME=HOME + "/.config", XDG_DATA_HOME=HOME + "/.local/share", XDG_CACHE_HOME=HOME + "/.cache", XDG_RUNTIME_DIR=HOME,
                   QT_QPA_PLATFORM=os.environ.get("WIN11_TEST_PLATFORM", "offscreen"), GSETTINGS_BACKEND="memory", WIN11_SETTINGS_DRY="1", LC_ALL="C.UTF-8")
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from gi.repository import GLib
+from gi.repository import Gio, GLib
 from PyQt5.QtCore import QEventLoop, QTimer
 from PyQt5.QtTest import QTest
 
@@ -500,6 +501,36 @@ class Pages(unittest.TestCase):
         page.change.click()
         self.assertEqual(calls(before), ["SetTime"])
         self.assertTrue(system.log[before][2][0] > 1_900_000_000_000_000)
+
+    def test_clocks_with_our_taskbar(self):
+        """There they have a switch, need no Clocks app, and adding one turns them on."""
+        from winsettings import worldclocks
+        from winsettings.pages.timelang import DateTime
+        if not worldclocks.weather():
+            self.skipTest("no GWeather here")
+        folder = tempfile.mkdtemp()
+        here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../taskbar/extension/schemas")
+        subprocess.run(["glib-compile-schemas", "--targetdir", folder, here], check=True)
+        source = Gio.SettingsSchemaSource.new_from_directory(folder, Gio.SettingsSchemaSource.get_default(), False)
+        bar = system.Schema("org.gnome.shell.extensions.win11-taskbar", source=source)
+        real = system.taskbar, worldclocks.taskbar, worldclocks.taskbar_on, Gio.DesktopAppInfo.new
+        system.taskbar = worldclocks.taskbar = lambda: bar
+        worldclocks.taskbar_on = lambda: True
+        Gio.DesktopAppInfo.new = lambda _: None
+        try:
+            self.assertTrue(worldclocks.available())
+            page = DateTime(win)
+            self.assertFalse(bar.get("calendar-clocks"))
+            answer(lambda d: (d.find.setText("tokyo"), d.accept()))
+            page.add_clock()
+            self.assertTrue(bar.get("calendar-clocks"))
+            self.assertEqual(len(worldclocks.saved()), 1)
+            self.assertTrue(page.clocks.head.controls[0].isChecked())
+            worldclocks.save([])
+        finally:
+            system.taskbar, worldclocks.taskbar, worldclocks.taskbar_on, Gio.DesktopAppInfo.new = real
+            bar.reset("calendar-clocks")
+            shutil.rmtree(folder)
 
     def test_zz_additional_clocks(self):
         from winsettings import worldclocks

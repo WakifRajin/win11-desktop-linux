@@ -1,13 +1,18 @@
 // GNOME's calendar and notification list in the dress of Windows 11: two panels one above the other, the date in one
-// line with an arrow that folds the calendar, the month on the left with arrows up and down, and Focus at the bottom.
+// line with an arrow that folds the calendar, the month on the left with arrows up and down, the events of the day below it
+// (agenda.js), clocks of other places above it (worldClocks.js), and Focus at the bottom.
 // Each step notes how it is undone, and what another version of GNOME does not have is left out.
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import St from 'gi://St';
 
-import {attempt} from './flyout.js';
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+
+import {Agenda} from './agenda.js';
+import {attempt, scaleFactor} from './flyout.js';
 import {setVertical} from './versions.js';
+import {WorldClocks} from './worldClocks.js';
 
 // To another place, as visible as it was: Clutter shows whatever gets a parent.
 function move(actor, parent, index = 0) {
@@ -28,12 +33,21 @@ function longDate(date) {
     return language.startsWith('en') ? date.format('%A, %-d %B') : null;
 }
 
+// The number of a day with a dot under it. Setting its label again takes that away.
+function markDay(button) {
+    const face = new St.Widget({layout_manager: new Clutter.BinLayout(), x_expand: true, y_expand: true});
+    face.add_child(new St.Label({text: button.label, x_expand: true, y_expand: true, x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.CENTER}));
+    face.add_child(new St.Widget({style_class: 'win11-day-dot', x_expand: true, y_expand: true, x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.END}));
+    button.child = face;
+    button.accessible_name = `${GLib.DateTime.new_from_unix_local(button._date.getTime() / 1000).format('%A, %x')}, has events`;
+}
+
 export class CalendarDress {
     constructor(host, dateMenu) {
         this._host = host;
         this._menu = dateMenu;
         this._undo = [];
-        for (const step of ['_days', '_hideEmpty', '_panels', '_notifications', '_dateRow', '_focus'])
+        for (const step of ['_days', '_hideTheirs', '_panels', '_notifications', '_dateRow', '_events', '_clocks', '_focus', '_size'])
             attempt(() => this[step]());
     }
 
@@ -41,16 +55,20 @@ export class CalendarDress {
         this._undo.push(step);
     }
 
-    // Days without a leading zero, the year always beside the month, two letters for each weekday.
+    // Days without a leading zero, the year always beside the month, two letters for each weekday, a dot under days with events.
     _days() {
         const calendar = this._menu._calendar;
         if (!calendar?._update || !calendar._monthLabel)
             return;
-        const before = calendar._update;
+        const before = calendar._update, dress = this;
         const write = () => {
             const date = GLib.DateTime.new_from_unix_local(calendar._selectedDate.getTime() / 1000);
             calendar._monthLabel.text = date.format('%OB %Y');
-            calendar._buttons?.forEach(b => (b.label = String(b._date.getDate())));
+            calendar._buttons?.forEach(b => {
+                b.label = String(b._date.getDate());
+                if (b.has_style_class_name('calendar-day-with-events'))
+                    markDay(b);
+            });
             // GNOME makes them starting with today's weekday, so each says itself which one it is.
             children(calendar).filter(x => x.has_style_class_name?.('calendar-day-heading'))
                 .forEach(heading => (heading.text = [...heading.accessible_name].slice(0, 2).join('')));
@@ -66,6 +84,8 @@ export class CalendarDress {
         calendar._update = function () {
             before.call(this);
             write();
+            // It comes by here for every day that is chosen and every event that changes.
+            dress._agenda?.refresh();
         };
         write();
         this._later(() => {
@@ -79,33 +99,18 @@ export class CalendarDress {
         });
     }
 
-    // Nothing about world clocks or events while there are none.
-    _hideEmpty() {
-        const {_clocksItem: clocks, _eventsItem: events} = this._menu;
-        const places = new Gio.Settings({schema_id: 'org.gnome.shell.world-clocks'});
-        const look = (item, empty) => {
+    // GNOME's own lists of events and clocks make room for those below. They go on working out of sight.
+    _hideTheirs() {
+        for (const item of [this._menu._clocksItem, this._menu._eventsItem]) {
             if (!item?._sync)
-                return;
-            const sync = item._sync;
-            item._sync = function () {
-                sync.call(this);
-                if (empty())
-                    this.visible = false;
-            };
-            // GNOME also calls its own one directly.
-            const id = item.connect('notify::visible', () => item.visible && empty() && (item.visible = false));
-            item._sync();
+                continue;
+            const id = item.connect('notify::visible', () => item.visible && item.hide());
+            item.hide();
             this._later(() => {
                 item.disconnect(id);
-                delete item._sync;
                 item._sync();
             });
-        };
-        look(clocks, () => !places.get_value('locations').n_children());
-        const id = places.connect('changed::locations', () => clocks?._sync?.());
-        this._later(() => places.disconnect(id));
-        if (events?._eventsList)
-            look(events, () => children(events._eventsList).every(c => c.has_style_class_name?.('event-placeholder')));
+        }
     }
 
     // Windows stacks notifications above the calendar; GNOME puts them side by side.
@@ -234,6 +239,63 @@ export class CalendarDress {
             delete today.setDate;
             date.show();
             today.setDate(new Date());
+        });
+    }
+
+    // Under the month: the events of the day that is chosen, and adding one.
+    _events() {
+        const {_calendar: calendar} = this._menu, column = this._column;
+        if (!column || !calendar?._selectedDate)
+            return;
+        const agenda = this._agenda = new Agenda(this._host, this._menu, date => {
+            const day = GLib.DateTime.new_from_unix_local(date.getTime() / 1000);
+            return longDate(day) ?? day.format('%A, %x');
+        });
+        column.add_child(agenda.actor);
+        // GNOME keeps the size of everything while another day than today is chosen, so nothing could be folded then.
+        const layout = column.get_parent().get_parent()?.layout_manager;
+        const id = calendar.connect('selected-date-changed', () => {
+            if (layout?.frozen)
+                layout.frozen = false;
+        });
+        this._sync?.();
+        this._later(() => {
+            calendar.disconnect(id);
+            this._agenda = null;
+            agenda.destroy();
+        });
+    }
+
+    _clocks() {
+        const column = this._column, {_calendar: calendar} = this._menu;
+        if (!column || calendar.get_parent() !== column)
+            return;
+        const clocks = this._world = new WorldClocks(this._host, this._menu);
+        column.insert_child_below(clocks.actor, calendar);
+        this._sync?.();
+        this._later(() => {
+            this._world = null;
+            clocks.destroy();
+        });
+    }
+
+    // On a low screen everything is closer together, as the notifications get what the calendar leaves them.
+    _size() {
+        const {menu} = this._menu, {box} = menu;
+        const fit = () => {
+            const source = menu.sourceActor ?? this._menu, at = Main.layoutManager.findIndexForActor(source);
+            const high = Main.layoutManager.getWorkAreaForMonitor(at).height / scaleFactor() - (this._world?.rows ?? 0) * 60;
+            for (const [name, below] of [['win11-short', 760], ['win11-tiny', 640]])
+                box[high < below ? 'add_style_class_name' : 'remove_style_class_name'](name);
+        };
+        const owner = {};
+        menu.connectObject('open-state-changed', (_m, open) => open && fit(), owner);
+        this._host.settings.connectObject('changed::calendar-clocks', fit, owner);
+        fit();
+        this._later(() => {
+            menu.disconnectObject(owner);
+            this._host.settings.disconnectObject(owner);
+            ['win11-short', 'win11-tiny'].forEach(name => box.remove_style_class_name(name));
         });
     }
 

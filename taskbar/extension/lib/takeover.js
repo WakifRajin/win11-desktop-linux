@@ -20,6 +20,9 @@ const LEFT_BEHIND = ['activities', 'appMenu'];
 
 const blurMyShell = () => Main.extensionManager.lookup('blur-my-shell@aunetx')?.stateObj?._popup;
 
+// A notification that was closed is still in GNOME's list, without its notification, until it has faded out.
+const goingAway = () => !!Main.panel.statusArea.dateMenu?._messageList?._notificationSection?._messages?.some(m => m.notification === null);
+
 export class Takeover {
     constructor(host) {
         this._host = host;
@@ -312,17 +315,32 @@ export class Takeover {
         const [, top] = pointer._sourceActor.get_transformed_position();
         const area = Main.layoutManager.getWorkAreaForMonitor(Main.layoutManager.findIndexForActor(pointer._sourceActor));
         const room = top - area.y - pointer.getArrowHeight() - 4 * scaleFactor();
-        if (menu.box.get_preferred_height(-1)[1] <= room)
+        const [least, natural] = menu.box.get_preferred_height(-1);
+        if (natural <= room)
+            return;
+        const limit = `max-height: ${Math.floor(room / scaleFactor())}px;`, calendar = menu === Main.panel.statusArea.dateMenu?.menu;
+        // In the calendar the notifications scroll by themselves, and only have to be told how much room there is. Giving it
+        // another parent while one of them is going away makes GNOME fail, and that ends the whole session.
+        if (calendar && least <= room) {
+            menu.box.style = limit;
+            menu._win11Limited = true;
+            return;
+        }
+        if (calendar && goingAway())        // called again once it is gone
             return;
         const scroll = menu._win11Scroll = new St.ScrollView({
             hscrollbar_policy: St.PolicyType.NEVER, overlay_scrollbars: true,
-            style: `max-height: ${Math.floor(room / scaleFactor())}px;`,
+            style: limit,
         });
         // Not in the middle of its own layout.
         this._fitId = GLib.idle_add(GLib.PRIORITY_HIGH_IDLE, () => {
             this._fitId = 0;
             if (menu._win11Scroll !== scroll)
                 return GLib.SOURCE_REMOVE;
+            if (calendar && goingAway()) {
+                delete menu._win11Scroll;
+                return GLib.SOURCE_REMOVE;
+            }
             pointer.bin.child = null;
             // GNOME does not redraw the padding of what scrolls, so the menu goes in a box without any.
             scroll.child = new St.BoxLayout({...VERTICAL, x_expand: true});
@@ -336,6 +354,10 @@ export class Takeover {
     }
 
     _unfit(menu) {
+        if (menu._win11Limited) {
+            delete menu._win11Limited;
+            menu.box.style = null;
+        }
         const scroll = menu._win11Scroll;
         if (!scroll)
             return;

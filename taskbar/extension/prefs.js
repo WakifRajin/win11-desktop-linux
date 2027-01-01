@@ -38,6 +38,8 @@ export default class Win11TaskbarPreferences extends ExtensionPreferences {
         this._switch(behaviour, settings, 'windows-keys', 'Windows keyboard shortcuts', 'Super with A, N, S, Q, X, R, M, Home and Shift+S, in place of GNOME\u2019s own');
         this._switch(behaviour, settings, 'shake-to-minimize', 'Title bar window shake', 'Shaking a window by its title bar minimizes all others');
 
+        this._switch(behaviour, settings, 'calendar-clocks', 'Clocks for other places in the calendar', 'Cities are added in Settings, under Date & time');
+
         const snap = this._group(page, 'Snap windows');
         this._switch(snap, settings, 'snap-windows', 'Snap windows');
         for (const [key, title] of [

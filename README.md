@@ -88,7 +88,7 @@ One bar at the bottom instead of both the Ubuntu dock and the top bar.
   and to pin, drag to reorder.
 - **Quick settings** for network, sound, battery and more, with tiles you can rearrange.
 - The small **volume and brightness** display above the taskbar when you press the keys for them.
-- **Calendar and notifications** behind the clock, with do not disturb and **Focus** sessions, and a **tray** for app icons.
+- **Calendar and notifications** behind the clock, with your events, clocks of other places, do not disturb and **Focus** sessions, and a **tray** for app icons.
 - **Snap layouts**, **Alt+Tab** and **Task View** with desktops, described below.
 
 | Start | Quick settings |

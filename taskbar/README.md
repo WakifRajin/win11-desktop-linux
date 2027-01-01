@@ -30,6 +30,18 @@ makes one, Super+Ctrl+F4 closes it, Super+Ctrl+Left and Right move between them.
 
 ![Snap layouts at the maximize button of a window](../docs/screenshots/taskbar/snap-dark.png)
 
+## Calendar
+
+Days with events have a dot, and a click on a day lists its events below the month. **+** adds one: a title, and all day
+or a start and an end (type `9`, `930` or `2:15 pm`, or use the arrow keys or the wheel). Undo takes it out again. With a
+calendar app, a click on an event opens it. Events come from and go to the calendars of Evolution Data Server, which
+GNOME Calendar, Evolution and online accounts use; new ones go to the default calendar. Adding needs its library for
+Python (`gir1.2-ecal-2.0` on Ubuntu and Debian); without it the calendar says so.
+
+Clocks for other places show above the month once they are switched on in Settings > Time & language > Date & time,
+where cities are added and removed. They are those of GNOME Clocks, which does not have to be installed. Without our
+Settings, the switch is in the taskbar settings too.
+
 ## Settings
 
 In the taskbar settings, or in Settings > System > Multitasking:
@@ -43,6 +55,8 @@ In the taskbar settings, or in Settings > System > Multitasking:
 | Windows 11 style Alt+Tab | on |
 | Show windows from all desktops in Alt+Tab | off |
 | Windows 11 style Task view | on |
+
+In Settings > Time & language > Date & time: **Clocks for other places**, off.
 
 The keys are in the [schema](extension/schemas/org.gnome.shell.extensions.win11-taskbar.gschema.xml).
 
@@ -69,7 +83,7 @@ If `off` says that an extension is "not running yet", log out and in once.
 | Dock: pinned and running apps | Middle of the taskbar. Click to open, focus or minimize; hover for previews; right-click for the jump list and pin or unpin; drag to reorder |
 | Show Applications | Start, or the Super key; type to search |
 | Activities | Task View button, or Super+Tab |
-| Clock, calendar, notifications | Clock at the right. The bell is filled when something is new. Notifications and the calendar are two panels; the arrow folds the calendar, and Focus starts a session without notifications (needs our Settings) |
+| Clock, calendar, notifications | Clock at the right. The bell is filled when something is new. Notifications and the calendar are two panels; events and clocks of other places are in the second; the arrow folds the calendar, and Focus starts a session without notifications (needs our Settings) |
 | Network, sound, battery, quick settings, power | The icons left of the clock. Power is in Start too |
 | Quick settings tiles | Right-click a tile for its settings or to unpin it. The pencil lets you drag, unpin and add tiles |
 | Input language | Left of those icons, when more than one is set up |
@@ -101,8 +115,11 @@ extensions, never in the running desktop.
 
     tests/run.sh bar start tray system settings     on Wayland, side by side
     tests/run.sh -s 3072x1728 -x 2 bar              other screen size and scale
+    tests/run.sh -s 1600x900 -x 1.25 calendar       a scale between two whole ones
     tests/run.sh -m 2 bar                           two displays
     tests/run.sh calendar                           the calendar with and without notifications
+    tests/run.sh calendarevents                     seeing, adding and undoing events, in a calendar service with a folder of its own
+    tests/run.sh worldclocks                        clocks of other places in the calendar
     tests/run.sh wifi                               the Wi-Fi list, with the networks around you; nothing connects
     tests/run.sh calendarback                      the calendar after locking and after switching off
     tests/run.sh quick quickmore quickedit          the quick settings panel

@@ -100,7 +100,7 @@ Architecture: all
 Maintainer: $maintainer
 Installed-Size: $(du -sk --apparent-size "$root/usr" | cut -f1)
 Depends: python3 (>= 3.9), python3-gi, python3-pyqt5, python3-pyqt5.qtsvg, qtwayland5, python3-xlib, libx11-6, libxext6, xdg-utils, dconf-cli, gpgv
-Recommends: gnome-shell (>= 46~), gvfs, gvfs-backends, ffmpegthumbnailer, poppler-utils, fonts-open-sans, wireplumber, pipewire-bin, network-manager, bluez, power-profiles-daemon, pkexec, packagekit-tools, update-manager, gnome-control-center, pciutils, gir1.2-gnomedesktop-4.0
+Recommends: gnome-shell (>= 46~), gvfs, gvfs-backends, ffmpegthumbnailer, poppler-utils, fonts-open-sans, wireplumber, pipewire-bin, network-manager, bluez, power-profiles-daemon, pkexec, packagekit-tools, update-manager, gnome-control-center, pciutils, gir1.2-gnomedesktop-4.0, gir1.2-gweather-4.0, gir1.2-ecal-2.0, evolution-data-server
 Provides: win11-file-explorer (= $explorer_version)
 Conflicts: win11-file-explorer
 Replaces: win11-file-explorer

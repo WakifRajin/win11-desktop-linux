@@ -2,7 +2,7 @@
 const uuid = 'win11-taskbar@azwad.local', {dateMenu} = Main.panel.statusArea, list = dateMenu._messageList, scale = T.bar._bars[0].height / 48;
 const St = (await import('gi://St')).default;
 const label = GLib.getenv('WIN11_TEST_LIGHT') ? 'light' : 'dark';
-const {interfaceSettings} = T.bar.theme;
+const {interfaceSettings} = T.bar.theme, {menu} = dateMenu;
 if (label === 'light')
     interfaceSettings.set_string('color-scheme', 'default');
 await T.until(() => !Main.overview.visible);
@@ -139,6 +139,22 @@ return T.checks({
         await T.shot(`calendar-many-${label}`);
         await close();
         return result;
+    },
+    'one that goes away just as it opens does no harm': async () => {
+        for (let i = 0; i < 6; i++) {
+            Main.messageTray.getSources().forEach(s => s.destroy());
+            for (let n = 0; n < 8; n++)
+                Main.notify(`Number ${n}`, 'One of many');
+            await T.wait(150);
+            menu.open();
+            Main.messageTray.getSources()[0].notifications[0].destroy();
+            await T.wait(500);
+            menu.close();
+            await T.wait(350);
+        }
+        for (let n = 0; n < 4; n++)
+            Main.notify(`Number ${n}`, 'One of many');
+        return !menu.isOpen;
     },
     'cleared while open, the empty text comes back': async () => {
         await open();

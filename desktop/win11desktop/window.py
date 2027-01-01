@@ -6,10 +6,10 @@ import traceback
 
 from PyQt5.QtCore import QCoreApplication, QEvent, QPointF, QRect, Qt, QThread, QTimer, pyqtSignal
 from PyQt5.QtGui import QColor, QIcon, QPainter, QPen, QPolygonF
-from PyQt5.QtWidgets import QApplication, QWidget
+from PyQt5.QtWidgets import QApplication, QGridLayout, QWidget
 
 from . import leftovers, parts, update
-from .controls import Card, FluentDialog, FluentWindow, FollowScale, LinkButton, Switch, T, app_stylesheet, rounded, wayland
+from .controls import Card, FluentDialog, FluentWindow, FollowScale, LinkButton, Switch, T, app_stylesheet, rounded, screens, wayland
 from .updatewindow import UpdateWindow
 
 LOCAL_ICONS = {"win11-desktop": "desktop/icon.svg", "win11-file-explorer": "file-explorer/icon.svg",
@@ -24,7 +24,7 @@ def picture(name):
 class PartCard(Card):
     def __init__(self, part, control):
         super().__init__("app", part.title, part.text, control)
-        self.layout().setContentsMargins(60, *((4, 16, 4) if part.extra else (8, 16, 8)))
+        self.layout().setContentsMargins(60, 8, 16, 8)
         self.part, self.picture = part, picture(part.icon)
 
     def paintEvent(self, _):
@@ -40,7 +40,12 @@ class Computer(QWidget):
     def __init__(self):
         super().__init__()
         self.rows = parts.computer()
-        self.setFixedHeight(len(self.rows) * self.LINE + 20)
+        # All as it should be: a card like the others says it.
+        self.fine = all(good for _, _, good, _ in self.rows)
+        if self.fine:
+            self.setToolTip(parts.supports())
+        else:
+            self.setFixedHeight(len(self.rows) * self.LINE + 20)
         self.setAccessibleName("This computer: " + "; ".join(f"{name}: {what}, {more}" for name, what, _, more in self.rows))
         T.changed.connect(self.update)
 
@@ -48,6 +53,9 @@ class Computer(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         rounded(p, self.rect(), 6, T.control, T.stroke)
+        if self.fine:
+            self.paint_card(p)
+            return
         p.setFont(T.font(12))
         fm, y = p.fontMetrics(), 10
         for name, what, good, more in self.rows:
@@ -67,6 +75,19 @@ class Computer(QWidget):
                 p.drawLine(QPointF(x + 5, m - 5), QPointF(x + 5, m + 1))
                 p.drawPoint(QPointF(x + 5, m + 5))
             y += self.LINE
+
+
+    def paint_card(self, p):
+        """As the cards of the parts, with a tick for the icon."""
+        what, room, middle = ", ".join(what for _, what, _, _ in self.rows), self.width() - 76, self.height() // 2
+        p.setPen(QPen(QColor(T.success), 2.2, cap=Qt.RoundCap, join=Qt.RoundJoin))
+        p.drawPolyline(QPolygonF([QPointF(22, middle), QPointF(27.5, middle + 5.5), QPointF(38, middle - 6)]))
+        p.setFont(T.font(13))
+        p.setPen(T.text)
+        p.drawText(QRect(60, middle - 21, room, 20), Qt.AlignVCenter, "This computer is supported")
+        p.setFont(T.font(12))
+        p.setPen(T.text2)
+        p.drawText(QRect(60, middle + 1, room, 20), Qt.AlignVCenter, p.fontMetrics().elidedText(what, Qt.ElideRight, room))
 
 
 class Work(QThread):
@@ -91,26 +112,43 @@ class Work(QThread):
 
 
 class Window(FluentDialog):
+    WIDE = 880
+
     def __init__(self):
-        super().__init__("Windows 11 Desktop", icon=picture("win11-desktop").pixmap(16, 16), width=560)
+        # Side by side, so that it is not too high; one below the other only where the display is too narrow for that.
+        self.columns = 2 if screens.room().width() >= self.WIDE + 40 else 1
+        super().__init__("Windows 11 Desktop", icon=picture("win11-desktop").pixmap(16, 16), width=self.WIDE if self.columns == 2 else 560)
         self.setWindowIcon(picture("win11-desktop"))
         self.work = None
         self.text("Make this desktop look and work like Windows 11", 18)
         self.text(f"Version {update.version()}. Switch each part on or off at any time; off brings back what you had before.", 12, colour="text2")
-        self.body.setSpacing(8)
+        self.grid = QGridLayout()
+        self.grid.setHorizontalSpacing(16)
+        self.grid.setVerticalSpacing(8 if self.columns == 2 else 4)
+        self.body.addLayout(self.grid)
         self.cards = []
-        for part in parts.PARTS:
-            if part.extra and not self.cards[-1].part.extra:
-                self.text("Extras, if you want them", 12, colour="text2")
-            switch = Switch(False)
-            switch.clicked.connect(lambda on, p=part: self.start([(p, on)]))
-            card = PartCard(part, switch)
-            card.switch = switch
-            self.cards.append(card)
-            self.body.addWidget(card)
+        row = 0
+        for extra, title in ((False, "Main parts"), (True, "Extras, if you want them")):
+            column = int(extra) if self.columns == 2 else 0
+            row = 0 if self.columns == 2 else row
+            heading = self.text(title, 12, colour="text2")
+            self.body.removeWidget(heading)
+            self.grid.addWidget(heading, row, column)
+            for part in (p for p in parts.PARTS if bool(p.extra) == extra):
+                row += 1
+                switch = Switch(False)
+                switch.clicked.connect(lambda on, p=part: self.start([(p, on)]))
+                card = PartCard(part, switch)
+                card.switch = switch
+                self.cards.append(card)
+                self.grid.addWidget(card, row, column)
+            row += 1
         self.computer = Computer()
-        self.body.addWidget(self.computer)
-        self.text(parts.supports(), 12, colour="text2")
+        if self.computer.fine:
+            self.grid.addWidget(self.computer, row, column)
+        else:
+            self.body.addWidget(self.computer)
+            self.text(parts.supports(), 12, colour="text2")
         self.note = self.text("", 12)
         self.all = self.button("Turn everything on", accent=True, fn=self.turn_all_on)
         self.logout = self.button("Log out", accent=True, fn=self.log_out)
@@ -154,9 +192,12 @@ class Window(FluentDialog):
 
     def fit(self):
         """As high as its contents. adjustSize() would stop at two thirds of the display and squeeze them."""
+        wide = (self.width() - 2 * self.SHADOW - 48 - 16 * (self.columns - 1)) // self.columns
         for c in self.cards:
-            c.setFixedWidth(self.width() - 2 * self.SHADOW - 48)
-            c.setMinimumHeight(max(48 if c.part.extra else 58, c.layout().totalHeightForWidth(c.width())))
+            c.setFixedWidth(wide)
+        high = max([60 if self.columns == 2 else 46] + [c.layout().totalHeightForWidth(wide) for c in self.cards])
+        for c in self.cards + [self.computer] * self.computer.fine:
+            c.setFixedHeight(high)
         self.layout().invalidate()
         self.resize(self.width(), self.layout().totalHeightForWidth(self.width()))
 

@@ -2,8 +2,12 @@
 const {quickSettings: qs} = Main.panel.statusArea, {menu} = qs, uuid = 'win11-taskbar@azwad.local';
 const mode = GLib.getenv('WIN11_TEST_LIGHT') ? 'light' : 'dark';
 T.bar.theme.interfaceSettings.set_string('color-scheme', mode === 'dark' ? 'prefer-dark' : 'default');
-await T.until(() => !Main.overview.visible && qs._network, 15000);
+await T.until(() => T.bar._bars[0]?.contains(qs) && !Main.overview.visible && qs._network, 15000);
 const wifi = await T.until(() => qs._network.quickSettingsItems.find(i => i.constructor.name === 'NMWirelessToggle'), 8000) && qs._network.quickSettingsItems.find(i => i.constructor.name === 'NMWirelessToggle');
+// Until the button has come to rest in the taskbar.
+let before = '';
+await T.until(() => { const now = T.box(qs).join(), still = now === before && T.box(qs)[1] >= T.box(T.bar._bars[0])[1]; before = now; return still; }, 8000);
+await T.wait(500);
 const find = (a, name) => a.has_style_class_name?.(name) ? a : a.get_children().map(c => find(c, name)).find(Boolean);
 const all = (a, name, found = []) => { if (a.has_style_class_name?.(name)) found.push(a); a.get_children().forEach(c => all(c, name, found)); return found; };
 const rows = () => all(wifi.menu.box, 'nm-network-item').filter(r => r.visible);
@@ -15,7 +19,23 @@ const shut = async () => { for (let i = 0; i < 3 && menu.isOpen; i++) { await T.
 const state = r => { const s = find(r, 'win11-wifi-state'); return s.visible ? s.text : null; };
 const labels = r => all(r, 'win11-wifi-button').filter(b => b.mapped).map(b => b.label || b.accessible_name).join();
 const other = () => rows().find(r => !r.network.is_active);
-return T.checks({
+// Networks come and go by themselves: a check that lost its row meanwhile is done again.
+const again = list => Object.fromEntries(Object.entries(list).map(([name, fn]) => [name, async () => {
+    for (let i = 0; ; i++) {
+        const had = rows();
+        let got;
+        try {
+            got = await fn();
+        } catch (e) {
+            got = `${e.message} ${e.stack}`.slice(0, 200);
+        }
+        if (got === true || i === 2 || had.every(r => rows().includes(r)) && rows().length === had.length)
+            return got;
+        await shut();
+        await open();
+    }
+}]));
+return T.checks(again({
     'only the connected network is opened up, and on top': async () => {
         await open();
         await T.shot(`wifi-${mode}`);
@@ -84,11 +104,27 @@ return T.checks({
         await T.key('Return');
         await T.wait(300);
         const was = state(row), focus = global.stage.key_focus?.label;
+        const f = global.stage.key_focus, told = [`${f}`.slice(0, 90), f === row, row.hover, rows().indexOf(row), rows().filter(r => r.hover).length, global.get_pointer().slice(0, 2).join('/'), T.box(row).join('/')];
         await T.key('Tab');
         await T.wait(100);
         const next = !row.contains(global.stage.key_focus) && wifi.menu.box.contains(global.stage.key_focus);
         await shut();
-        return was !== null && focus === 'Connect' && next || [was, focus, next];
+        return was !== null && focus === 'Connect' && next || [was, focus, next, told];
+    },
+    'an opened network that goes and comes back is dressed again, and closed': async () => {
+        const list = [...wifi._items.values()][0], row = other(), aps = [...row.network._accessPoints], count = rows().length;
+        await open();
+        await T.clickActor(row._label);
+        await T.wait(200);
+        const was = state(row);
+        aps.forEach(ap => list._removeAccessPoint(ap));
+        await T.wait(200);
+        const gone = !rows().includes(row);
+        aps.forEach(ap => list._addAccessPoint(ap));
+        await T.wait(300);
+        const back = [...list._networkItems.values()].find(r => aps.every(ap => r.network._accessPoints.has(ap)));
+        await shut();
+        return was !== null && gone && !!back && back !== row && !!find(back, 'win11-wifi-state') && state(back) === null || [was, gone, !!back, count];
     },
     'inside the screen': async () => {
         await open();
@@ -105,4 +141,4 @@ return T.checks({
         await T.wait(4000);
         return plain && !!find(wifi.menu.box, 'win11-wifi') || [plain];
     },
-});
+}));

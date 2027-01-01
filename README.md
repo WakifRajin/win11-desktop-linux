@@ -61,7 +61,7 @@ run `sudo apt install ./win11-desktop_*_all.deb` in the folder it was saved in.
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/desktop/setup-dark.png">
-    <img src="docs/screenshots/desktop/setup-light.png" width="480" alt="The Windows 11 Desktop window with a switch for each part">
+    <img src="docs/screenshots/desktop/setup-light.png" width="720" alt="The Windows 11 Desktop window with a switch for each part">
   </picture>
 </p>
 

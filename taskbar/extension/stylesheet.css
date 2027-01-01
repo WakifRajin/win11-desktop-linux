@@ -264,6 +264,8 @@
 .win11-native .slider { height: 22px; -barlevel-height: 4px; -slider-handle-radius: 8px; -slider-handle-border-width: 4px; }
 .win11-dark.win11-native .slider { -barlevel-active-background-color: #4cc2ff; -barlevel-background-color: #9a9a9a; -slider-handle-border-color: #454545; color: #4cc2ff !important; }
 .win11-light.win11-native .slider { -barlevel-active-background-color: #0067c0; -barlevel-background-color: #868686; -slider-handle-border-color: #ffffff; color: #0067c0 !important; }
+/* With a border GNOME leaves track beyond the handle at the ends, so quickPanel.js draws the ring. */
+.win11-native .win11-quick-slider .slider { -slider-handle-radius: 10px; -slider-handle-border-width: 0px; }
 .win11-native .icon-button { border-radius: 5px !important; border: 1px solid transparent !important; box-shadow: none !important; }
 .win11-dark.win11-native .win11-quick .icon-button, .win11-dark.win11-native .win11-quick-page .icon-button { background-color: transparent !important; color: #ffffff !important; }
 .win11-light.win11-native .win11-quick .icon-button, .win11-light.win11-native .win11-quick-page .icon-button { background-color: transparent !important; color: #1a1a1a !important; }

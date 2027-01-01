@@ -93,6 +93,41 @@ return T.checks({
         const high = slider.value;
         return low > 0.2 && low < 0.4 && high > 0.6 && high < 0.8 || [before, low, high];
     },
+    'letting go of the volume slider makes one sound, the microphone and a change elsewhere none': async () => {
+        const panel = menu._win11Quick, [out] = qs._volumeOutput.quickSettingsItems, [mic] = qs._volumeInput.quickSettingsItems, calls = [];
+        if (!panel.feedback?.able)
+            return 'no player for it here';
+        const {play} = panel.feedback;
+        panel.feedback.play = () => calls.push(1);
+        const [x, y, w, h] = T.box(out.slider);
+        await T.drag(x + w * 0.3, y + h / 2, x + w * 0.6, y + h / 2);
+        await T.wait(400);
+        const first = calls.length;
+        out._changeSlider(0.4);         // as the volume keys do
+        await T.wait(200);
+        panel.feedback.play = play;
+        return first === 1 && calls.length === 1 && !Object.hasOwn(mic, '_notifyVolumeChange') || [first, calls.length];
+    },
+    'a slider reaches both ends, with nothing beyond its handle': async () => {
+        const {slider} = of('slider')[0], was = slider.value, [x, y, w, h] = T.box(slider), file = Gio.File.new_for_path(`${GLib.getenv('WIN11_TEST_SHOTS') ?? '/tmp'}/slider.png`);
+        const {default: Pixbuf} = await import('gi://GdkPixbuf'), out = [];
+        for (const value of [0, 1]) {
+            slider.value = value;
+            await T.wait(300);
+            await T.shot('slider', [x - 4, y, w + 8, h]);
+            await T.shot(`slider-${value}-${mode}`, [x - 4, y, w + 8, h]);
+            const p = Pixbuf.Pixbuf.new_from_file(file.get_path()), px = p.get_pixels(), line = p.get_rowstride(), n = p.get_n_channels();
+            const at = i => [0, 1, 2].map(c => px[Math.round(p.get_height() / 2) * line + Math.round(i * p.get_width() / (w + 8)) * n + c]);
+            const far = (a, b) => Math.max(...a.map((v, i) => Math.abs(v - b[i])));
+            // The ring from its edge on, with no track outside of it and the dot in the middle.
+            const edge = value ? w + 4 : 4, inward = value ? -1 : 1;
+            out.push([at(edge + inward * 2 * scale), at(edge + inward * 3 * scale), at(edge + inward * 10 * scale)]);
+            const [a, b, dot] = out.at(-1);
+            out[out.length - 1] = far(a, b) < 24 && far(a, dot) > 50 || out.at(-1);
+        }
+        slider.value = was;
+        return out.every(o => o === true) || out;
+    },
     'an arrow opens a page over the panel, and back returns': async () => {
         const out = [];
         for (const item of of('tile').filter(c => c._menuButton?.visible)) {

@@ -2,6 +2,7 @@
 // icon tiles with their names below, sliders, and a footer with the battery.
 // The switches stay GNOME's; all of it is undone in destroy().
 import Clutter from 'gi://Clutter';
+import Gio from 'gi://Gio';
 import GObject from 'gi://GObject';
 import Pango from 'gi://Pango';
 import St from 'gi://St';
@@ -89,6 +90,44 @@ function layoutClass(original) {
 }
 
 const SETTINGS_LINKS = {'All Networks': 'More Wi-Fi settings', 'Bluetooth Settings': 'More Bluetooth settings', 'VPN Settings': 'More VPN settings'};
+
+// The sound when the volume slider is let go. GNOME's own is silent while anything plays and when alert sounds are off;
+// in Windows it is there to hear how loud it is now, always. The volume keys stay silent.
+class Feedback {
+    constructor() {
+        this._player = ['pw-play', 'paplay'].map(p => GLib.find_program_in_path(p)).find(Boolean);
+        this._file = ['freedesktop', 'Yaru'].map(t => `/usr/share/sounds/${t}/stereo/audio-volume-change.oga`)
+            .find(f => GLib.file_test(f, GLib.FileTest.EXISTS));
+    }
+
+    get able() {
+        return !!(this._player && this._file);
+    }
+
+    play() {
+        this.stop();
+        attempt(() => (this._sound = Gio.Subprocess.new([this._player, this._file], Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_SILENCE)));
+    }
+
+    stop() {
+        this._sound?.force_exit();
+        this._sound = null;
+    }
+}
+
+// The handle of a slider, a ring and a dot in it.
+function drawMiddle(slider) {
+    const node = slider.get_theme_node(), radius = node.get_length('-slider-handle-radius');
+    const [width, height] = slider.get_surface_size(), part = slider.value / (slider.maximum_value || 1);
+    const x = Math.ceil(radius) + (width - 2 * Math.ceil(radius)) * part;
+    const cr = slider.get_context();
+    for (const [colour, size] of [['-slider-handle-border-color', radius], ['-barlevel-active-background-color', radius * 0.6]]) {
+        cr.setSourceColor(node.get_color(colour));
+        cr.arc(slider.text_direction === Clutter.TextDirection.RTL ? width - x : x, height / 2, size, 0, 2 * Math.PI);
+        cr.fill();
+    }
+    cr.$dispose();
+}
 
 export class QuickPanel {
     constructor(host, indicator) {
@@ -456,6 +495,21 @@ export class QuickPanel {
     // The value above the handle while it is dragged.
     _makeSlider(item, undo) {
         const {slider} = item, {tooltips} = this._host;
+        if (item._notifyVolumeChange && this._indicator._volumeOutput?.quickSettingsItems.includes(item)) {
+            const feedback = this.feedback = new Feedback();
+            if (feedback.able)
+                item._notifyVolumeChange = () => feedback.play();
+            undo.push(() => {
+                delete item._notifyVolumeChange;
+                feedback.stop();
+            });
+        }
+        const middle = slider.connect_after('repaint', () => drawMiddle(slider));
+        slider.queue_repaint();
+        undo.push(() => {
+            slider.disconnect(middle);
+            slider.queue_repaint();
+        });
         const show = () => {
             if (this._dragged === slider)
                 tooltips.showValue(slider, `${Math.round(100 * slider.value / (slider.maximum_value || 1))}`, slider.value / (slider.maximum_value || 1));

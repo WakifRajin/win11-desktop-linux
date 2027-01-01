@@ -1,16 +1,15 @@
 #!/usr/bin/python3 -I
 """Installs a downloaded package of the Windows 11 Desktop. Run as root, through pkexec.
 
-  install-update FILE SHA256
+  install-update FILE SIGNATURE
 
-The file belongs to the user, who could swap it at any time. So a copy that only root can touch is
-checked and installed. Anything that is not a newer version of this very package is refused.
+Both files belong to the user, who could swap them at any time. So copies that only root can touch are
+checked and installed. Whatever started this is not trusted: the package must be signed with the key of the
+project (release.gpg beside this file), and be a newer version of this very package.
 """
 # SPDX-License-Identifier: GPL-3.0-or-later
 import contextlib
-import hashlib
 import os
-import re
 import shutil
 import signal
 import stat
@@ -20,6 +19,7 @@ import tempfile
 
 NAME, MOST = "win11-desktop", 200 * 1024 * 1024
 ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C.UTF-8", "DEBIAN_FRONTEND": "noninteractive"}
+KEY = os.path.join(os.path.dirname(os.path.realpath(__file__)), "release.gpg")
 LOG = "/var/log/win11-desktop-update.log"
 
 
@@ -47,7 +47,8 @@ def install(package):
         done = subprocess.run(["apt-get", "install", "-y", "--no-remove", "-o", "DPkg::Lock::Timeout=120",
                                "-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confold",
                                "-o", "APT::Sandbox::User=root", package], env=ENV, stdin=subprocess.DEVNULL,
-                              stdout=log, stderr=log, restore_signals=False)     # SIGPIPE stays ignored
+                              stdout=log, stderr=log, restore_signals=False,     # SIGPIPE stays ignored
+                              start_new_session=True)       # nor does apt end with the programs of the session
     if done.returncode:
         # What went wrong, for the window that asked. It may be gone by now.
         with open(LOG, encoding="utf-8", errors="replace") as log:
@@ -57,30 +58,44 @@ def install(package):
     return done.returncode
 
 
+def take(path, target, most):
+    """Copies a file of the user's."""
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+    except OSError as e:
+        stop(e.strerror)
+    total = 0
+    with os.fdopen(fd, "rb") as source, open(target, "wb") as copy:
+        if not stat.S_ISREG(os.fstat(source.fileno()).st_mode):
+            stop("That is not a file.")
+        while block := source.read(65536):
+            total += len(block)
+            if total > most:
+                stop("The file is too large.")
+            copy.write(block)
+
+
+def signed(package, signature):
+    try:
+        return subprocess.run(["gpgv", "--quiet", "--keyring", KEY, signature, package], env=ENV, stdin=subprocess.DEVNULL,
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+    except OSError:
+        stop("The program gpgv is missing, which checks who made the update.")
+
+
 def main(args):
-    if len(args) != 2 or not re.fullmatch(r"[0-9a-f]{64}", args[1]):
-        stop("Usage: install-update FILE SHA256")
+    if len(args) != 2:
+        stop("Usage: install-update FILE SIGNATURE")
     if os.geteuid() != 0:
         stop("It must run as root.")
     os.umask(0o022)
     folder = tempfile.mkdtemp(prefix="win11-desktop-", dir="/var/tmp")      # for root only
     try:
-        copy, seen, total = folder + "/update.deb", hashlib.sha256(), 0
-        try:
-            fd = os.open(args[0], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
-        except OSError as e:
-            stop(e.strerror)
-        with os.fdopen(fd, "rb") as source, open(copy, "wb") as target:
-            if not stat.S_ISREG(os.fstat(source.fileno()).st_mode):
-                stop("That is not a file.")
-            while block := source.read(65536):
-                total += len(block)
-                if total > MOST:
-                    stop("The file is too large.")
-                seen.update(block)
-                target.write(block)
-        if seen.hexdigest() != args[1]:
-            stop("The file is not the one that was announced.")
+        copy, signature = folder + "/update.deb", folder + "/update.sig"
+        take(args[0], copy, MOST)
+        take(args[1], signature, 65536)
+        if not signed(copy, signature):
+            stop("The file is not signed by the makers of the Windows 11 Desktop.")
         if ask("dpkg-deb", "-f", copy, "Package") != NAME:
             stop("The file is not a package of the Windows 11 Desktop.")
         new, old = ask("dpkg-deb", "-f", copy, "Version"), ask("dpkg-query", "-W", "-f=${Version}", NAME)

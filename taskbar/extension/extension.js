@@ -276,6 +276,7 @@ export default class Win11TaskbarExtension extends Extension {
                 Shell.ActionMode.NORMAL | Shell.ActionMode.OVERVIEW | Shell.ActionMode.POPUP);
             this._superKey = new SuperKey(() => {
                 Main.overview.hide();
+                this.keysThrough?.makeWay();
                 this.start.toggleFrom(this.currentBar());
             });
         } else {

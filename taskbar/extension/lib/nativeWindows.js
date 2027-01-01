@@ -318,6 +318,11 @@ export class NativeWindows {
         shadow.add_constraint(new Clutter.BindConstraint({source: actor, coordinate: Clutter.BindCoordinate.SIZE}));
         actor.insert_child_at_index(shadow, 0);
         this._shadows.set(window, shadow);
+        // The window's picture can go before the window does, and takes the shadow with it.
+        shadow.connect('destroy', () => {
+            window.disconnectObject(this);
+            this._shadows.delete(window);
+        });
         const sync = () => {
             shadow.visible = !maximizedIn(window) && !window.is_fullscreen();
             shadow[window.appears_focused ? 'add_style_pseudo_class' : 'remove_style_pseudo_class']('focus');
@@ -329,8 +334,6 @@ export class NativeWindows {
     }
 
     _remove(window) {
-        window.disconnectObject(this);
         this._shadows.get(window)?.destroy();
-        this._shadows.delete(window);
     }
 }

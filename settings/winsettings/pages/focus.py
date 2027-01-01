@@ -44,13 +44,8 @@ def wait_elsewhere(token):
 
 
 def start(minutes):
-    s, now = G(NOTIFICATIONS), time.time()
-    token = int(now * 1000)
-    # Written first: whatever goes wrong afterwards, there is a note that do not disturb must go off again.
-    focustimer.save({"minutes": minutes, "token": token, "ends": now + minutes * 60, "before": bool(s.get("show-banners", True))})
-    focustimer.remember_login(True)
-    s.set("show-banners", False)
-    wait_elsewhere(token)
+    s = G(NOTIFICATIONS)
+    wait_elsewhere(focustimer.begin(minutes, s.get("show-banners", True), lambda: s.set("show-banners", False)))
 
 
 def stop():

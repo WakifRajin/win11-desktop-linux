@@ -8,5 +8,6 @@ if sys.argv[1:] == ["--service"]:
     from explorer.service import main  # noqa: E402
 else:
     from explorer.app import main  # noqa: E402
+from explorer.ending import leave  # noqa: E402
 
-sys.exit(main())
+leave(main())

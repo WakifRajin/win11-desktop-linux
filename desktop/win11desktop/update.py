@@ -1,7 +1,8 @@
 """New versions of the Windows 11 Desktop: looking for them, telling the user, and installing them.
 
 They are the releases on GitHub. Looking sends nothing but the request itself. What was downloaded is
-installed only if it is, byte for byte, the file that GitHub lists for the release.
+installed only if it is, byte for byte, the file that GitHub lists for the release. A package must also be
+signed with the project's key, which install-update checks.
 """
 # SPDX-License-Identifier: GPL-3.0-or-later
 import hashlib
@@ -142,6 +143,8 @@ def understand(data):
         file = {"url": url, "size": int(a["size"]), "sha256": digest[7:]}
         if a.get("name") == f"win11-desktop_{found['version']}_all.deb":
             found.update(file)
+        elif a.get("name") == f"win11-desktop_{found['version']}_all.deb.sig" and file["size"] <= 65536:
+            found["signature"] = file
         elif a.get("name") == INSTALLER:
             found["installer"] = file
     return found
@@ -164,11 +167,26 @@ def look():
 def download(release, progress=lambda part: None, stopped=lambda: False):
     """Returns the path of the package or the installer, once it is proven to be the right one."""
     version, bundle, release = release["version"], kind() == "bundle", file_of(release)
-    if not release.get("url"):
+    if not release.get("url") or not bundle and not release.get("signature"):
         raise Trouble("This release has no package to install by itself. Install it from its page on GitHub.")
     FOLDER.mkdir(parents=True, exist_ok=True)
     clean()
     path = FOLDER / f"win11-desktop_{version}{'.run' if bundle else '_all.deb'}"
+    try:
+        _fetch(release, path, progress, stopped)
+        if not bundle:
+            _fetch(release["signature"], signature_of(path), stopped=stopped)
+    except Trouble:
+        clean()
+        raise
+    return path
+
+
+def signature_of(path):
+    return Path(str(path) + ".sig")
+
+
+def _fetch(release, path, progress=lambda part: None, stopped=lambda: False):
     part, seen, total = Path(str(path) + ".part"), hashlib.sha256(), 0
     try:
         with _open(release["url"], 30) as answer, open(part, "wb") as f:
@@ -187,7 +205,6 @@ def download(release, progress=lambda part: None, stopped=lambda: False):
         if total != release["size"] or seen.hexdigest() != release["sha256"]:
             raise Trouble("The download was damaged on its way, so nothing was installed. Try again.")
         os.replace(part, path)
-        return path
     except OSError as e:
         raise Trouble("Your disk is full." if getattr(e, "errno", 0) == 28 else "The download broke off. Try again.") from e
     finally:
@@ -208,10 +225,10 @@ def _run(args, **more):
     return done.returncode, (done.stderr.strip() or done.stdout.strip())
 
 
-def install_package(path, release):
+def install_package(path):
     if not shutil.which("pkexec"):
         raise Trouble(f"To install it, run this in a terminal:\nsudo apt install '{path}'")
-    code, text = _run(["pkexec", HELPER, str(path), release["sha256"]])
+    code, text = _run(["pkexec", HELPER, str(path), str(signature_of(path))])
     if code in (126, 127) and not text.startswith("install-update:"):
         raise Trouble("" if "dismissed" in text else "It needs the password of an administrator. Nothing was changed.")
     if code:
@@ -260,7 +277,7 @@ def install(release, progress=lambda part: None, stopped=lambda: False, ready=la
     if how == "package":
         path = download(release, progress, stopped)
         ready()
-        install_package(path, release)
+        install_package(path)
     elif how == "bundle":
         path = download(release, progress, stopped)
         ready()

@@ -10,5 +10,6 @@ if sys.argv[1:] == ["--search-entries"]:     # for the search in Start, which wa
     sys.exit()
 
 from winsettings.app import main  # noqa: E402
+from winsettings.ending import leave  # noqa: E402
 
-sys.exit(main())
+leave(main())

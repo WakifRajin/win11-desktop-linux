@@ -37,6 +37,7 @@ app win11-desktop desktop win11-desktop win11desktop
 install -m 644 "$here/VERSION" "$share/$name/VERSION"
 # Updates: a timer for everyone who logs in, and the one step that needs root.
 install -m 755 "$here/desktop/install-update" "$share/$name/install-update"
+install -m 644 "$here/desktop/release.gpg" "$share/$name/release.gpg"
 install -Dm 644 "$here/desktop/io.github.wakifrajin.win11-desktop.policy" "$share/polkit-1/actions/io.github.wakifrajin.win11-desktop.policy"
 units="$root/usr/lib/systemd/user"
 install -Dm 644 "$here/desktop/$name-update.service" "$units/$name-update.service"
@@ -98,7 +99,7 @@ Version: $version
 Architecture: all
 Maintainer: $maintainer
 Installed-Size: $(du -sk --apparent-size "$root/usr" | cut -f1)
-Depends: python3 (>= 3.9), python3-gi, python3-pyqt5, python3-pyqt5.qtsvg, qtwayland5, python3-xlib, libx11-6, libxext6, xdg-utils, dconf-cli
+Depends: python3 (>= 3.9), python3-gi, python3-pyqt5, python3-pyqt5.qtsvg, qtwayland5, python3-xlib, libx11-6, libxext6, xdg-utils, dconf-cli, gpgv
 Recommends: gnome-shell (>= 46~), gvfs, gvfs-backends, ffmpegthumbnailer, poppler-utils, fonts-open-sans, wireplumber, pipewire-bin, network-manager, bluez, power-profiles-daemon, pkexec, packagekit-tools, update-manager, gnome-control-center, pciutils, gir1.2-gnomedesktop-4.0
 Provides: win11-file-explorer (= $explorer_version)
 Conflicts: win11-file-explorer

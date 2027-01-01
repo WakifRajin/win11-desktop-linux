@@ -11,12 +11,14 @@ import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import {InjectionManager} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 import {readVolumeKeysAgain} from './borrow.js';
-import {attempt, isPressOutside, NAMED, onPressOutside, riseBehind, scaleFactor, slideIn} from './flyout.js';
+import {attempt, isPressOutside, NAMED, NOT_BLURRED, onPressOutside, riseBehind, scaleFactor, slideIn} from './flyout.js';
 import {QuickPanel} from './quickPanel.js';
 import {VERTICAL} from './versions.js';
 
 // These stay in the hidden top bar: Task view and the app icons replace them.
 const LEFT_BEHIND = ['activities', 'appMenu'];
+
+const blurMyShell = () => Main.extensionManager.lookup('blur-my-shell@aunetx')?.stateObj?._popup;
 
 export class Takeover {
     constructor(host) {
@@ -256,8 +258,16 @@ export class Takeover {
         }
         this._host.theme.track(actor);
         actor.add_style_class_name('win11-native');
+        [actor, menu.box].forEach(a => a?.add_style_class_name(NOT_BLURRED));
+        // It may have been there first, and looks at the mark only once.
+        attempt(() => menu.box && blurMyShell()?.destroy_blur?.(menu.box));
+        // GNOME keeps a picture of a whole menu, in which the glass leaves specks along its edges.
+        const pictured = pointer ?? actor;
+        menu._win11Redirect = pictured.offscreen_redirect;
+        pictured.set_offscreen_redirect(Clutter.OffscreenRedirect.AUTOMATIC_FOR_OPACITY);
         const inside = [menu.box, menu._boxPointer?.bin.get_child()].find(a => a?.has_style_class_name('popup-menu-content'));
-        if (inside)
+        // The calendar is two panels, which have their own.
+        if (inside && indicator !== Main.panel.statusArea.dateMenu)
             this._host.acrylic?.behind(inside);
         if (indicator === Main.panel.statusArea.quickSettings && menu._grid)
             attempt(() => (menu._win11Quick = new QuickPanel(this._host, indicator)));
@@ -318,6 +328,9 @@ export class Takeover {
             scroll.child = new St.BoxLayout({...VERTICAL, x_expand: true});
             scroll.child.add_child(menu.box);
             pointer.bin.child = scroll;
+            // Moving it ended the animation it came with, where that was.
+            if (menu.box.translation_y)
+                slideIn(menu.box);
             return GLib.SOURCE_REMOVE;
         });
     }
@@ -349,6 +362,10 @@ export class Takeover {
         menu.box?.disconnectObject(this);       // not every menu has one
         menu.actor.disconnectObject(this);
         menu.actor.remove_style_class_name('win11-native');
+        [menu.actor, menu.box].forEach(a => a?.remove_style_class_name(NOT_BLURRED));
+        (menu._boxPointer ?? menu.actor).set_offscreen_redirect(menu._win11Redirect);
+        delete menu._win11Redirect;
+        attempt(() => blurMyShell()?.queue_try_blur?.(menu.actor));
         this._host.theme.untrack(menu.actor);
         if (menu.box) {
             menu.box.remove_all_transitions();

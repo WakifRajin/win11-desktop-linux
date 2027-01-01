@@ -328,25 +328,71 @@
 /* -- calendar and notifications, taken from the top bar -- */
 .win11-native #calendarArea { padding: 0 !important; spacing: 12px; }
 .win11-native .datemenu-popover { border-radius: 8px !important; padding: 12px !important; }
-.win11-native .datemenu-calendar-column { margin: 0 !important; padding: 0 !important; border: none !important; }
-.win11-native .message-list { width: 330px; min-height: 120px; margin: 0 !important; padding: 0 !important; border: none !important; }
+.win11-native .datemenu-calendar-column { width: 334px; margin: 0 !important; padding: 0 !important; border: none !important; }
+.win11-native .message-list { width: 334px; min-height: 96px; margin: 0 !important; padding: 0 !important; border: none !important; }
+/* Two panels: the menu around them is only the space between. */
+.win11-dark.win11-native .popup-menu-content.win11-panels, .win11-light.win11-native .popup-menu-content.win11-panels { background-color: transparent !important; border: none !important; box-shadow: none !important; padding: 0 !important; }
+.win11-native .win11-panels .win11-panel { border-radius: 8px !important; border: 1px solid !important; box-shadow: 0 6px 14px 0 rgba(0,0,0,0.30); }
+.win11-native .win11-panels .message-list.win11-panel { padding: 8px 12px 12px 12px !important; }
+.win11-native .win11-panels .datemenu-calendar-column.win11-panel { width: 358px; }
+.win11-dark.win11-native .win11-panels .win11-panel { background-color: rgba(44,44,44,0.98) !important; border-color: #454545 !important; }
+.win11-light.win11-native .win11-panels .win11-panel { background-color: rgba(249,249,249,0.98) !important; border-color: #d0d0d0 !important; }
+.win11-dark.win11-native .win11-panels .win11-panel.acrylic, .win11-light.win11-native .win11-panels .win11-panel.acrylic { background-color: transparent !important; box-shadow: 0 6px 18px 0 rgba(0,0,0,0.002) !important; }
+.win11-dark.win11-native .win11-panels .win11-panel.acrylic { border-color: rgba(255,255,255,0.13) !important; }
+.win11-light.win11-native .win11-panels .win11-panel.acrylic { border-color: rgba(0,0,0,0.14) !important; }
+.win11-native .win11-panel-head { spacing: 8px; padding: 0 !important; margin: 0 0 6px 0 !important; min-height: 32px; }
+.win11-native .win11-panel-title { font-size: 13px; font-weight: bold; padding-left: 4px; }
+.win11-native .win11-dnd { width: 30px; height: 28px; border-radius: 5px; padding: 0 !important; }
+.win11-dark.win11-native .win11-dnd { color: #ffffff !important; background-color: rgba(255,255,255,0.08); }
+.win11-light.win11-native .win11-dnd { color: #1a1a1a !important; background-color: rgba(255,255,255,0.75); }
+.win11-dark.win11-native .win11-dnd:hover, .win11-dark.win11-native .win11-dnd:focus { background-color: rgba(255,255,255,0.13); }
+.win11-light.win11-native .win11-dnd:hover, .win11-light.win11-native .win11-dnd:focus { background-color: #ffffff; }
+.win11-dark.win11-native .win11-dnd:checked { background-color: #4cc2ff; color: #000000 !important; }
+.win11-light.win11-native .win11-dnd:checked { background-color: #0067c0; color: #ffffff !important; }
+/* The date, which folds the rest, and Focus below the days. */
+.win11-native .win11-date-row { padding: 5px 12px 5px 4px; border-bottom-width: 1px; }
+.win11-native .win11-date-row.folded { border-bottom-width: 0; }
+.win11-native .win11-date-row .datemenu-today-button { padding: 8px 12px !important; margin: 0 !important; border-radius: 5px !important; }
+.win11-native .win11-date-row .day-label { font-size: 13px !important; font-weight: normal !important; }
+.win11-native .win11-fold { width: 28px; height: 24px; border-radius: 5px; }
+.win11-native .win11-focus-row { spacing: 4px; padding: 10px 14px; border-top-width: 1px; }
+.win11-native .win11-focus-step { width: 32px; height: 30px; border-radius: 5px; }
+.win11-native .win11-focus-step:insensitive { color: rgba(128,128,128,0.6) !important; }
+.win11-native .win11-focus-length { font-size: 13px; text-align: center; }
+.win11-native .win11-focus-go { border-radius: 5px; padding: 6px 12px; font-size: 13px; }
+.win11-native .win11-focus-face { spacing: 8px; }
+.win11-dark.win11-native .win11-date-row, .win11-dark.win11-native .win11-focus-row { border-color: rgba(255,255,255,0.09); }
+.win11-light.win11-native .win11-date-row, .win11-light.win11-native .win11-focus-row { border-color: rgba(0,0,0,0.08); }
+.win11-dark.win11-native .win11-fold, .win11-dark.win11-native .win11-focus-step, .win11-dark.win11-native .win11-focus-go { color: #ffffff; }
+.win11-light.win11-native .win11-fold, .win11-light.win11-native .win11-focus-step, .win11-light.win11-native .win11-focus-go { color: #1a1a1a; }
+.win11-dark.win11-native .win11-fold, .win11-dark.win11-native .win11-focus-go { background-color: rgba(255,255,255,0.08); }
+.win11-light.win11-native .win11-fold, .win11-light.win11-native .win11-focus-go { background-color: rgba(255,255,255,0.75); }
+.win11-dark.win11-native .win11-fold:hover, .win11-dark.win11-native .win11-fold:focus, .win11-dark.win11-native .win11-focus-step:hover, .win11-dark.win11-native .win11-focus-step:focus, .win11-dark.win11-native .win11-focus-go:hover, .win11-dark.win11-native .win11-focus-go:focus { background-color: rgba(255,255,255,0.13); }
+.win11-light.win11-native .win11-fold:hover, .win11-light.win11-native .win11-fold:focus, .win11-light.win11-native .win11-focus-step:hover, .win11-light.win11-native .win11-focus-step:focus, .win11-light.win11-native .win11-focus-go:hover, .win11-light.win11-native .win11-focus-go:focus { background-color: #ffffff; }
 .win11-native .message-list-sections:ltr { margin-right: 0; }
 .win11-native .message-list-placeholder { spacing: 6px; padding: 14px 0 10px 0; font-size: 13px; font-weight: normal; }
 .win11-native .message-list-placeholder StIcon { icon-size: 28px; }
 .win11-native .calendar, .win11-native .datemenu-today-button, .win11-native .events-button, .win11-native .world-clocks-button, .win11-native .weather-button { background-color: transparent !important; border: none !important; box-shadow: none !important; }
-.win11-native .calendar { padding: 0 6px !important; }
+.win11-native .calendar { padding: 8px 10px 10px 10px !important; margin: 0 !important; }
 .win11-native .calendar-day, .win11-native .calendar-day-heading { background-color: transparent !important; }
-.win11-native .calendar-day { border-radius: 99px !important; height: 34px; width: 34px; margin: 1px 5px !important; padding: 0 !important; font-weight: normal; font-size: 12px; }
+.win11-native .calendar-day { border-radius: 99px !important; height: 36px; width: 36px; margin: 1px 5px !important; padding: 0 !important; font-weight: normal; font-size: 12px; }
 .win11-dark.win11-native .calendar-day, .win11-dark.win11-native .calendar-day-heading { color: #ffffff !important; }
 .win11-light.win11-native .calendar-day, .win11-light.win11-native .calendar-day-heading { color: #1a1a1a !important; }
 .win11-dark.win11-native .calendar-day:hover, .win11-dark.win11-native .calendar-day:focus { background-color: rgba(255,255,255,0.08) !important; }
 .win11-light.win11-native .calendar-day:hover, .win11-light.win11-native .calendar-day:focus { background-color: rgba(0,0,0,0.05) !important; }
-.win11-dark.win11-native .calendar-day.calendar-other-month { color: #9a9a9a !important; }
-.win11-light.win11-native .calendar-day.calendar-other-month { color: #6e6e6e !important; }
+.win11-dark.win11-native .calendar .calendar-day.calendar-weekend { color: #ffffff !important; }
+.win11-light.win11-native .calendar .calendar-day.calendar-weekend { color: #1a1a1a !important; }
+.win11-native .calendar .calendar-day-heading { font-size: 12px !important; font-weight: bold !important; }
+.win11-native .calendar .calendar-month-header { padding: 0 !important; margin: 0 !important; }
+.win11-native .calendar .calendar-month-label { font-size: 13px !important; font-weight: bold !important; padding: 0 0 0 6px !important; margin: 0 !important; text-align: left; }
+.win11-native .calendar .pager-button { width: 32px; height: 28px; padding: 0 !important; }
+.win11-native .calendar .pager-button StIcon { icon-size: 12px; }
+.win11-dark.win11-native .calendar .calendar-day.calendar-other-month { color: #9a9a9a !important; }
+.win11-light.win11-native .calendar .calendar-day.calendar-other-month { color: #6e6e6e !important; }
 .win11-dark.win11-native .calendar-day:selected { background-color: transparent !important; border: 1px solid #4cc2ff !important; color: #ffffff !important; }
 .win11-light.win11-native .calendar-day:selected { background-color: transparent !important; border: 1px solid #0067c0 !important; color: #1a1a1a !important; }
-.win11-dark.win11-native .calendar-day.calendar-today, .win11-dark.win11-native .calendar-day.calendar-today:selected { background-color: #4cc2ff !important; color: #000000 !important; }
-.win11-light.win11-native .calendar-day.calendar-today, .win11-light.win11-native .calendar-day.calendar-today:selected { background-color: #0067c0 !important; color: #ffffff !important; }
+.win11-dark.win11-native .calendar .calendar-day.calendar-today, .win11-dark.win11-native .calendar .calendar-day.calendar-today:selected { background-color: #4cc2ff !important; color: #000000 !important; }
+.win11-light.win11-native .calendar .calendar-day.calendar-today, .win11-light.win11-native .calendar .calendar-day.calendar-today:selected { background-color: #0067c0 !important; color: #ffffff !important; }
 
 .win11-native .message, .win11-banners .message { border-radius: 6px !important; }
 .win11-dark.win11-native .message { background-color: #353535 !important; border: 1px solid #454545 !important; color: #ffffff !important; }

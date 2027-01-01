@@ -136,6 +136,15 @@ export class Acrylic {
             this._appear(widget);
     }
 
+    release(widget) {
+        if (!this._glass.has(widget))
+            return;
+        this._clear(widget);
+        this._glass.delete(widget);
+        widget.disconnectObject(this);
+        widget.remove_style_class_name('acrylic');
+    }
+
     // It is somewhere else than when it appeared.
     moved(widget) {
         this._queue(widget);
@@ -208,7 +217,7 @@ export class Acrylic {
             const fresh = !glass.behind;
             const began = GLib.get_monotonic_time();
             this._try(() => {
-                glass.behind ??= this._screen(glass, widget, glass.screens ??= []);
+                glass.behind ??= this._beside(glass) ?? this._screen(glass, widget, glass.screens ??= []);
                 this._put(widget, glass);
             });
             if (fresh)
@@ -240,6 +249,14 @@ export class Acrylic {
         const all = [...Main.uiGroup.get_children(), ...global.get_window_actors(), Main.messageTray._bannerBin]
             .filter(a => a?.visible && (isLeaving(a) || a.has_style_class_name?.('win11-tooltip')));
         return new Set([...all, ...[...this._glass.keys()].filter(w => w.mapped).map(w => this._outermost(w, isLeaving)).filter(Boolean)]);
+    }
+
+    // Two panels of one menu have the same behind them.
+    _beside(glass) {
+        const other = [...this._glass.values()].find(g => g !== glass && g.within === glass.within && g.behind);
+        if (other)
+            glass.seen = new Set(other.seen);
+        return other?.behind;
     }
 
     // The screen without this widget. Clipped to nothing: setting its opacity would end the animation it appears with.

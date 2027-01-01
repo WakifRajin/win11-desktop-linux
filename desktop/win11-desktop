@@ -20,6 +20,7 @@ HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path.insert(0, HERE)
 
 from win11desktop import leftovers, parts, update  # noqa: E402
+from win11desktop.ending import leave  # noqa: E402
 
 
 def switch(on, names):
@@ -77,4 +78,4 @@ def main(args):
     return 0 if args[0] in ("-h", "--help") else 2
 
 
-sys.exit(main(sys.argv[1:]))
+leave(main(sys.argv[1:]))

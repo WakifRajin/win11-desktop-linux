@@ -69,7 +69,7 @@ If `off` says that an extension is "not running yet", log out and in once.
 | Dock: pinned and running apps | Middle of the taskbar. Click to open, focus or minimize; hover for previews; right-click for the jump list and pin or unpin; drag to reorder |
 | Show Applications | Start, or the Super key; type to search |
 | Activities | Task View button, or Super+Tab |
-| Clock, calendar, notifications | Clock at the right. The bell is filled when something is new |
+| Clock, calendar, notifications | Clock at the right. The bell is filled when something is new. Notifications and the calendar are two panels; the arrow folds the calendar, and Focus starts a session without notifications (needs our Settings) |
 | Network, sound, battery, quick settings, power | The icons left of the clock. Power is in Start too |
 | Quick settings tiles | Right-click a tile for its settings or to unpin it. The pencil lets you drag, unpin and add tiles |
 | Input language | Left of those icons, when more than one is set up |

@@ -41,6 +41,12 @@ Object.assign(checks, {
     'Start open: Super closes it': async () => { await openStart(); await T.key('Super_L'); return closed(); },
     'calendar open: Super+D': async () => { area.dateMenu.menu.open(); await T.wait(500); const r = await actions['Super+D'](); return area.dateMenu.menu.isOpen ? 'still open' : r; },
     'quick settings open: Alt+Tab': async () => { area.quickSettings.menu.open(); await T.wait(500); const r = await altTab(); return area.quickSettings.menu.isOpen ? 'still open' : r; },
+    ...Object.fromEntries(['quickSettings', 'dateMenu'].map(name => [`${name} open: Super opens Start instead`, async () => {
+        await T.clickActor(area[name]); if (!await T.until(() => area[name].menu.isOpen, 1500)) return 'it did not open';
+        await T.wait(400); await T.key('Super_L'); await T.wait(600);
+        const r = [area[name].menu.isOpen, start.isOpen]; await T.key('Super_L');
+        return !r[0] && r[1] && closed() || r;
+    }])),
     'menu of a taskbar button open: Super+D': async () => { await T.clickActor(T.bar._bars[0].startButton, 3); await T.wait(500); const n = Main.modalCount; const r = await actions['Super+D'](); return n === 1 ? r : `modal ${n}`; },
     'nothing keeps hold of the keys': () => Main.modalCount === 0 || Main.modalCount,
 });

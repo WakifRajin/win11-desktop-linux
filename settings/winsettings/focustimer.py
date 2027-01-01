@@ -89,6 +89,33 @@ def finish(banners_shown, show_banners, data):
     remember_login(False)
 
 
+def begin(minutes, banners_shown, hide_banners):
+    """Returns the token of the new session. Somebody has to wait for its end: see wait_elsewhere."""
+    now = time.time()
+    token = int(now * 1000)
+    # Written first: whatever goes wrong afterwards, there is a note that do not disturb must go off again.
+    save({"minutes": minutes, "token": token, "ends": now + minutes * 60, "before": bool(banners_shown)})
+    remember_login(True)
+    hide_banners()
+    return token
+
+
+def command(words):
+    """start MINUTES, or stop: for the calendar of the taskbar."""
+    from gi.repository import Gio
+    s, data = Gio.Settings.new(SCHEMA), read()
+    if running(data):
+        finish(s.get_boolean("show-banners"), lambda: s.set_boolean("show-banners", True), data)
+    if words[0] == "start":
+        begin(min(240, max(5, int(words[1]))), s.get_boolean("show-banners"), lambda: s.set_boolean("show-banners", False))
+    Gio.Settings.sync()
+    if words[0] == "start":
+        args = [sys.executable, os.path.abspath(__file__)]
+        if not shutil.which("systemd-run") or subprocess.run(["systemd-run", "--user", "--collect", "--quiet", "--description=Focus session", "--", *args],
+                                                             check=False, stderr=subprocess.DEVNULL).returncode:
+            subprocess.Popen(args, start_new_session=True, stdin=subprocess.DEVNULL)
+
+
 def main():
     data = read()
     if not running(data):
@@ -127,4 +154,4 @@ def wait_and_end(token):
 
 
 if __name__ == "__main__":
-    main()
+    command(sys.argv[1:]) if sys.argv[1:2] in (["start"], ["stop"]) else main()

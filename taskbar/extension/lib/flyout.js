@@ -10,6 +10,9 @@ import * as BoxPointer from 'resource:///org/gnome/shell/ui/boxpointer.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
+// For Blur my Shell: these have their own glass and colours, and its rules would win over ours.
+export const NOT_BLURRED = 'bms-popup-blur-skip';
+
 export const scaleFactor = () => St.ThemeContext.get_for_stage(global.stage).scale_factor;
 
 // The display being worked on: that of the window in use, or else of the pointer.
@@ -133,11 +136,11 @@ export class Flyout extends PopupMenu.PopupMenu {
         this.host = host;
         this.sourceActor = sourceActor;
         this._slide = params.slide ?? 40;
-        this.actor.style_class = 'win11-boxpointer';
+        this.actor.style_class = `win11-boxpointer ${NOT_BLURRED}`;
         // GNOME shows a menu from a picture of it, in which the last step of the slide leaves specks beside the border. For
         // fading in and out that picture is enough.
         this.actor.set_offscreen_redirect(Clutter.OffscreenRedirect.AUTOMATIC_FOR_OPACITY);
-        this.box.style_class = `win11-flyout ${params.styleClass ?? ''}`;
+        this.box.style_class = `win11-flyout ${NOT_BLURRED} ${params.styleClass ?? ''}`;
         host.theme.track(this.box);
         host.acrylic?.behind(this.box);
         Main.uiGroup.add_child(this.actor);

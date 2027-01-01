@@ -88,7 +88,7 @@ One bar at the bottom instead of both the Ubuntu dock and the top bar.
   and to pin, drag to reorder.
 - **Quick settings** for network, sound, battery and more, with tiles you can rearrange.
 - The small **volume and brightness** display above the taskbar when you press the keys for them.
-- **Calendar and notifications** behind the clock, and a **tray** for app icons.
+- **Calendar and notifications** behind the clock, with do not disturb and **Focus** sessions, and a **tray** for app icons.
 - **Snap layouts**, **Alt+Tab** and **Task View** with desktops, described below.
 
 | Start | Quick settings |
@@ -195,7 +195,7 @@ These are off until you want them. Each has its own switch in the **Windows 11 D
 
 Once a day it looks on GitHub for a new version. If there is one, you get a notification: click it to read what is new,
 or choose **Update now**. The new version is downloaded, checked against the checksum GitHub lists for it, and
-installed after you enter your password. Then log out and in to start the new taskbar.
+installed after you enter your password. The `.deb` is installed only if it is signed with the key of this project. Then log out and in to start the new taskbar.
 
 <p align="center">
   <img src="docs/screenshots/desktop/update-dark.png" width="480" alt="The update window with what is new and an Update now button">
@@ -398,8 +398,8 @@ taskbar/tests/run.sh bar start tray system settings snap snapmore taskview updat
 packaging/build-deb.sh && tests/package.sh
 ```
 
-To release a version, change `VERSION`, run `packaging/build-installer.sh`, and publish a GitHub release with the tag `v` + version
-and both files attached, the `.deb` and `win11-desktop-installer.run`: the updater looks for them. Then add the same `.deb` to the apt repository with
+To release a version, change `VERSION`, run `packaging/build-installer.sh` and `packaging/sign.sh` with the `.deb`, and publish a
+GitHub release with the tag `v` + version and three files attached, the `.deb`, its `.deb.sig` and `win11-desktop-installer.run`: the updater looks for them. Then add the same `.deb` to the apt repository with
 `packaging/build-apt-repo.sh --publish FILE.deb` of
 [win11-file-explorer-linux](https://github.com/WakifRajin/win11-file-explorer-linux). The text above its first "Install" heading is shown as what is new.
 

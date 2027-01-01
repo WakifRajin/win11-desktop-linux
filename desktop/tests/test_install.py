@@ -110,16 +110,34 @@ class Package(Temporary):
 class Helper(Temporary):
     """desktop/install-update, with a shell script in the place of apt-get."""
 
-    def run_helper(self, apt):
+    def sign(self, who, *files):
+        """A key made for this test only. Signs the files, and returns the public half."""
+        home = self.tmp / who
+        home.mkdir(mode=0o700)
+        gpg = ["gpg", "--homedir", str(home), "--batch", "--quiet", "--passphrase", ""]
+        self.addCleanup(subprocess.run, ["gpgconf", "--homedir", str(home), "--kill", "all"], check=False)
+        subprocess.run([*gpg, "--quick-gen-key", who, "ed25519", "sign", "never"], check=True, capture_output=True)
+        for f in files:
+            subprocess.run([*gpg, "--yes", "--output", f"{f}.sig", "--detach-sign", str(f)], check=True, capture_output=True)
+        key = self.tmp / f"{who}.gpg"
+        subprocess.run([*gpg, "--output", str(key), "--export"], check=True, capture_output=True)
+        return str(key)
+
+    def run_helper(self, apt, spoil=lambda package: None):
         helper = types.ModuleType("install_update")
+        helper.__file__ = str(ROOT / "desktop/install-update")
         source = (ROOT / "desktop/install-update").read_text().replace("sys.exit(main(sys.argv[1:]))", "")
         exec(compile(source, "install-update", "exec"), helper.__dict__)
         helper.LOG = str(self.tmp / "log")
         package = self.tmp / "new.deb"
         package.write_bytes(b"a package")
+        helper.KEY = self.sign("owner", package)
+        spoil(package)
         real, make = subprocess.run, tempfile.mkdtemp
 
         def run(args, **more):
+            if args[0] == "gpgv":
+                return real(args, **more)
             if args[0] == "apt-get":
                 return real(["/bin/bash", "-c", apt], **more)
             return subprocess.CompletedProcess(args, 0)     # dpkg --compare-versions: it is newer
@@ -130,7 +148,7 @@ class Helper(Temporary):
                 mock.patch.object(helper.os, "geteuid", lambda: 0), mock.patch.object(helper.subprocess, "run", run), \
                 mock.patch.object(helper.tempfile, "mkdtemp", lambda **_: make(dir=self.tmp)), \
                 contextlib.redirect_stderr(heard):
-            code = helper.main([str(package), hashlib.sha256(b"a package").hexdigest()])
+            code = helper.main([str(package), f"{package}.sig"])
         return code, heard.getvalue(), (self.tmp / "log").read_text()
 
     def test_apt_writes_to_the_log_and_ignores_the_logout(self):
@@ -145,6 +163,23 @@ class Helper(Temporary):
     def test_the_error_reaches_the_user(self):
         code, heard, _ = self.run_helper("echo 'E: no room'; echo more; exit 100")
         self.assertEqual((code, heard), (4, "E: no room\n"))
+
+    def test_only_what_the_project_signed(self):
+        spoils = {"changed": lambda p: p.write_bytes(b"b package"),
+                  "signed by someone else": lambda p: self.sign("stranger", p),
+                  "no signature": lambda p: Path(f"{p}.sig").write_bytes(b""),
+                  "its own key sent along": lambda p: Path(f"{p}.sig").write_bytes(Path(self.sign("other", p)).read_bytes())}
+        for name, spoil in spoils.items():
+            with self.subTest(name), self.assertRaises(SystemExit) as stopped:
+                shutil.rmtree(self.tmp / "owner", ignore_errors=True)
+                (self.tmp / "owner.gpg").unlink(missing_ok=True)
+                self.run_helper("echo installed", spoil)
+            self.assertEqual(stopped.exception.code, 3, name)
+            self.assertFalse((self.tmp / "log").exists(), name)     # apt was not started
+
+    def test_the_key_is_the_one_of_the_project(self):
+        shown = subprocess.run(["gpg", "--show-keys", "--with-colons", str(ROOT / "desktop/release.gpg")], capture_output=True, text=True, check=True).stdout
+        self.assertEqual([line.split(":")[9] for line in shown.splitlines() if line.startswith("fpr")], ["AAAB2DEF859F3E9BE0A4DE6C5F728C5A43CFA74D"])
 
 
 if __name__ == "__main__":

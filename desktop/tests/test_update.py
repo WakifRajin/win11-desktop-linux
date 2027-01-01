@@ -47,7 +47,10 @@ def release(version, body=b"a package", **more):
     FILES["/" + name] = body
     asset = {"name": name, "size": len(body), "digest": "sha256:" + hashlib.sha256(body).hexdigest(), "browser_download_url": f"{WEB}/{name}"}
     asset.update(more)
-    FILES["/latest"] = json.dumps({"tag_name": "v" + version, "body": "## New\n- Things", "assets": [asset]}).encode()
+    sig = f"signature of {version}".encode()
+    FILES[f"/{name}.sig"] = sig
+    signature = {"name": name + ".sig", "size": len(sig), "digest": "sha256:" + hashlib.sha256(sig).hexdigest(), "browser_download_url": f"{WEB}/{name}.sig"}
+    FILES["/latest"] = json.dumps({"tag_name": "v" + version, "body": "## New\n- Things", "assets": [asset, signature]}).encode()
 
 
 class Looking(unittest.TestCase):
@@ -100,6 +103,17 @@ class Looking(unittest.TestCase):
         path = update.download(update.look(), seen.append)
         self.assertEqual(path.read_bytes(), body)
         self.assertEqual(seen[-1], 1)
+        self.assertEqual(update.signature_of(path).read_bytes(), b"signature of 1.10.0")
+        latest = FILES["/latest"]
+        FILES["/latest"] = latest.replace(b".deb.sig", b".deb.txt")
+        with self.assertRaisesRegex(update.Trouble, "no package"):
+            update.download(update.look())          # a release that is not signed
+        FILES["/latest"] = latest
+        update.look()
+        del FILES["/win11-desktop_1.10.0_all.deb.sig"]
+        with self.assertRaises(update.Trouble):
+            update.download(update.offered())
+        self.assertEqual(list(update.FOLDER.iterdir()), [])
         for wrong in (body[:-1], body + b"x", body[:-1] + bytes([body[-1] ^ 1])):
             FILES["/win11-desktop_1.10.0_all.deb"] = wrong
             with self.assertRaises(update.Trouble):
@@ -339,7 +353,7 @@ class Window(unittest.TestCase):
         self.shot(w, "offer")
         got, hold = [], threading.Event()
 
-        def package(path, new):
+        def package(path):
             got.append(path.stat().st_size)
             hold.wait(5)
             update.version = lambda: "1.1.0"

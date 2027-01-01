@@ -22,7 +22,7 @@ UUID=win11-taskbar@azwad.local
 
 setenv() {
     REAL_HOME=${REAL_HOME:-$HOME}
-    export HOME=$RUN/home XDG_RUNTIME_DIR=$RUN/run WIN11_TASKBAR_TEST=1
+    export HOME=$RUN/home XDG_RUNTIME_DIR=$RUN/run WIN11_TASKBAR_TEST=1 PATH=$RUN/home/.local/bin:$PATH
     export DBUS_SESSION_BUS_ADDRESS=unix:path=$RUN/run/bus
     export DBUS_SYSTEM_BUS_ADDRESS=unix:path=$RUN/run/system-bus
     export XDG_CURRENT_DESKTOP=ubuntu:GNOME XDG_SESSION_TYPE=${TEST_SESSION_TYPE:-wayland}
@@ -67,6 +67,8 @@ start)
         cp -r "$project/extension" "$RUN/home/.local/share/gnome-shell/extensions/$UUID"
         [ -d "$project/extension/schemas" ] &&
             glib-compile-schemas "$RUN/home/.local/share/gnome-shell/extensions/$UUID/schemas"
+        # Our Settings of this copy, not the installed one.
+        mkdir -p "$RUN/home/.local/bin"; ln -sf "$(realpath "$project/../settings/settings")" "$RUN/home/.local/bin/win11-settings"
         lock=$RUN/home/.local/share/gnome-shell/extensions/win11-lockscreen@azwad.local      # there, but off
         rm -rf "$lock"; cp -r "$project/../lockscreen/extension" "$lock" && glib-compile-schemas "$lock/schemas"
     fi

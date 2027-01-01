@@ -43,6 +43,12 @@ export class KeysThrough {
         return name === 'close' || refused();
     }
 
+    // Start opens with the Windows key whatever else is open, which goes, as with a click on its button.
+    makeWay() {
+        this._open().filter(menu => menu !== this._host.start).forEach(menu => menu.close());
+        this._host.appGlass?.closeMenus();
+    }
+
     _open() {
         const {flyouts, subFlyouts} = this._host;
         return [subFlyouts, flyouts, Main.panel.menuManager, Main.wm._windowMenuManager?._manager]

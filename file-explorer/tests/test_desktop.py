@@ -21,7 +21,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 from PyQt5.QtCore import QEventLoop, QMimeData, QPoint, Qt, QUrl  # noqa: E402
-from PyQt5.QtGui import QDragMoveEvent, QDropEvent  # noqa: E402
+from PyQt5.QtGui import QDragMoveEvent, QDropEvent, QPixmap  # noqa: E402
 from PyQt5.QtTest import QTest  # noqa: E402
 from PyQt5.QtWidgets import QApplication  # noqa: E402
 from gi.repository import Gio  # noqa: E402
@@ -334,6 +334,29 @@ class Desktop(unittest.TestCase):
             self.assertEqual(ran, [path])
         finally:
             desktop.trusted = real
+
+    def test_icon_that_is_installed_later(self):
+        """Steam makes the shortcut of a game, and its icon, while the desktop is already there."""
+        from explorer import icons, thumbs
+        path = write(self.id("game.desktop"), "[Desktop Entry]\nType=Application\nName=Game\nExec=true\nIcon=late_game_icon\n")
+        self.assertTrue(until(lambda: path in self.d.index))
+        e = self.d.flat[self.d.index[path]]
+        e.extra["theme_icon"] = "late_game_icon"        # as for one that is trusted
+        drawn = lambda: thumbs.entry_pixmap(e, 48, 1.0)[0].toImage().pixelColor(24, 24).name()  # noqa: E731
+        self.assertNotEqual(drawn(), "#ff0000")
+        folder = os.environ["XDG_DATA_HOME"] + "/icons/hicolor/48x48/apps"
+        os.makedirs(folder)
+        write(folder + "/late_game_icon.png", "not a picture yet")
+        self.assertIsNone(icons.theme_icon("late_game_icon", 48, 1.0))
+        icons._missing.clear()
+        pm = QPixmap(48, 48)
+        pm.fill(Qt.red)
+        pm.save(folder + "/late_game_icon.png")
+        said = []
+        thumbs.Thumbs.ready.connect(lambda: said.append(1))
+        self.assertTrue(until(lambda: said, 6000), "nobody looked again")       # by itself, without being asked to paint
+        self.assertEqual(drawn(), "#ff0000")
+        self.assertNotIn("late_game_icon", thumbs.LateIcons.names)
 
     def app_entry(self, name="Some App", more=""):
         folder = os.environ["XDG_DATA_HOME"] + "/applications"

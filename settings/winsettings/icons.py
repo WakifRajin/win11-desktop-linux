@@ -1,5 +1,7 @@
 """All artwork: monochrome command glyphs and the coloured icons, drawn as SVG."""
 import math
+import os
+import time
 from functools import lru_cache
 
 from PyQt5.QtCore import QByteArray, QRectF, Qt
@@ -244,9 +246,49 @@ def art(name, size=16, dpr=2.0):
     return _art(name, size, dpr)
 
 
-@lru_cache(maxsize=512)
+_missing = {}           # name of an icon that was not there -> when that was last looked at
+
+
 def theme_icon(name, size, dpr):
     """An icon from the desktop's icon theme or an absolute path; None when missing."""
+    pm = _theme_icon(name, size, dpr)
+    if pm is None and time.monotonic() - _missing.get(name, -9) > 1:
+        _missing[name] = time.monotonic()
+        if came_later(name):
+            pm = _theme_icon(name, size, dpr)
+            if pm is None:              # it is there, but it is no picture, or not all of it yet
+                _missing[name] = time.monotonic() + 30
+    return pm
+
+
+def came_later(name):
+    """Qt looks at the folders with icons once. This looks for the icon of an app that was installed since, and makes Qt look again."""
+    if _missing.get(name, 0) > time.monotonic():
+        return False
+    paths = QIcon.themeSearchPaths()        # without the folders that were not there when the app started
+    data = [os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), *(os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":")]
+    paths += [p for d in data if d.startswith("/") and (p := d.rstrip("/") + "/icons") not in paths and os.path.isdir(p)]
+    if name.startswith("/"):
+        there = os.path.isfile(name)
+    else:
+        there = any(os.path.isfile(f"{base}/hicolor/{size}/apps/{name}.{kind}") for base in paths
+                    for size in _names(base + "/hicolor") for kind in ("png", "svg"))
+    if there:
+        _missing.pop(name, None)
+        QIcon.setThemeSearchPaths(paths)
+        _theme_icon.cache_clear()
+    return there
+
+
+def _names(path):
+    try:
+        return os.listdir(path)
+    except OSError:
+        return []
+
+
+@lru_cache(maxsize=512)
+def _theme_icon(name, size, dpr):
     icon = QIcon(name) if name.startswith("/") else QIcon.fromTheme(name)
     if icon.isNull():
         return None

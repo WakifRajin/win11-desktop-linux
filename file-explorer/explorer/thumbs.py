@@ -6,7 +6,7 @@ import subprocess
 import threading
 from collections import OrderedDict
 
-from PyQt5.QtCore import QObject, QRectF, QRunnable, QSize, Qt, QThreadPool, pyqtSignal
+from PyQt5.QtCore import QObject, QRectF, QRunnable, QSize, Qt, QThreadPool, QTimer, pyqtSignal
 from PyQt5.QtGui import QImage, QImageReader, QPainter, QPixmap
 
 from . import fs, icons
@@ -199,6 +199,32 @@ class _Thumbs(QObject):
 Thumbs = _Thumbs()
 
 
+class _LateIcons(QObject):
+    """An installer may make the shortcut before the icon. This looks again for a while, less and less often."""
+
+    def __init__(self):
+        super().__init__()
+        self.names, self.pause = set(), 0
+        self.timer = QTimer(self, singleShot=True, timeout=self._look)
+
+    def wanted(self, name):
+        if name not in self.names and len(self.names) < 200:
+            self.names.add(name)
+            self.pause = 1000
+            self.timer.start(self.pause)
+
+    def _look(self):
+        if any([icons.came_later(n) for n in self.names]):
+            self.names = {n for n in self.names if icons.theme_icon(n, 48, 1.0) is None}
+            Thumbs.ready.emit()
+        self.pause *= 2
+        if self.names and self.pause < 600_000:
+            self.timer.start(self.pause)
+
+
+LateIcons = _LateIcons()
+
+
 def entry_pixmap(e, size, dpr, thumbs=True):
     """(pixmap, is_thumbnail)"""
     name = e.extra.get("theme_icon")
@@ -206,6 +232,7 @@ def entry_pixmap(e, size, dpr, thumbs=True):
         pm = icons.theme_icon(name, size, dpr)
         if pm:
             return pm, False
+        LateIcons.wanted(name)
     if thumbs and size >= 32:
         if thumbable(e):
             pm = Thumbs.get(e, round(size * dpr))

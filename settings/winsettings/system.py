@@ -332,6 +332,7 @@ class Tree(QObject):
 class Schema(QObject):
     """A GSettings schema whose missing keys, or complete absence, do no harm."""
     changed = pyqtSignal(str)
+    lock_changed = pyqtSignal(str)
 
     def __init__(self, schema, path=None, source=None):
         super().__init__()
@@ -342,6 +343,7 @@ class Schema(QObject):
             self.s = Gio.Settings.new_full(found, None, path)
             self.keys = tuple(found.list_keys())
             self.s.connect("changed", lambda _, key: self.changed.emit(key))
+            self.s.connect("writable-changed", lambda _, key: self.lock_changed.emit(key))
 
     def __bool__(self):
         return self.s is not None
@@ -353,20 +355,31 @@ class Schema(QObject):
         return self.s.get_value(key).unpack() if key in self.keys else default
 
     def set(self, key, value):
-        if key not in self.keys or self.get(key) == value:
+        if key not in self.keys or self.get(key) == value or self._refused(key):
             return
         kind = self.s.get_value(key).get_type_string()
         self.s.set_value(key, GLib.Variant(kind, value))
 
     def reset(self, key):
-        if key in self.keys:
+        if key in self.keys and not self._refused(key):
             self.s.reset(key)
 
-    def writable(self, key):
-        return key in self.keys and self.s.is_writable(key)
+    def locked(self, key):
+        """Whether an administrator has fixed it."""
+        return key in self.keys and not self.s.is_writable(key)
+
+    def _refused(self, key):
+        """A locked one stays as it is. What shows it goes back to the real value, and the page tells why."""
+        if not self.locked(key):
+            return False
+        QTimer.singleShot(0, lambda: self.changed.emit(key))
+        if callable(when_refused[0]):
+            when_refused[0]()
+        return True
 
 
 _schemas = {}
+when_refused = [None]       # called when something tried to change a locked setting
 
 
 def G(schema, path=None):

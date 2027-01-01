@@ -21,8 +21,8 @@ class Searching(Page):
         self.again = PushButton("Rebuild")
         self.again.clicked.connect(self.rebuild)
         self.state.put(self.again)
-        self.where = self.expander("folder", "Searched folders", "Files in these are found by name and contents", self._add_button(self.add_folder), open_=True)
-        self.skip = self.expander("eye", "Excluded folders", "Folders with these names or places are left out", self._add_button(self.add_skip))
+        self.where = self.expander("folder", "Searched folders", "Files in these are found by name and contents", self.held(self._add_button(self.add_folder), i, indexing.DEEP), open_=True)
+        self.skip = self.expander("eye", "Excluded folders", "Folders with these names or places are left out", self.held(self._add_button(self.add_skip), i, indexing.SKIP))
         self.state.setVisible(bool(i) and bool(indexing.tool()))
         for w in (self.where, self.skip):
             w.setVisible(bool(i))
@@ -64,6 +64,7 @@ class Searching(Page):
         for n, p in enumerate(apps):
             on = Switch(indexing.is_on(p))
             on.clicked.connect(lambda v, p=p: indexing.turn(p, v))
+            self.held(on, G(indexing.PROVIDERS), "enabled" if p.off_at_first else "disabled")
             more = FlatButton("more", "", f"Order of {p.name}", mono=True, pad=8)
             more.attach_menu(lambda p=p, n=n: self.menu(p, n, len(apps)))
             r = self.apps.row(p.name, "", on, picture=app_icon(p.icon))
@@ -82,18 +83,19 @@ class Searching(Page):
         for entry, deep in indexing.folders():
             path = indexing.real(entry)
             if path:
-                self._folder(self.where, indexing.title(entry), path + ("" if deep else "  |  Without its subfolders"), lambda e=entry: indexing.remove(e))
+                self._folder(self.where, indexing.title(entry), path + ("" if deep else "  |  Without its subfolders"), lambda e=entry: indexing.remove(e), indexing.DEEP if deep else indexing.FLAT)
         reset = PushButton("Reset")
         reset.clicked.connect(lambda: [i.reset(k) for k in (indexing.DEEP, indexing.FLAT)])
+        self.held(reset, i, indexing.DEEP, indexing.FLAT)
         self.where.row("Default folders", "Go back to the folders the system came with", reset)
         self.skip.clear()
         for name in i.get(indexing.SKIP, []):
-            self._folder(self.skip, name, "", lambda n=name: i.set(indexing.SKIP, [x for x in i.get(indexing.SKIP, []) if x != n]))
+            self._folder(self.skip, name, "", lambda n=name: i.set(indexing.SKIP, [x for x in i.get(indexing.SKIP, []) if x != n]), indexing.SKIP)
 
-    def _folder(self, card, title, text, drop):
+    def _folder(self, card, title, text, drop, key):
         b = PushButton("Remove")
         b.clicked.connect(lambda: drop())
-        card.row(title, text, b)
+        card.row(title, text, self.held(b, indexing.index(), key))
 
     def choose(self, title):
         return QFileDialog.getExistingDirectory(self.win, title, disk.HOME)

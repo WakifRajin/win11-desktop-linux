@@ -66,6 +66,9 @@ Changes made elsewhere, such as in GNOME Settings or on the taskbar, show up her
 
 What your computer does not have is hidden or explained.
 
+A setting that an administrator has locked (with the locks of `dconf`) is grey, and the page says "Some of these settings are managed by your
+organization", as on Windows.
+
 ## Optional programs
 
 Nothing else has to be installed. When these are there, the pages for them work: `cups` (printers), `bluez` (Bluetooth), `colord` (color

@@ -159,8 +159,8 @@ class Proxy(Page):
 
         def finds(*_):
             find.setChecked(s.get("mode") == "auto" and not s.get("autoconfig-url"))
-        self.bind(s, "mode", finds)
-        self.bind(s, "autoconfig-url", finds)
+        self.bind(s, "mode", finds, find)
+        self.bind(s, "autoconfig-url", finds, find)
         find.clicked.connect(lambda v: (v and s.set("autoconfig-url", ""), s.set("mode", "auto" if v else "none")))
         self.row("search", "Automatically detect settings", "The network tells this PC which proxy to use", find)
         auto = Switch()
@@ -181,13 +181,13 @@ class Proxy(Page):
         url = TextField(s.get("autoconfig-url", ""))
         url.setFixedWidth(300)
         url.setPlaceholderText("Script address")
-        self.bind(s, "mode", scripted)
-        self.bind(s, "autoconfig-url", lambda v: (v and url.text() != v and url.setText(v), scripted()))
+        self.bind(s, "mode", scripted, auto)
+        self.bind(s, "autoconfig-url", lambda v: (v and url.text() != v and url.setText(v), scripted()), auto, url)
         url.editingFinished.connect(lambda: s.get("mode") == "auto" and s.get("autoconfig-url") and url.text().strip() and s.set("autoconfig-url", url.text().strip()))
         card.row("Script address", "", url)
         self.section("Manual proxy setup")
         manual = Switch()
-        self.bind(s, "mode", lambda v: manual.setChecked(v == "manual"))
+        self.bind(s, "mode", lambda v: manual.setChecked(v == "manual"), manual)
         manual.clicked.connect(lambda v: s.set("mode", "manual" if v else "none"))
         card = self.expander("ethernet", "Use a proxy server", "Use a proxy server for Ethernet and Wi-Fi connections", manual, open_=True)
         for kind, name in (("http", "HTTP"), ("https", "HTTPS"), ("socks", "SOCKS")):
@@ -201,11 +201,13 @@ class Proxy(Page):
                 f.setAccessibleName(f"{name} for the HTTP proxy")
             who.editingFinished.connect(lambda: http.set("authentication-user", who.text().strip()))
             word.editingFinished.connect(lambda: http.set("authentication-password", word.text()))
+            self.held(who, http, "authentication-user")
+            self.held(word, http, "authentication-password")
             lines = [card.row("User name", "", who), card.row("Password", "", word)]
             self.bind(http, "use-authentication", lambda v: [r.setVisible(bool(v)) for r in lines])
         skip = TextField(", ".join(s.get("ignore-hosts", [])))
         skip.setFixedWidth(300)
-        self.bind(s, "ignore-hosts", lambda v: skip.hasFocus() or skip.setText(", ".join(v)))
+        self.bind(s, "ignore-hosts", lambda v: skip.hasFocus() or skip.setText(", ".join(v)), skip)
         skip.editingFinished.connect(lambda: s.set("ignore-hosts", [x for x in re.split(r"[,;\s]+", skip.text()) if x]))
         card.row("Do not use the proxy server for these addresses", "Separate them with commas", skip)
 
@@ -217,8 +219,8 @@ class Proxy(Page):
         port.setPlaceholderText("Port")
         where.setAccessibleName(f"{name} address")
         port.setAccessibleName(f"{name} port")
-        self.bind(s, "host", lambda v: where.hasFocus() or where.setText(v))
-        self.bind(s, "port", lambda v: port.hasFocus() or port.setText(str(v or "")))
+        self.bind(s, "host", lambda v: where.hasFocus() or where.setText(v), where)
+        self.bind(s, "port", lambda v: port.hasFocus() or port.setText(str(v or "")), port)
         where.editingFinished.connect(lambda: s.set("host", where.text().strip()))
 
         def put():

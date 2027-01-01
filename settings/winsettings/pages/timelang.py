@@ -110,7 +110,7 @@ class DateTime(Page):
         d = G(DATE)
         self.zone_auto = self.row("location", "Set time zone automatically", "Needs location services, which find out where you are", auto_zone)
         self.zone_auto.setVisible(d.has("automatic-timezone"))
-        self.bind(d, "automatic-timezone", lambda v: (auto_zone.setChecked(v), self.sync()))
+        self.bind(d, "automatic-timezone", lambda v: (auto_zone.setChecked(v), self.sync()), auto_zone)
         auto_zone.clicked.connect(lambda v: d.set("automatic-timezone", v))
         self.zone_button = PushButton("Change")
         self.zone_button.clicked.connect(self.pick_zone)
@@ -244,6 +244,8 @@ class Language(Page):
         same = PushButton("Reset")
         same.clicked.connect(lambda: (G(REGION).reset("region"), self.sync()))
         self.same = self.region.row("Use the format of the display language", "", same)
+        for w in (region, same):
+            self.held(w, G(REGION), "region")
         self.section("Administrative language settings")
         copy = PushButton("Copy")
         copy.clicked.connect(self.copy_to_system)
@@ -425,6 +427,7 @@ class Typing(Page):
         b.clicked.connect(self.add_layout)
         self.card = self.expander("keyboard", "Installed keyboards", "The first one is used when you sign in", b, open_=True)
         s = G(INPUT)
+        self.held(b, s, "sources")
         s.changed.connect(self.changed_input)
         self.switch("windows", "Let me use a different input method for each app window", "", s, "per-window")
         wm = G("org.gnome.desktop.wm.keybindings")
@@ -442,7 +445,7 @@ class Typing(Page):
                                              ("caps", "keyboard", "Caps Lock key", "What the key does")):
                 d = DropButton(xkb.GROUPS[group][0], "")
                 d.chosen.connect(lambda v, g=group: s.set("xkb-options", xkb.choose(s.get("xkb-options", []), g, v)))
-                self.picks[group] = d
+                self.picks[group] = self.held(d, s, "xkb-options")
                 self.row(icon, title, text, d)
         self.options = {}
         if s.has("xkb-options"):
@@ -450,7 +453,7 @@ class Typing(Page):
             for option, title, text in xkb.SWITCHES:
                 w = Switch()
                 w.clicked.connect(lambda v, o=option: s.set("xkb-options", xkb.toggle(s.get("xkb-options", []), o, v)))
-                self.options[option] = w
+                self.options[option] = self.held(w, s, "xkb-options")
                 card.row(title, text, w)
         self.section("Keys")
         k = G(KEYBOARD)
@@ -458,7 +461,7 @@ class Typing(Page):
         self.slider("", "Delay before repeating", "In milliseconds", k, "delay", 150, 1000, 50, into=hold)
         # The setting is the time between two characters; people think of speed.
         rate = Slider(5, 60, 30)
-        self.bind(k, "repeat-interval", lambda v: rate.set_value(round(1000 / max(1, v))))
+        self.bind(k, "repeat-interval", lambda v: rate.set_value(round(1000 / max(1, v))), rate)
         rate.moved.connect(lambda v: k.set("repeat-interval", round(1000 / v)))
         hold.row("Repeat rate", "Characters per second", rate)
         self.switch("keyboard", "Remember Num Lock", "Num Lock is as you left it after the next sign-in", k, "remember-numlock-state")

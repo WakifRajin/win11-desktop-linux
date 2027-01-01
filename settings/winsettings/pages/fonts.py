@@ -316,9 +316,10 @@ class Fonts(Page):
             b.clicked.connect(lambda _, k=key, t=title: self.pick(k, t))
             used.row(title, text, b)
             self.used[key] = b
-            self.bind(schema, key, lambda v, b=b: (b.setText(split_font(v)[0]), b.updateGeometry()))
+            self.bind(schema, key, lambda v, b=b: (b.setText(split_font(v)[0]), b.updateGeometry()), b)
         reset = PushButton("Reset")
         reset.clicked.connect(lambda: [schema.reset(k) for k in self.used])
+        self.held(reset, schema, *self.used)
         used.row("Default fonts", "Go back to the fonts the system came with", reset)
         used.setVisible(bool(self.used))
         self.rendering(schema)
@@ -368,9 +369,10 @@ class Fonts(Page):
             b.setAccessibleName("Title bar font")
             b.clicked.connect(lambda: self.pick("titlebar-font", "Title bar font", w))
             card.row("Title bar font", "For windows whose title bar is drawn by the desktop", b)
-            self.bind(w, "titlebar-font", lambda v: (b.setText(split_font(v)[0]), b.updateGeometry()))
+            self.bind(w, "titlebar-font", lambda v: (b.setText(split_font(v)[0]), b.updateGeometry()), b)
         reset = PushButton("Reset")
         reset.clicked.connect(lambda: ([s.reset(k) for k in keys], w.reset("titlebar-font"), w.reset("titlebar-uses-system-font")))
+        self.held(reset, s, *keys)
         card.row("Default rendering", "Go back to what the system came with", reset)
 
     def opened(self):

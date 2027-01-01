@@ -484,7 +484,7 @@ class Mouse(Page):
         if not s.has("speed"):
             return None
         w = Slider(1, 20, 10)
-        self.bind(s, "speed", lambda v: w.set_value(round((v + 1) / 2 * 19) + 1))
+        self.bind(s, "speed", lambda v: w.set_value(round((v + 1) / 2 * 19) + 1), w)
         w.moved.connect(lambda v: s.set("speed", (v - 1) / 19 * 2 - 1))
         return self.row("cursor", title, "", w)
 
@@ -492,7 +492,7 @@ class Mouse(Page):
         if not s.has("accel-profile"):
             return None
         w = Switch()
-        self.bind(s, "accel-profile", lambda v: w.setChecked(v != "flat"))
+        self.bind(s, "accel-profile", lambda v: w.setChecked(v != "flat"), w)
         w.clicked.connect(lambda v: s.set("accel-profile", "default" if v else "flat"))
         return into.row(title, text, w) if into else self.row("speed", title, text, w)
 
@@ -513,7 +513,7 @@ class Touchpad(Mouse):
             self.keep = Switch()
             self.keep.clicked.connect(lambda v: s.set("send-events", "enabled" if v else "disabled-on-external-mouse"))
             self.keep_row = self.row("mouse", "Leave touchpad on when a mouse is connected", "", self.keep)
-            self.bind(s, "send-events", self.sent)
+            self.bind(s, "send-events", self.sent, self.on, self.keep)
         self.speed(s, "Cursor speed")
 
         self.section("Gestures & interaction")
@@ -656,6 +656,7 @@ class AutoPlay(Page):
                 d = self.drops[kind] = DropButton([("ask", "Ask me every time")], "ask", most=320)
                 d.chosen.connect(lambda v, kind=kind: self.set(kind, v))
                 self.row(icon, title, "", d)
+                self.held(d, s, *LISTS.values())
         self.section("When you connect a drive")
         self.switch("drive", "Make drives ready to use", "Connect drives and discs without asking", s, "automount")
         self.switch("folder", "Open a window for new drives", "", s, "automount-open")

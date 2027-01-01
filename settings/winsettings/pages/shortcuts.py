@@ -292,6 +292,8 @@ class Line(Row):
         self.caps.clicked.connect(lambda: page.change(self.action))
         self.more.setAccessibleName(f"More options for {action.name}")
         self.more.attach_menu(self.menu)
+        for w in (self.caps, self.more):
+            page.held(w, action.s, "binding" if isinstance(action, keys.Custom) else action.key)
         self.sync()
 
     def sync(self):
@@ -342,6 +344,7 @@ class Shortcuts(Page):
         self.section("Custom shortcuts")
         add = PushButton("Add shortcut", True)
         add.clicked.connect(lambda: self.edit_custom(None))
+        self.held(add, keys.schema("media"), "custom-keybindings")
         self.row("add", "Add your own shortcut", "Run a program or a command with the keys that you choose", add)
         self.custom_box = QWidget()
         self.custom = QVBoxLayout(self.custom_box)

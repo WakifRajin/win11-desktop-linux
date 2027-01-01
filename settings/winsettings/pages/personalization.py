@@ -108,6 +108,11 @@ class Background(Page):
         custom.clicked.connect(self.custom)
         self.own = card.row("Custom colors", "", custom)
         self.kind.chosen.connect(self._kind)
+        self.held(self.kind, s, "picture-options")
+        for w in (self.previews, browse):
+            self.held(w, s, "picture-uri", "picture-uri-dark")
+        for w in (box, custom):
+            self.held(w, s, "primary-color", "picture-options")
         s.changed.connect(lambda k: self.sync())
         T.changed.connect(self.sync)
         self.section("Related settings")
@@ -166,7 +171,7 @@ class Colors(Page):
         self.col.addSpacing(12)
         mode = DropButton([(False, "Light"), (True, "Dark")])
         self.row("brush", "Choose your mode", "Change the colors that appear on the taskbar and in your apps", mode)
-        self.bind(s, "color-scheme", lambda v: mode.set_value(v == "prefer-dark"))
+        self.bind(s, "color-scheme", lambda v: mode.set_value(v == "prefer-dark"), mode)
         mode.chosen.connect(looks.set_dark)
         bar = system.taskbar()
         if bar.has("transparency") and system.taskbar_on():
@@ -185,9 +190,12 @@ class Colors(Page):
                 view = PushButton("View colors")
                 view.clicked.connect(self.custom)
                 self.own = card.row("Custom colors", "", view)
+                for w in (self.recent, self.windows.box, view):
+                    self.held(w, bar, "accent-color", "accent-auto")
                 bar.changed.connect(lambda k: self.sync() if k.startswith("accent-") else None)
             self.plain = self._colours(card, "Colors")
             self._fill(self.plain, [(c, name, key) for key, name, c in self.names], looks.set_accent, self.swatches)
+            self.held(self.plain.box, s, "accent-color" if s.has("accent-color") else "gtk-theme")
             s.changed.connect(lambda k: self.sync() if k in ("gtk-theme", "accent-color") else None)
             if self.bar:
                 self.on_bar = self.switch("", "Show accent color on Start and taskbar", "In dark mode", bar, "accent-on-bar", into=card)
@@ -287,6 +295,7 @@ class LockScreen(Page):
         if self.lock:
             self.on = Switch(False)
             self.on.clicked.connect(self.turn)
+            self.held(self.on, G("org.gnome.shell"), "enabled-extensions")
             self.on_row = self.row("lock", "Windows 11 lock screen", self.ABOUT, self.on)
             card = self.own = self.expander("picture", "Personalize your lock screen", "", open_=True)
             self.kind = DropButton([("", "Same as the desktop"), ("own", "Picture")])
@@ -294,6 +303,8 @@ class LockScreen(Page):
             card.row("Lock screen picture", "", self.kind)
             view = PushButton("Browse photos")
             view.clicked.connect(self.browse)
+            for w in (self.kind, view):
+                self.held(w, self.lock, "picture")
             self.choose = card.row("Choose a photo", "", view)
             self.switch("", "Show the lock screen background picture on the sign-in screen", "", self.lock, "picture-on-sign-in", into=card)
             self.lock.changed.connect(lambda _: self.sync())
@@ -349,6 +360,7 @@ class TaskbarPage(Page):
         if not system.taskbar_on():
             on = PushButton("Turn on")
             on.clicked.connect(self.turn_on)
+            self.held(on, G("org.gnome.shell"), "enabled-extensions")
             self.off.layout().addWidget(on)
             self.off.say("The Windows 11 taskbar is turned off.", "info")
             G("org.gnome.shell").changed.connect(lambda k: self.off.setVisible(not system.taskbar_on()))

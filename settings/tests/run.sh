@@ -14,6 +14,7 @@ part privacy python3 test_privacy_access.py
 part search python3 test_search_windows.py
 part care python3 test_care.py
 part hardware python3 test_hardware.py
+part locks python3 test_locks.py
 part light python3 gallery.py "$out/light" light 1180x800
 part small python3 gallery.py "$out/small" dark 480x640
 bad=0

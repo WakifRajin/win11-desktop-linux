@@ -1,9 +1,11 @@
 """The cards, switches, sliders and lists that Settings pages are made of."""
+from PyQt5 import sip
 from PyQt5.QtCore import QEasingCurve, QEvent, QPoint, QRect, QRectF, QSize, Qt, QTimer, pyqtProperty, pyqtSignal
 from PyQt5.QtGui import QColor, QFont, QFontMetrics, QGuiApplication, QPainter, QPainterPath, QPen
 from PyQt5.QtWidgets import (QAbstractButton, QApplication, QHBoxLayout, QLabel, QLayout, QScrollArea, QSizePolicy,
                              QVBoxLayout, QWidget)
 
+from . import locks
 from .frames import Beat, Move
 from .finding import slug
 from .icons import glyph
@@ -850,8 +852,9 @@ class Tile(QAbstractButton):
     def paintEvent(self, _):
         p = QPainter(self)
         p.setRenderHints(QPainter.Antialiasing | QPainter.SmoothPixmapTransform)
-        r = QRectF(self.rect())
-        inner = r.adjusted(3, 3, -3, -3) if self.isChecked() or self.underMouse() else r
+        r, over = QRectF(self.rect()), self.underMouse() and self.isEnabled()
+        p.setOpacity(1 if self.isEnabled() else .4)
+        inner = r.adjusted(3, 3, -3, -3) if self.isChecked() or over else r
         path = QPainterPath()
         path.addRoundedRect(inner, self.radius, self.radius)
         p.save()
@@ -861,7 +864,7 @@ class Tile(QAbstractButton):
         if self.isChecked():
             rounded(p, r.adjusted(1, 1, -1, -1), self.radius + 2, None, T.accent)
             rounded(p, r, self.radius + 3, None, T.accent)
-        elif self.underMouse():
+        elif over:
             rounded(p, r.adjusted(.5, .5, -.5, -.5), self.radius + 2, None, T.text3)
         if self.hasFocus() and keyboard_used():
             focus_ring(p, self.rect(), self.radius + 3)
@@ -977,8 +980,11 @@ class Page(Scroll):
         self.col.setSpacing(GAP)
         self.setWidget(self.sheet)
         self.into, self.wide = self.col, []
+        self._held, self._room, self._followed, self._managed, self._built = {}, 64, set(), None, False
         self.build()
         self.col.addStretch(1)
+        self._built = True
+        self._look_at_locks()
 
     def build(self):
         pass
@@ -1039,15 +1045,53 @@ class Page(Scroll):
     def expander(self, icon, title, text="", control=None, open_=False, **kw):
         return self.add(Expander(icon, title, text, control, open_, **kw))
 
-    def bind(self, schema, key, show):
-        """show(value) now and whenever the setting changes anywhere."""
+    def held(self, control, schema, *keys):
+        """Makes the control grey while one of the settings it changes is locked by an administrator. Returns it."""
+        if len(self._held) >= self._room:       # some pages make their rows again and again
+            self._forget()
+            self._room = max(64, 2 * len(self._held))
+        self._held.setdefault(control, []).extend((schema, k) for k in keys)
+        if schema not in self._followed:
+            self._followed.add(schema)
+            schema.lock_changed.connect(self._look_at_locks)
+        if self._built and any(schema.locked(k) for k in keys):
+            locks.grey(control, True)
+            self.show_managed()
+        return control
+
+    def _forget(self):
+        """The controls that are gone."""
+        self._held = {c: of for c, of in self._held.items() if not sip.isdeleted(c)}
+
+    def _look_at_locks(self, _=None):
+        """All of them: when the page is ready, and when something was locked or unlocked."""
+        self._forget()
+        some = False
+        for control, of in self._held.items():
+            locked = any(schema.locked(k) for schema, k in of)
+            locks.grey(control, locked)
+            some = some or locked
+        self.show_managed(some)
+
+    def show_managed(self, on=True):
+        """The notice on top of the page."""
+        if on and not self._managed:
+            self._managed = InfoBar(locks.SOME)
+            self.col.insertWidget(0, self._managed)
+        if self._managed:
+            self._managed.setVisible(on)
+
+    def bind(self, schema, key, show, *controls):
+        """show(value) now and whenever the setting changes anywhere. The controls are what changes it."""
+        for c in controls:
+            self.held(c, schema, key)
         schema.changed.connect(lambda k: show(schema.get(key)) if k == key else None)
         if schema.has(key):
             show(schema.get(key))
 
     def switch_for(self, schema, key, on=True, off=False):
         s = Switch()
-        self.bind(schema, key, lambda v: s.setChecked(v == on if on is not True else bool(v) != (off is True)))
+        self.bind(schema, key, lambda v: s.setChecked(v == on if on is not True else bool(v) != (off is True)), s)
         s.clicked.connect(lambda v: schema.set(key, on if v else off))
         return s
 
@@ -1068,7 +1112,7 @@ class Page(Scroll):
                 d.set_choices(list(choices) + [(v, f"Custom ({v})")], v)
             else:
                 d.set_choices(choices, v)
-        self.bind(schema, key, show)
+        self.bind(schema, key, show, d)
         d.chosen.connect(lambda v: schema.set(key, v))
         return into.row(title, text, d) if into else self.row(icon, title, text, d)
 
@@ -1081,7 +1125,7 @@ class Page(Scroll):
 
         def put(v):
             schema.set(key, int(round(v / scale)) if whole else v / scale)
-        self.bind(schema, key, lambda v: s.set_value(v * scale))
+        self.bind(schema, key, lambda v: s.set_value(v * scale), s)
         (s.moved if live else s.chosen).connect(put)
         return into.row(title, text, s) if into else self.row(icon, title, text, s)
 

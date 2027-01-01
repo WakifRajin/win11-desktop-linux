@@ -142,7 +142,7 @@ class Power(Page):
         sleep = self.expander("power", "Screen, sleep & lid timeouts" if laptop else "Screen and sleep", "Choose when your device turns off the screen and goes to sleep")
         self.idle = DropButton()
         idle = G(SESSION_IDLE)
-        self.bind(idle, "idle-delay", lambda v: self.times(self.idle, v))
+        self.bind(idle, "idle-delay", lambda v: self.times(self.idle, v), self.idle)
         self.idle.chosen.connect(lambda v: idle.set("idle-delay", v))
         sleep.row("Turn my screen off after", "", self.idle)
         self.then = []
@@ -162,8 +162,8 @@ class Power(Page):
                         s.set(what, "suspend")
                 else:
                     s.set(what, "nothing")
-            self.bind(s, what, show)
-            self.bind(s, when, show)
+            self.bind(s, what, show, d)
+            self.bind(s, when, show, d)
             d.chosen.connect(choose)
             text = f"{word}make my device sleep after"
             sleep.row(text[0].upper() + text[1:], "", d)
@@ -177,7 +177,7 @@ class Power(Page):
                 v = s.get(what)
                 then.set_value("suspend" if v == "nothing" else v)
                 then.setEnabled(v != "nothing")
-            self.bind(s, what, kind)
+            self.bind(s, what, kind, then)
             then.chosen.connect(lambda v, what=what: s.set(what, v))
             self.then.append(r)
         self.switch("", "Dim the screen when inactive", "", s, "idle-dim", into=sleep)
@@ -198,7 +198,7 @@ class Power(Page):
         self.button, self.lid, self.lid_rows, self.hibernates = None, None, {}, False
         if s.has("power-button-action"):
             self.button = DropButton()
-            self.bind(s, "power-button-action", lambda v: self.button_choices(False))
+            self.bind(s, "power-button-action", lambda v: self.button_choices(False), self.button)
             self.button.chosen.connect(lambda v: s.set("power-button-action", v))
             buttons.row("Pressing the power button will make my PC", "", self.button)
         if laptop:

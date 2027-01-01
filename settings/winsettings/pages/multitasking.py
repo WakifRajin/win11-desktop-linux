@@ -42,7 +42,7 @@ class Multitasking(Page):
         e = self.expander("displays", "Desktops", "Show or hide windows from other desktops", open_=True)
         if t.has("isolate-workspaces") and system.taskbar_on():
             d = DropButton([(False, "On all desktops"), (True, "Only on the desktop I'm using")])
-            self.bind(t, "isolate-workspaces", d.set_value)
+            self.bind(t, "isolate-workspaces", d.set_value, d)
             d.chosen.connect(lambda v: t.set("isolate-workspaces", v))
             e.row("On the taskbar, show all the open windows", "", d)
         # Task View keeps desktops until they are closed; while it is on, the taskbar sets their number and displays itself.
@@ -54,12 +54,12 @@ class Multitasking(Page):
             self.bind(t, "task-view", lambda v, r=r: (r.setVisible(bool(v)), [w.setVisible(not v) for w in self.kept]))
         if m.has("dynamic-workspaces"):
             many = DropButton([(True, "Made and removed as needed"), (False, "A fixed number")])
-            self.bind(m, "dynamic-workspaces", many.set_value)
+            self.bind(m, "dynamic-workspaces", many.set_value, many)
             many.chosen.connect(lambda v: m.set("dynamic-workspaces", v))
             self.kept.append(e.row("Number of desktops", "", many))
             count = DropButton([(n, str(n)) for n in range(1, 37)])
             r = e.row("Fixed number", "", count)
-            self.bind(G(WM), "num-workspaces", count.set_value)
+            self.bind(G(WM), "num-workspaces", count.set_value, count)
             count.chosen.connect(lambda v: G(WM).set("num-workspaces", v))
             self.bind(m, "dynamic-workspaces", lambda v: r.setEnabled(not v))
             self.kept.append(r)
@@ -94,7 +94,7 @@ class Multitasking(Page):
         self.choice("", "A window becomes active", "", w, "focus-mode", [("click", "When I click it"), ("sloppy", "When I point at it"), ("mouse", "Only while I point at it")], into=front)
         lift = self.switch("", "Bring it to the front when I point at it", "", w, "auto-raise", into=front)
         delay = Slider(0, 2000, 500, 100, lambda v: f"{v / 1000:.1f} s")
-        self.bind(w, "auto-raise-delay", delay.set_value)
+        self.bind(w, "auto-raise-delay", delay.set_value, delay)
         delay.chosen.connect(lambda v: w.set("auto-raise-delay", int(v)))
         wait = front.row("Wait before that", "", delay)
         self.switch("", "Bring it to the front when I click inside it", "Off: only a click on its title bar does", w, "raise-on-click", into=front)
@@ -111,8 +111,7 @@ class Multitasking(Page):
         self.switch("windows", "Attach dialogs to their window", "Messages of an app move together with its window", m, "attach-modal-dialogs")
         self.choice("clock", "Say that an app does not respond", "How long to wait for it", m, "check-alive-timeout", [(5000, "After 5 seconds"), (10000, "After 10 seconds"), (30000, "After 30 seconds"), (60000, "After 1 minute"), (0, "Never")])
 
-    @staticmethod
-    def buttons(w, card):
+    def buttons(self, w, card):
         """The same buttons can be written in several ways, so what is shown comes from what the text means."""
         ways = {"all": ":minimize,maximize,close", "close": ":close", "left": "close,minimize,maximize:"}
 
@@ -127,13 +126,13 @@ class Multitasking(Page):
             k = kind(text)
             d.set_choices(listed + ([("other", "Set by you")] if k == "other" else []), k)
         card.row("Buttons", "", d)
-        Page.bind(None, w, "button-layout", show)
+        self.bind(w, "button-layout", show, d)
         d.chosen.connect(lambda k: k in ways and w.set("button-layout", ways[k]))
 
     def check(self, e, text, schema, key):
         c = Check("")
         c.setFixedWidth(28)
-        self.bind(schema, key, lambda v: c.setChecked(bool(v)))
+        self.bind(schema, key, lambda v: c.setChecked(bool(v)), c)
         c.clicked.connect(lambda v: schema.set(key, v))
         r = e.row(text)
         r.lay.insertWidget(0, c)
@@ -151,7 +150,8 @@ class Multitasking(Page):
             return "windows" if "<Alt>Tab" in keys.get("switch-windows", []) else "apps"
         if keys.has("switch-windows"):
             d = DropButton([("windows", "Single windows"), ("apps", "Apps, with their windows together")])
-            self.bind(keys, "switch-windows", lambda v: d.set_value(mode()))
+            self.bind(keys, "switch-windows", lambda v: d.set_value(mode()), d)
+            self.held(d, keys, "switch-applications")
 
             def choose(v):
                 # The combination moves from one action to the other; both keep their further keys.
@@ -176,7 +176,7 @@ class Multitasking(Page):
         if not schema.has(key):
             return
         d = DropButton([(every, "Windows of all desktops"), (one, "Only the desktop I'm using")])
-        self.bind(schema, key, d.set_value)
+        self.bind(schema, key, d.set_value, d)
         d.chosen.connect(lambda v: schema.set(key, v))
         if e:
             return e.row("Pressing Alt + Tab shows", "", d)

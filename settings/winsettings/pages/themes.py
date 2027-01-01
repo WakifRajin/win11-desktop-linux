@@ -131,6 +131,8 @@ class Themes(Page):
         self.link("sound", "Sounds", "Alert sounds of the system", "sound", where="Alert sounds")
         self.link("contrast", "Contrast", "Color themes for low vision and light sensitivity", "contrast")
         ui = G(INTERFACE)
+        self.held(self.icon_cards, ui, "icon-theme")
+        self.held(self.pointer_cards, ui, "cursor-theme")
         ui.changed.connect(lambda k: self.sync() if k in ("icon-theme", "cursor-theme", "color-scheme", "accent-color", "gtk-theme") else None)
         G(BACKGROUND).changed.connect(lambda _: self.summary())
 

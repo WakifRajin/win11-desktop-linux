@@ -171,7 +171,7 @@ class Home(Page):
         look.add(inner)
         mode = DropButton([(False, "Light"), (True, "Dark")])
         look.row("brush", "Color mode", "", mode)
-        self.bind(G(INTERFACE), "color-scheme", lambda v: mode.set_value(v == "prefer-dark"))
+        self.bind(G(INTERFACE), "color-scheme", lambda v: mode.set_value(v == "prefer-dark"), mode)
         mode.chosen.connect(looks.set_dark)
         r = look.row("palette", "Browse more themes", "Backgrounds, colors, icons", link="page")
         r.clicked.connect(lambda: self.win.go("themes"))

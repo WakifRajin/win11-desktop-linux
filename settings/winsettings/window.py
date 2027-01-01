@@ -531,6 +531,7 @@ class SettingsWindow(FluentWindow):
     def __init__(self, page="home"):
         super().__init__()
         self.server, self.pages, self.current = None, {}, None
+        system.when_refused[0] = self.refused
         self.past = []
         self.setWindowTitle("Settings")
         self.setMinimumSize(480 + 2 * self.SHADOW, 420 + 2 * self.SHADOW)
@@ -653,6 +654,11 @@ class SettingsWindow(FluentWindow):
             page.id = name
             self.pages[name] = page
         return self.pages[name]
+
+    def refused(self):
+        """A locked setting was to be changed by something that is not grey: the page says why nothing happens."""
+        if self.current:
+            self.pages[self.current].show_managed()
 
     def _picked(self, name):
         held = self.nav.list.hasFocus() and keyboard_used()

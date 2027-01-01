@@ -177,6 +177,7 @@ class Options(Page):
                 s.set("application-children", [*s.get("application-children", []), child])
             c.set("enable", on)
         sw.clicked.connect(put)
+        self.held(sw, c, "enable")
         self.row("bell", "Notifications", "Let this app send notifications", sw)
 
     # -- permissions

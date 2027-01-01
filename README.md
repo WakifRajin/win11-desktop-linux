@@ -352,8 +352,8 @@ They work with your real windows, files and processes.
 **Do I lose my settings, dock or files?**
 No. Your settings from before are remembered and put back when you switch it off.
 
-**I use Dash to Dock, Dash to Panel or another panel extension.**
-Extensions that draw in the same places are paused while the taskbar is on, and return when you switch it off.
+**I use Dash to Dock, Dash to Panel, ArcMenu or another panel extension.**
+Extensions that draw in the same places or take the Windows key are paused while the taskbar is on, and return when you switch it off.
 
 **The taskbar did not appear.**
 Log out and in once after installing. After a crash GNOME switches all extensions off; `win11-desktop on` brings

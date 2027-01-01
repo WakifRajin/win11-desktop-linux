@@ -37,8 +37,8 @@
       <summary>Quick settings tiles taken out of the panel</summary>
     </key>
     <key name="conflicts" type="as">
-      <default>['dash-to-dock@micxgx.gmail.com', 'ubuntu-dock@ubuntu.com', 'hidetopbar@mathieu.bidon.ca', 'openbar@neuromorph', 'kiwi@kemma', 'dash-to-panel@jderose9.github.com', 'window-list@gnome-shell-extensions.gcampax.github.com']</default>
-      <summary>Extensions that draw or restyle the dock or top bar; switched off while the taskbar is on</summary>
+      <default>['dash-to-dock@micxgx.gmail.com', 'ubuntu-dock@ubuntu.com', 'hidetopbar@mathieu.bidon.ca', 'openbar@neuromorph', 'kiwi@kemma', 'dash-to-panel@jderose9.github.com', 'window-list@gnome-shell-extensions.gcampax.github.com', 'arcmenu@arcmenu.com']</default>
+      <summary>Extensions that draw or restyle the dock or top bar, or take the Windows key for a menu of their own; switched off while the taskbar is on</summary>
     </key>
     <key name="parked" type="as">
       <default>[]</default>

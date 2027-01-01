@@ -96,9 +96,10 @@ See [Install](../README.md#install) in the main README. For the taskbar without 
 rest: `win11-desktop on taskbar`. The first login after switching it on
 shows the old desktop for a moment before the taskbar takes over.
 
-These extensions draw or restyle the same places and are paused while the
-taskbar is on: Dash to Dock, Ubuntu Dock, Hide Top Bar, Open Bar, Kiwi (and Dash
-to Panel and Window List, if used). They are only added to GNOME's
+These extensions draw or restyle the same places, or open a menu of their own
+with the Windows key, and are paused while the taskbar is on: Dash to Dock,
+Ubuntu Dock, Hide Top Bar, Open Bar, Kiwi (and Dash to Panel, Window List and
+ArcMenu, if used). They are only added to GNOME's
 `disabled-extensions` list and taken off it again by `off`; their own settings
 are not touched.
 

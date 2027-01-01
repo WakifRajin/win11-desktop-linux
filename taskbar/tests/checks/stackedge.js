@@ -3,7 +3,7 @@ await T.until(() => T.bar?._bars[0]?.width > 0 && !Main.overview.visible, 15000)
 await T.wait(1500);
 const St = (await import('gi://St')).default, light = !!GLib.getenv('WIN11_TEST_LIGHT'), label = light ? 'light' : 'dark';
 T.bar.theme.interfaceSettings.set_string('color-scheme', light ? 'default' : 'prefer-dark');
-const id = 'org.gnome.Calculator.desktop', app = Shell.AppSystem.get_default().lookup_app(id), other = Shell.AppSystem.get_default().lookup_app('org.gnome.Nautilus.desktop');
+const id = 'org.gnome.Calculator.desktop', app = Shell.AppSystem.get_default().lookup_app(id);
 const button = () => T.bar._bars[0].apps.buttons.find(b => b.app === app), wins = () => app.get_windows();
 const away = async () => { await T.move(300, 200); await T.wait(300); };
 const line = () => button()._second.get_theme_node().get_border_color(St.Side.RIGHT).alpha;
@@ -32,4 +32,5 @@ return T.checks({
         return line() > 0 || line();
     },
     'and gone after it': async () => { await away(); await T.wait(300); return line() === 0 || line(); },
+    'its windows close again': async () => { wins().forEach(w => w.delete(global.get_current_time())); return await T.until(() => !wins().length, 5000); },
 });

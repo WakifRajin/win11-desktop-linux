@@ -47,7 +47,7 @@ export class CalendarDress {
         this._host = host;
         this._menu = dateMenu;
         this._undo = [];
-        for (const step of ['_days', '_hideTheirs', '_panels', '_notifications', '_dateRow', '_events', '_clocks', '_focus', '_size'])
+        for (const step of ['_days', '_hideTheirs', '_panels', '_notifications', '_dateRow', '_events', '_clocks', '_focus', '_size', '_keys'])
             attempt(() => this[step]());
     }
 
@@ -66,6 +66,10 @@ export class CalendarDress {
             calendar._monthLabel.text = date.format('%OB %Y');
             calendar._buttons?.forEach(b => {
                 b.label = String(b._date.getDate());
+                // Said for each, or the ones with a dot would make their column wider, back and forth with every click.
+                b.x_expand = true;
+                b.x_align = Clutter.ActorAlign.CENTER;
+                b.y_expand = false;
                 if (b.has_style_class_name('calendar-day-with-events'))
                     markDay(b);
             });
@@ -296,6 +300,26 @@ export class CalendarDress {
             menu.disconnectObject(owner);
             this._host.settings.disconnectObject(owner);
             ['win11-short', 'win11-tiny'].forEach(name => box.remove_style_class_name(name));
+        });
+    }
+
+    // Whether the keyboard or the mouse is being used, for the ring of the focus.
+    _keys() {
+        const {menu} = this._menu, {box} = menu, owner = {};
+        const mouse = () => box.remove_style_class_name('win11-keys');
+        menu.actor.connectObject('captured-event', (_a, event) => {
+            const type = event.type();
+            if (type === Clutter.EventType.KEY_PRESS)
+                box.add_style_class_name('win11-keys');
+            else if (type === Clutter.EventType.BUTTON_PRESS || type === Clutter.EventType.TOUCH_BEGIN)
+                mouse();
+            return Clutter.EVENT_PROPAGATE;
+        }, owner);
+        menu.connectObject('open-state-changed', (_m, open) => open || mouse(), owner);
+        this._later(() => {
+            menu.actor.disconnectObject(owner);
+            menu.disconnectObject(owner);
+            mouse();
         });
     }
 

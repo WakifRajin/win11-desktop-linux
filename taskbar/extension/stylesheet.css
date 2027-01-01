@@ -30,9 +30,10 @@
 .win11-light .active .win11-pill { background-color: #0067c0; }
 .win11-dark .urgent .win11-pill, .win11-light .urgent .win11-pill { width: 16px; background-color: #e0483e; }
 .win11-dark .urgent .win11-bar-highlight, .win11-light .urgent .win11-bar-highlight { background-color: rgba(224,72,62,0.28); }
-.win11-stack-edge { width: 4px; border-radius: 0 5px 5px 0; border-right: 1px solid; }
-.win11-dark .win11-stack-edge { border-color: rgba(255,255,255,0.28); }
-.win11-light .win11-stack-edge { border-color: rgba(0,0,0,0.26); }
+/* The edge of a second window belongs to the face of the button: without one it would be a loose line beside the icon. */
+.win11-stack-edge { width: 4px; border-radius: 0 5px 5px 0; border-right: 1px solid transparent; }
+.win11-dark .win11-app-button:hover .win11-stack-edge, .win11-dark .win11-app-button:focus .win11-stack-edge, .win11-dark .win11-app-button.active .win11-stack-edge, .win11-dark .win11-app-button.urgent .win11-stack-edge { border-color: rgba(255,255,255,0.28); }
+.win11-light .win11-app-button:hover .win11-stack-edge, .win11-light .win11-app-button:focus .win11-stack-edge, .win11-light .win11-app-button.active .win11-stack-edge, .win11-light .win11-app-button.urgent .win11-stack-edge { border-color: rgba(0,0,0,0.26); }
 .win11-progress { height: 3px; border-radius: 2px; background-color: #06b025; }
 .win11-badge { min-width: 8px; padding: 0 4px; margin: 1px 1px 0 0; border-radius: 8px; font-size: 10px; font-weight: bold; text-align: center; }
 .win11-dark .win11-badge { background-color: #4cc2ff; color: #000000; }
@@ -403,8 +404,8 @@
 .win11-light.win11-native .win11-fold, .win11-light.win11-native .win11-focus-step, .win11-light.win11-native .win11-focus-go { color: #1a1a1a; }
 .win11-dark.win11-native .win11-fold, .win11-dark.win11-native .win11-focus-go { background-color: rgba(255,255,255,0.08); }
 .win11-light.win11-native .win11-fold, .win11-light.win11-native .win11-focus-go { background-color: rgba(255,255,255,0.75); }
-.win11-dark.win11-native .win11-fold:hover, .win11-dark.win11-native .win11-fold:focus, .win11-dark.win11-native .win11-focus-step:hover, .win11-dark.win11-native .win11-focus-step:focus, .win11-dark.win11-native .win11-focus-go:hover, .win11-dark.win11-native .win11-focus-go:focus { background-color: rgba(255,255,255,0.13); }
-.win11-light.win11-native .win11-fold:hover, .win11-light.win11-native .win11-fold:focus, .win11-light.win11-native .win11-focus-step:hover, .win11-light.win11-native .win11-focus-step:focus, .win11-light.win11-native .win11-focus-go:hover, .win11-light.win11-native .win11-focus-go:focus { background-color: #ffffff; }
+.win11-dark.win11-native .win11-fold:hover, .win11-dark.win11-native .win11-keys .win11-fold:focus, .win11-dark.win11-native.win11-keys .win11-fold:focus, .win11-dark.win11-native .win11-focus-step:hover, .win11-dark.win11-native .win11-keys .win11-focus-step:focus, .win11-dark.win11-native.win11-keys .win11-focus-step:focus, .win11-dark.win11-native .win11-focus-go:hover, .win11-dark.win11-native .win11-keys .win11-focus-go:focus, .win11-dark.win11-native.win11-keys .win11-focus-go:focus { background-color: rgba(255,255,255,0.13); }
+.win11-light.win11-native .win11-fold:hover, .win11-light.win11-native .win11-keys .win11-fold:focus, .win11-light.win11-native.win11-keys .win11-fold:focus, .win11-light.win11-native .win11-focus-step:hover, .win11-light.win11-native .win11-keys .win11-focus-step:focus, .win11-light.win11-native.win11-keys .win11-focus-step:focus, .win11-light.win11-native .win11-focus-go:hover, .win11-light.win11-native .win11-keys .win11-focus-go:focus, .win11-light.win11-native.win11-keys .win11-focus-go:focus { background-color: #ffffff; }
 .win11-native .message-list-sections:ltr { margin-right: 0; }
 .win11-native .message-list-placeholder { spacing: 6px; padding: 14px 0 10px 0; font-size: 13px; font-weight: normal; }
 .win11-native .message-list-placeholder StIcon { icon-size: 28px; }
@@ -415,8 +416,8 @@
 .win11-native .calendar-day { border-radius: 99px !important; border: 1px solid transparent !important; height: 34px; width: 34px; margin: 1px 5px !important; padding: 0 !important; font-weight: normal; font-size: 12px; }
 .win11-dark.win11-native .calendar-day, .win11-dark.win11-native .calendar-day-heading { color: #ffffff !important; }
 .win11-light.win11-native .calendar-day, .win11-light.win11-native .calendar-day-heading { color: #1a1a1a !important; }
-.win11-dark.win11-native .calendar-day:hover, .win11-dark.win11-native .calendar-day:focus { background-color: rgba(255,255,255,0.08) !important; }
-.win11-light.win11-native .calendar-day:hover, .win11-light.win11-native .calendar-day:focus { background-color: rgba(0,0,0,0.05) !important; }
+.win11-dark.win11-native .calendar-day:hover { background-color: rgba(255,255,255,0.08) !important; }
+.win11-light.win11-native .calendar-day:hover { background-color: rgba(0,0,0,0.05) !important; }
 .win11-dark.win11-native .calendar .calendar-day.calendar-weekend { color: #ffffff !important; }
 .win11-light.win11-native .calendar .calendar-day.calendar-weekend { color: #1a1a1a !important; }
 .win11-native .calendar .calendar-day-heading { font-size: 12px !important; font-weight: bold !important; }
@@ -483,8 +484,8 @@
 .win11-light.win11-native .win11-agenda-row.opens:hover, .win11-light.win11-native .win11-agenda-row:focus { background-color: #ffffff; }
 .win11-dark.win11-native .win11-agenda-button, .win11-dark.win11-native .win11-agenda-add { background-color: rgba(255,255,255,0.08); color: #ffffff; }
 .win11-light.win11-native .win11-agenda-button, .win11-light.win11-native .win11-agenda-add { background-color: rgba(255,255,255,0.75); color: #1a1a1a; }
-.win11-dark.win11-native .win11-agenda-button:hover, .win11-dark.win11-native .win11-agenda-button:focus, .win11-dark.win11-native .win11-agenda-add:hover, .win11-dark.win11-native .win11-agenda-add:focus { background-color: rgba(255,255,255,0.16); }
-.win11-light.win11-native .win11-agenda-button:hover, .win11-light.win11-native .win11-agenda-button:focus, .win11-light.win11-native .win11-agenda-add:hover, .win11-light.win11-native .win11-agenda-add:focus { background-color: #ffffff; }
+.win11-dark.win11-native .win11-agenda-button:hover, .win11-dark.win11-native .win11-keys .win11-agenda-button:focus, .win11-dark.win11-native.win11-keys .win11-agenda-button:focus, .win11-dark.win11-native .win11-agenda-add:hover, .win11-dark.win11-native .win11-keys .win11-agenda-add:focus, .win11-dark.win11-native.win11-keys .win11-agenda-add:focus { background-color: rgba(255,255,255,0.16); }
+.win11-light.win11-native .win11-agenda-button:hover, .win11-light.win11-native .win11-keys .win11-agenda-button:focus, .win11-light.win11-native.win11-keys .win11-agenda-button:focus, .win11-light.win11-native .win11-agenda-add:hover, .win11-light.win11-native .win11-keys .win11-agenda-add:focus, .win11-light.win11-native.win11-keys .win11-agenda-add:focus { background-color: #ffffff; }
 .win11-dark.win11-native .win11-agenda-whole:checked, .win11-dark.win11-native .win11-agenda-save { background-color: #4cc2ff; color: #000000; }
 .win11-light.win11-native .win11-agenda-whole:checked, .win11-light.win11-native .win11-agenda-save { background-color: #0067c0; color: #ffffff; }
 .win11-dark.win11-native .win11-agenda-whole:checked:focus, .win11-dark.win11-native .win11-agenda-save:focus { box-shadow: inset 0 0 0 2px #ffffff; }
@@ -535,8 +536,16 @@
 .win11-native .calendar .pager-button { border-radius: 5px !important; }
 .win11-dark.win11-native .calendar-month-label, .win11-dark.win11-native .calendar .pager-button, .win11-dark.win11-native .datemenu-today-button StLabel { color: #ffffff !important; }
 .win11-light.win11-native .calendar-month-label, .win11-light.win11-native .calendar .pager-button, .win11-light.win11-native .datemenu-today-button StLabel { color: #1a1a1a !important; }
-.win11-dark.win11-native .calendar .pager-button:hover, .win11-dark.win11-native .calendar .pager-button:focus { background-color: rgba(255,255,255,0.08) !important; }
-.win11-light.win11-native .calendar .pager-button:hover, .win11-light.win11-native .calendar .pager-button:focus { background-color: rgba(0,0,0,0.05) !important; }
+.win11-dark.win11-native .calendar .pager-button:hover { background-color: rgba(255,255,255,0.08) !important; }
+.win11-light.win11-native .calendar .pager-button:hover { background-color: rgba(0,0,0,0.05) !important; }
+/* The ring of the keyboard focus, as in Windows only while the keyboard is used: GNOME's would stay after every click. */
+.win11-dark.win11-native #calendarArea .message-list-clear-button:focus, .win11-light.win11-native #calendarArea .message-list-clear-button:focus, .win11-dark.win11-native #calendarArea .datemenu-today-button:focus, .win11-light.win11-native #calendarArea .datemenu-today-button:focus, .win11-dark.win11-native #calendarArea .calendar-month-label:focus, .win11-light.win11-native #calendarArea .calendar-month-label:focus, .win11-dark.win11-native #calendarArea .pager-button:focus, .win11-light.win11-native #calendarArea .pager-button:focus, .win11-dark.win11-native #calendarArea .calendar-day-heading:focus, .win11-light.win11-native #calendarArea .calendar-day-heading:focus, .win11-dark.win11-native #calendarArea .calendar-day:focus, .win11-light.win11-native #calendarArea .calendar-day:focus, .win11-dark.win11-native #calendarArea .icon-button:focus, .win11-light.win11-native #calendarArea .icon-button:focus { box-shadow: none !important; }
+/* Other extensions paint a focused button too. */
+.win11-dark.win11-native #calendarArea .calendar .pager-button:focus, .win11-light.win11-native #calendarArea .calendar .pager-button:focus { background-color: transparent !important; }
+.win11-dark.win11-native #calendarArea .calendar .pager-button:focus:hover { background-color: rgba(255,255,255,0.08) !important; }
+.win11-light.win11-native #calendarArea .calendar .pager-button:focus:hover { background-color: rgba(0,0,0,0.05) !important; }
+.win11-dark.win11-native .win11-keys #calendarArea .message-list-clear-button:focus, .win11-dark.win11-native.win11-keys #calendarArea .message-list-clear-button:focus, .win11-dark.win11-native .win11-keys #calendarArea .datemenu-today-button:focus, .win11-dark.win11-native.win11-keys #calendarArea .datemenu-today-button:focus, .win11-dark.win11-native .win11-keys #calendarArea .calendar-month-label:focus, .win11-dark.win11-native.win11-keys #calendarArea .calendar-month-label:focus, .win11-dark.win11-native .win11-keys #calendarArea .pager-button:focus, .win11-dark.win11-native.win11-keys #calendarArea .pager-button:focus, .win11-dark.win11-native .win11-keys #calendarArea .calendar-day-heading:focus, .win11-dark.win11-native.win11-keys #calendarArea .calendar-day-heading:focus, .win11-dark.win11-native .win11-keys #calendarArea .calendar-day:focus, .win11-dark.win11-native.win11-keys #calendarArea .calendar-day:focus, .win11-dark.win11-native .win11-keys #calendarArea .icon-button:focus, .win11-dark.win11-native.win11-keys #calendarArea .icon-button:focus { box-shadow: inset 0 0 0 2px #ffffff !important; }
+.win11-light.win11-native .win11-keys #calendarArea .message-list-clear-button:focus, .win11-light.win11-native.win11-keys #calendarArea .message-list-clear-button:focus, .win11-light.win11-native .win11-keys #calendarArea .datemenu-today-button:focus, .win11-light.win11-native.win11-keys #calendarArea .datemenu-today-button:focus, .win11-light.win11-native .win11-keys #calendarArea .calendar-month-label:focus, .win11-light.win11-native.win11-keys #calendarArea .calendar-month-label:focus, .win11-light.win11-native .win11-keys #calendarArea .pager-button:focus, .win11-light.win11-native.win11-keys #calendarArea .pager-button:focus, .win11-light.win11-native .win11-keys #calendarArea .calendar-day-heading:focus, .win11-light.win11-native.win11-keys #calendarArea .calendar-day-heading:focus, .win11-light.win11-native .win11-keys #calendarArea .calendar-day:focus, .win11-light.win11-native.win11-keys #calendarArea .calendar-day:focus, .win11-light.win11-native .win11-keys #calendarArea .icon-button:focus, .win11-light.win11-native.win11-keys #calendarArea .icon-button:focus { box-shadow: inset 0 0 0 2px #1a1a1a !important; }
 .win11-native .message-list-clear-button { border-radius: 5px !important; font-weight: normal; }
 .win11-dark.win11-native .message-list-clear-button { background-color: rgba(255,255,255,0.08) !important; color: #ffffff !important; }
 .win11-light.win11-native .message-list-clear-button { background-color: rgba(255,255,255,0.75) !important; color: #1a1a1a !important; }

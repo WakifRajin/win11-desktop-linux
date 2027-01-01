@@ -105,6 +105,39 @@ return T.checks({
         const both = rows(), ok = off && both[0] === 'Holiday, All day' && both[1].startsWith('Night train, ') && note === 'Ends the next day' && dot(day(other)) && dot(day(other + 1)) && !dot(day(other + 2));
         return ok || [off, both, note, dot(day(other + 1)), dot(day(other + 2))];
     },
+    'the days stay where they are while clicking through them': async () => {
+        const places = () => calendar._buttons.map(b => { const [x, y, w, h] = T.box(b); return [x, y, w, h].join(); }), moved = [];
+        const base = places(), size = T.box(menu.box).join();
+        const look = global.stage.connect('after-paint', () => { const now = places(); if (now.join(';') !== base.join(';') || T.box(menu.box).join() !== size) moved.push([now.findIndex((p, i) => p !== base[i]), now.find((p, i) => p !== base[i]), T.box(menu.box).join()].join(' ')); });
+        for (const n of [15, 8, other + 1, today.getDate(), 22, other])
+            await T.clickActor(day(n));
+        await T.wait(200);
+        global.stage.disconnect(look);
+        return !moved.length && new Set(base.map(p => p.split(',')[3])).size === 1 || [moved.slice(0, 5), base.slice(0, 9), size];
+    },
+    'a click leaves no ring behind, the keyboard shows one': async () => {
+        const ring = a => { const s = a.get_theme_node().get_box_shadow(); return s && s.color.alpha ? s.spread : 0; };
+        const next = calendar._forwardButton, back = calendar._backButton, seen = [];
+        await T.clickActor(next);
+        await T.wait(200);
+        const under = next.get_theme_node().get_background_color().alpha;
+        await T.move(300, 200);
+        await T.wait(300);
+        seen.push(ring(next), next.get_theme_node().get_background_color().alpha);
+        await T.shot(`events-arrow-${label}`);
+        await T.clickActor(calendar._backButton);
+        await T.clickActor(day(other));
+        await T.move(300, 200);
+        await T.wait(300);
+        seen.push(ring(day(other)), day(other).get_theme_node().get_background_color().alpha);
+        await T.key('Tab');
+        await T.wait(200);
+        const at = global.stage.get_key_focus();
+        seen.push(calendar.contains(at) ? ring(at) : 'elsewhere');
+        await T.shot(`events-keys-${label}`);
+        await T.clickActor(day(other));
+        return under > 0 && seen.join() === '0,0,0,0,2' || [under, seen, `${at}`];
+    },
     'after opening again they are still there': async () => {
         await close();
         await open();

@@ -98,7 +98,8 @@ class Package(Temporary):
         (tmp / "run").write_bytes(head.encode() + body)
         (tmp / "asked").unlink(missing_ok=True)
         env = {"HOME": str(tmp / "home"), "PATH": str(stubs), "XDG_CURRENT_DESKTOP": "GNOME", "TMPDIR": str(tmp)}
-        subprocess.run([stubs / "bash", tmp / "run", "--yes"], env=env, check=True, capture_output=True)
+        done = subprocess.run([stubs / "bash", tmp / "run", "--yes"], env=env, capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         return (tmp / "asked").exists()
 
     @unittest.skipUnless(os.path.getsize("/var/lib/dpkg/status") if os.path.exists("/var/lib/dpkg/status") else 0, "no dpkg")

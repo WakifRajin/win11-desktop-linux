@@ -287,7 +287,10 @@
 .win11-dark.win11-native .win11-quick-footer .power-item:hover, .win11-dark.win11-native .win11-quick-footer .power-item:focus { background-color: rgba(255,255,255,0.08) !important; }
 .win11-light.win11-native .win11-quick-footer .power-item:hover, .win11-light.win11-native .win11-quick-footer .power-item:focus { background-color: rgba(0,0,0,0.05) !important; }
 /* The page behind an arrow */
-.win11-native .win11-quick-page .quick-toggle-menu { border-radius: 8px !important; margin: 0 !important; padding: 10px 12px !important; border: none !important; box-shadow: none !important; background-color: transparent !important; }
+.win11-native .win11-quick-page .quick-toggle-menu { border-radius: 8px !important; margin: 0 !important; padding: 10px 3px 10px 12px !important; border: none !important; box-shadow: none !important; background-color: transparent !important; }
+/* Room for the scrollbar beside the rows */
+.win11-native .win11-quick-inside { padding-right: 9px; }
+.win11-native .win11-quick-still { margin-right: 9px !important; }
 .win11-native .quick-toggle-menu .header { padding: 0 0 8px 0 !important; spacing-columns: 8px; }
 .win11-native .quick-toggle-menu .header .title { font-size: 14px; font-weight: bold; }
 .win11-native .quick-toggle-menu .header .subtitle { font-size: 12px; }

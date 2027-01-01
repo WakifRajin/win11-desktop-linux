@@ -539,6 +539,7 @@ export class QuickPanel {
         const {menu} = item, {actor, box} = menu;
         this._addClass(actor, 'win11-quick-page', undo);
         actor.get_constraints().forEach(c => this._set(c, {enabled: false}, undo));
+        this._set(actor, {clip_to_allocation: true}, undo);     // it slides, and must not leave the panel
         if (menu._header) {
             const back = new St.Button({
                 style_class: 'icon-button win11-quick-back', can_focus: true, accessible_name: 'Back',
@@ -560,9 +561,13 @@ export class QuickPanel {
         // the link to the settings at the bottom; what is between them scrolls.
         const items = box.get_children(), last = items.findLastIndex(c => c._delegate instanceof PopupMenu.PopupSeparatorMenuItem);
         const first = items.indexOf(menu._header) + 1, middle = items.slice(first, last > 0 ? last : undefined);
-        const inside = new St.BoxLayout({...VERTICAL, x_expand: true});
+        const inside = new St.BoxLayout({...VERTICAL, x_expand: true, style_class: 'win11-quick-inside'});
+        // GNOME does not redraw the padding of what scrolls, so it is in a box without any.
+        const child = new St.BoxLayout({...VERTICAL, x_expand: true});
+        child.add_child(inside);
+        items.filter(c => !middle.includes(c)).forEach(c => this._addClass(c, 'win11-quick-still', undo));
         const scroll = menu._win11Page = glide(new St.ScrollView({hscrollbar_policy: St.PolicyType.NEVER, overlay_scrollbars: true,
-            x_expand: true, y_expand: true, child: inside}));
+            x_expand: true, y_expand: true, child}));
         middle.forEach(c => {
             box.remove_child(c);
             inside.add_child(c);

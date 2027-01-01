@@ -74,7 +74,7 @@ Each person who uses the computer decides for themselves; nothing changes for th
 > This is a new project, developed on one computer with Ubuntu 24.04. The other systems were tested without a real
 > screen, not in daily use. See
 > [what has not been tested](#not-tested-yet). If something goes wrong, please open an
-> [issue](https://github.com/WakifRajin/win11-desktop-linux/issues).
+> [issue](https://github.com/WakifRajin/win11-desktop-linux/issues) and paste in what `win11-desktop doctor` prints.
 
 ## What you get
 
@@ -353,12 +353,17 @@ They work with your real windows, files and processes.
 **Do I lose my settings, dock or files?**
 No. Your settings from before are remembered and put back when you switch it off.
 
-**I use Dash to Dock, Dash to Panel or another panel extension.**
-Extensions that draw in the same places are paused while the taskbar is on, and return when you switch it off.
+**I use Dash to Dock, Dash to Panel, ArcMenu or another panel extension.**
+Extensions that draw in the same places or take the Windows key are paused while the taskbar is on, and return when you switch it off.
 
 **The taskbar did not appear.**
 Log out and in once after installing. After a crash GNOME switches all extensions off; `win11-desktop on` brings
 the taskbar back.
+
+**Something does not work. What do I do?**
+Run `win11-desktop doctor` in a terminal. It looks at your system without changing anything, and says at the end what looks
+wrong. If that does not help, open an [issue](https://github.com/WakifRajin/win11-desktop-linux/issues) and paste the report
+in. It has your versions, displays and extensions in it, but not your name, folders or networks.
 
 **I already have the `win11-file-explorer` package.**
 This package includes it and takes its place. Your File Explorer settings are kept.
@@ -386,6 +391,8 @@ Microsoft. It contains no Microsoft code, fonts or icon files.
 ```bash
 python3 desktop/tests/test_update.py
 python3 desktop/tests/test_install.py
+python3 desktop/tests/test_parts.py
+python3 desktop/tests/test_doctor.py
 python3 file-explorer/tests/test_ops.py
 python3 file-explorer/tests/test_ui.py
 python3 file-explorer/tests/test_desktop.py
@@ -405,6 +412,8 @@ GitHub release with the tag `v` + version and three files attached, the `.deb`, 
 [win11-file-explorer-linux](https://github.com/WakifRajin/win11-file-explorer-linux). The text above its first "Install" heading is shown as what is new.
 
 The tests use temporary folders and a private, off-screen desktop, never your own.
+GitHub runs those of the apps and builds the package for every change ([`tests.yml`](.github/workflows/tests.yml)). Those of the taskbar need a
+whole GNOME desktop and only run on your computer, and so does signing.
 
 ## License
 

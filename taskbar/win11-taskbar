@@ -25,7 +25,7 @@ FOLDER = MINE if MINE.exists() else Path("/usr/share/gnome-shell/extensions") / 
 BEFORE = DATA / "win11-taskbar/before.json"
 ACTIVE = 1
 # Used only when the taskbar's own list is gone.
-DOCKS = ("dash-to-dock@micxgx.gmail.com", "ubuntu-dock@ubuntu.com", "hidetopbar@mathieu.bidon.ca", "openbar@neuromorph", "kiwi@kemma",
+DOCKS = ("dash-to-dock@micxgx.gmail.com", "ubuntu-dock@ubuntu.com", "hidetopbar@mathieu.bidon.ca", "openbar@neuromorph", "kiwi@kemma", "arcmenu@arcmenu.com",
          "tilingshell@ferrarodomenico.com", "tiling-assistant@ubuntu.com")
 
 shell = Gio.Settings.new("org.gnome.shell")

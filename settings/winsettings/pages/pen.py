@@ -162,10 +162,10 @@ class Pen(Page):
                 area = list(s.get("area"))
                 area[n] = v / 100
                 s.set("area", area)
-            self.bind(s, "area", lambda v, w=w, n=n: w.set_value(round(v[n] * 100)))
+            self.bind(s, "area", lambda v, w=w, n=n: w.set_value(round(v[n] * 100)), w)
             w.moved.connect(put)
             e.row(f"{side} edge", "", w)
-        e.row("Use the whole tablet", "", push("Reset", lambda: s.reset("area")))
+        e.row("Use the whole tablet", "", self.held(push("Reset", lambda: s.reset("area")), s, "area"))
 
     def pad(self, t):
         e = self.expander("apps", "Buttons on the tablet", f"{t.buttons} button{'s' * (t.buttons != 1)}")
@@ -180,6 +180,8 @@ class Pen(Page):
             return
         d = DropButton([(v, words.get(v, v.replace("-", " ").capitalize())) for v in values])
         change = push("Set keys", lambda: self.set_keys(s, keys_key, title))
+        self.held(d, s, key)
+        self.held(change, s, keys_key)
         r = into.row(title, "", [d, change] if "keybinding" in values else d)
 
         def show(_=None):
@@ -235,7 +237,7 @@ class Pen(Page):
         def show(v):
             near = min(range(7), key=lambda i: sum((a - b) ** 2 for a, b in zip(CURVES[i], v)))
             w.set_value(near + 1)
-        self.bind(s, key, show)
+        self.bind(s, key, show, w)
         w.moved.connect(lambda v: s.set(key, CURVES[int(round(v)) - 1]))
         into.row(title, "Soft needs only a light touch; firm needs more force", w)
 
@@ -264,7 +266,7 @@ class Pen(Page):
         d = DropButton([("", "Automatic")], "", most=320)
         d.chosen.connect(lambda v: s.set("output", v.split("\x1f") if v else ["", "", ""]))
         self.row(icon, title, text, d)
-        self.outputs.append((d, s))
+        self.outputs.append((self.held(d, s, "output"), s))
         s.changed.connect(lambda k: k == "output" and self.show_monitors())
 
     def have_monitors(self, value, error):

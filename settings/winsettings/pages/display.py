@@ -287,6 +287,7 @@ class Display(Screens):
         self.fraction = Switch()
         self.fraction_row = self.row("scale", "Fractional scaling", "Offer sizes such as 125% and 150%. Some apps may look less sharp.", self.fraction)
         self.fraction.clicked.connect(self.set_fraction)
+        self.held(self.fraction, G(MUTTER), "experimental-features")
         G(MUTTER).changed.connect(lambda k: k == "experimental-features" and self.features_changed())
         self.size = DropButton()
         self.row("resolution", "Display resolution", "Adjust the resolution to fit your connected display", self.size)
@@ -388,7 +389,7 @@ class Display(Screens):
         mutter = G(MUTTER)
         name = displays.fraction_feature(displays.on_x11(self.state)) if self.state else ""
         on = name in mutter.get("experimental-features", [])
-        self.fraction_row.setVisible(bool(name) and mutter.writable("experimental-features"))
+        self.fraction_row.setVisible(bool(name))
         self.fraction.setChecked(on)
 
     def set_fraction(self, on):
@@ -559,7 +560,7 @@ class NightLight(Page):
         config.changed.connect(lambda: missing.say(NO_NIGHT + "." if config.get("NightLightSupported") is False else "", "caution"))
         self.section("Color")
         warm = Slider(0, 100, 50)
-        self.bind(s, "night-light-temperature", lambda v: warm.set_value(round((self.HIGH - v) / (self.HIGH - self.LOW) * 100)))
+        self.bind(s, "night-light-temperature", lambda v: warm.set_value(round((self.HIGH - v) / (self.HIGH - self.LOW) * 100)), warm)
         warm.moved.connect(lambda v: s.set("night-light-temperature", int(self.HIGH - v / 100 * (self.HIGH - self.LOW))))
         self.row("sliders", "Strength", "Move to the right for warmer colors", warm)
         self.section("Schedule")
@@ -576,13 +577,13 @@ class NightLight(Page):
                 r.setVisible(not v)
             where.setVisible(v)
             e._fit()
-        self.bind(s, "night-light-schedule-automatic", auto)
+        self.bind(s, "night-light-schedule-automatic", auto, self.when)
         self.when.chosen.connect(lambda v: s.set("night-light-schedule-automatic", v))
         for d, key in ((self.start, "night-light-schedule-from"), (self.stop, "night-light-schedule-to")):
             def show(v, d=d):
                 near = round(v * 4) / 4 % 24
                 d.set_value(near)
-            self.bind(s, key, show)
+            self.bind(s, key, show, d)
             d.chosen.connect(lambda v, k=key: s.set(k, float(v)))
 
 

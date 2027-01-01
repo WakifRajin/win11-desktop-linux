@@ -218,11 +218,13 @@ class Sound(Page):
             self.alert = DropButton([("", "Default")] + sounds, "")
             self.alert_row = self.row("bell", "Alert sound", "The sound of a warning or of a key that does nothing", self.alert)
             self.alert.chosen.connect(self.choose_alert)
+            self.held(self.alert, G(soundtools.SOUND), "theme-name")
         names = soundtools.schemes()
         if len(names) > 1:
             self.scheme = DropButton()
             self.row("music", "Sound scheme", "The set of sounds for alerts and events", self.scheme)
             self.scheme.chosen.connect(soundtools.set_scheme)
+            self.held(self.scheme, G(soundtools.SOUND), "theme-name")
             self.scheme_names = [(n, "Default" if n == "freedesktop" else n) for n in names]
 
     def choose_alert(self, name):

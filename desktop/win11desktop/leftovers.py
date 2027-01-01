@@ -27,6 +27,7 @@ TASKBAR_BEFORE = DATA / "win11-taskbar/before.json"
 BORROWED = "/org/gnome/shell/extensions/win11-taskbar/borrowed"
 DOCKS = ("dash-to-dock@micxgx.gmail.com", "ubuntu-dock@ubuntu.com", "hidetopbar@mathieu.bidon.ca", "openbar@neuromorph",
          "kiwi@kemma", "dash-to-panel@jderose9.github.com", "window-list@gnome-shell-extensions.gcampax.github.com",
+         "arcmenu@arcmenu.com",
          "tilingshell@ferrarodomenico.com", "tiling-assistant@ubuntu.com")
 
 EXPLORER = "win11-file-explorer.desktop"

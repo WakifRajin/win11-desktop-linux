@@ -35,9 +35,10 @@ class Card(QAbstractButton):
     def paintEvent(self, _):
         p = QPainter(self)
         p.setRenderHints(QPainter.Antialiasing | QPainter.SmoothPixmapTransform)
-        on = self.isChecked()
-        fill = T.card_press if self.isDown() else T.card_hover if self.underMouse() else T.card
-        rounded(p, self.rect(), 7, fill, T.accent if on else T.text3 if self.underMouse() else T.card_border)
+        on, over = self.isChecked(), self.underMouse() and self.isEnabled()
+        p.setOpacity(1 if self.isEnabled() else .4)
+        fill = T.card_press if self.isDown() else T.card_hover if over else T.card
+        rounded(p, self.rect(), 7, fill, T.accent if on else T.text3 if over else T.card_border)
         if on:
             rounded(p, self.rect().adjusted(1, 1, -1, -1), 6, None, T.accent)
         area = QRectF(8, 8, self.width() - 16, self.height() - 38)

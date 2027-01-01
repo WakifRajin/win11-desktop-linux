@@ -77,7 +77,7 @@ class Notifications(Page):
         self.switch("bell", "Notifications", "Show a banner when something arrives from apps and the system", s, "show-banners")
         # The desktop has one switch for both: without banners it is in do not disturb.
         dnd = Switch()
-        self.bind(s, "show-banners", lambda v: dnd.setChecked(not v))
+        self.bind(s, "show-banners", lambda v: dnd.setChecked(not v), dnd)
         dnd.clicked.connect(lambda v: s.set("show-banners", not v))
         self.dnd = self.expander("moon", "Do not disturb", "Notifications will be sent directly to the notification center", dnd)
         self.inner_link(self.dnd, "Turn on do not disturb automatically", "During a focus session", "focus")

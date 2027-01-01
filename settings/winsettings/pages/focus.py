@@ -101,7 +101,7 @@ class Focus(Page):
     def in_list(self, schema, name):
         from ..controls import Switch
         s = Switch()
-        self.bind(schema, "selected-breaks", lambda v: s.setChecked(name in v))
+        self.bind(schema, "selected-breaks", lambda v: s.setChecked(name in v), s)
 
         def put(on):
             rest = [x for x in schema.get("selected-breaks", []) if x != name]
@@ -116,7 +116,7 @@ class Focus(Page):
 
         def text(v):
             return f"{v} seconds" if v < 60 else "1 minute" if v == 60 else f"{v // 60} minutes" if v < 3600 else f"{v / 3600:g} hour{'s' * (v != 3600)}"
-        self.bind(schema, key, lambda v: d.set_choices([(c, text(c)) for c in sorted({*choices, v})], v))
+        self.bind(schema, key, lambda v: d.set_choices([(c, text(c)) for c in sorted({*choices, v})], v), d)
         d.chosen.connect(lambda v: schema.set(key, v))
         e.row(title, "", d)
 
@@ -131,7 +131,7 @@ class Focus(Page):
 
             def show(v):
                 d.set_choices([(h * 1800, f"{h / 2:g} hour{'s' * (h != 2)}") for h in range(1, 25)] + ([(v, f"{v / 3600:.1f} hours")] if v % 1800 or v > 43200 else []), v)
-            self.bind(s, "daily-limit-seconds", show)
+            self.bind(s, "daily-limit-seconds", show, d)
             d.chosen.connect(lambda v: s.set("daily-limit-seconds", v))
             e.row("Time allowed each day", "", d)
         self.switch("", "Show the screen in grey once the limit is reached", "", s, "grayscale", into=e)

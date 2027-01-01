@@ -164,7 +164,7 @@ class Sharing(Page):
         if settings.has("require-password"):
             sw = Switch()
             text = isinstance(settings.get("require-password"), str)       # "never", "on_write" or "always"; once a yes or no
-            self.bind(settings, "require-password", lambda v: sw.setChecked(v != "never" if text else bool(v)))
+            self.bind(settings, "require-password", lambda v: sw.setChecked(v != "never" if text else bool(v)), sw)
             sw.clicked.connect(lambda on: settings.set("require-password", ("always" if on else "never") if text else on))
             card.row("Require password", "", sw)
         b = PushButton("Set password")

@@ -32,6 +32,7 @@ class Remote(Page):
 
         self.on = Switch()
         self.on.clicked.connect(self.turn)
+        self.held(self.on, rdp, "enable")
         card = self.expander("remote", "Remote Desktop", "Connect to and control this desktop from another device, while you are signed in", self.on, open_=True)
         self.switch("", "Let others control this PC", "Off: they can only watch", rdp, "view-only", on=False, off=True, into=card)
         self.choice("", "What they see", "", rdp, "screen-share-mode", [("mirror-primary", "The main screen"), ("extend", "A new screen of its own")], into=card)
@@ -45,8 +46,8 @@ class Remote(Page):
         change = PushButton("Change")
         change.clicked.connect(self.change_port)
         self.port = self.row("plug", "Port", "", change)
-        self.bind(rdp, "port", lambda _: self.show_port())
-        self.bind(rdp, "negotiate-port", lambda _: self.show_port())
+        self.bind(rdp, "port", lambda _: self.show_port(), change)
+        self.bind(rdp, "negotiate-port", lambda _: self.show_port(), change)
 
         self.section("Sign-in details for remote devices")
         self.name_copy, self.pass_copy = copy_button(lambda: self.name, "the user name"), copy_button(lambda: self.password, "the password")

@@ -181,7 +181,7 @@ class ScreenLock(Page):
         d = DropButton()
         times = [(0, "Right when the screen turns off"), (30, "After 30 seconds"), (60, "After 1 minute"), (120, "After 2 minutes"), (180, "After 3 minutes"), (300, "After 5 minutes"),
                  (1800, "After 30 minutes"), (3600, "After 1 hour")]
-        self.bind(s, "lock-delay", lambda v: d.set_choices(times if v in dict(times) else times + [(v, f"After {v} seconds")], v))
+        self.bind(s, "lock-delay", lambda v: d.set_choices(times if v in dict(times) else times + [(v, f"After {v} seconds")], v), d)
         d.chosen.connect(lambda v: s.set("lock-delay", v))
         card.row("If you've been away, when should this PC require you to sign in again?", "", d)
         self.switch("", "Lock when this PC goes to sleep", "", s, "ubuntu-lock-on-suspend", into=card)

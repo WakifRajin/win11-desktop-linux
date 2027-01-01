@@ -27,6 +27,7 @@ from settle import settle  # noqa: E402
 from winsettings import disk, focustimer, machine, powerdata, system
 from winsettings.app import create_app
 from winsettings.controls import DropButton, Row, Switch
+from winsettings.pages import notifications
 from winsettings.system import INTERFACE, NOTIFICATIONS, POWER, G
 from winsettings.widgets import PushButton
 
@@ -317,6 +318,11 @@ class Senders(unittest.TestCase):
         desktop = HOME + "/.local/share/applications/mail.desktop"
         with open(desktop, "w", encoding="utf-8") as f:
             f.write("[Desktop Entry]\nType=Application\nName=Apple Mail\nExec=true\n")
+        # GLib hears of a new file from another thread, which may take a moment on a busy computer.
+        for _ in range(500):
+            if notifications.look_up("mail.desktop"):
+                break
+            time.sleep(.01)
         system.G("org.gnome.desktop.notifications.application", "/org/gnome/desktop/notifications/application/mail/").set("application-id", "mail.desktop")
         s.set("application-children", ["mail", "gone-app"])
         page = go("notifications")

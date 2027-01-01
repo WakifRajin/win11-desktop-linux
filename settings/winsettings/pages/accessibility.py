@@ -71,7 +71,7 @@ class TextSize(Page):
         self.size = Slider(100, 225, 100, 5, lambda v: f"{v:.0f}%")
         self.apply = PushButton("Apply", True)
         self.row("text", "Text size", "", [self.size, self.apply])
-        self.bind(s, "text-scaling-factor", lambda v: (self.size.set_value(round(v * 100)), self.look()))
+        self.bind(s, "text-scaling-factor", lambda v: (self.size.set_value(round(v * 100)), self.look()), self.size, self.apply)
         self.size.moved.connect(lambda v: self.look())
         self.apply.clicked.connect(lambda: (s.set("text-scaling-factor", self.size.value / 100), self.look()))
         self.section("Related settings")
@@ -100,7 +100,7 @@ class Pointer(Page):
     def build(self):
         s = G(INTERFACE)
         size = Slider(1, len(self.SIZES), 1)
-        self.bind(s, "cursor-size", lambda v: size.set_value(min(range(len(self.SIZES)), key=lambda i: abs(self.SIZES[i] - v)) + 1))
+        self.bind(s, "cursor-size", lambda v: size.set_value(min(range(len(self.SIZES)), key=lambda i: abs(self.SIZES[i] - v)) + 1), size)
         size.chosen.connect(lambda v: s.set("cursor-size", self.SIZES[int(v) - 1]))
         self.section("Mouse pointer")
         self.row("cursor", "Size", "Apps that are already open may keep the old size", size)
@@ -124,8 +124,8 @@ class Magnifier(Page):
 
         def show(_=None):
             view.set_value("lens" if z.get("lens-mode") else z.get("screen-position"))
-        self.bind(z, "lens-mode", show)
-        self.bind(z, "screen-position", show)
+        self.bind(z, "lens-mode", show, view)
+        self.bind(z, "screen-position", show, view)
 
         def choose(v):
             z.set("lens-mode", v == "lens")
@@ -162,7 +162,7 @@ class Magnifier(Page):
             return
         s = Slider(-75, 75, 0, 5, lambda v: f"{v:+.0f}%" if v else "0%")
         for key in keys:
-            self.bind(z, key, lambda _: s.set_value(round(sum(z.get(k) for k in keys) / 3 * 100)))
+            self.bind(z, key, lambda _: s.set_value(round(sum(z.get(k) for k in keys) / 3 * 100)), s)
         s.chosen.connect(lambda v: [z.set(k, v / 100) for k in keys])
         self.row(icon, title, "Of the magnified picture", s)
 
@@ -175,11 +175,11 @@ class Contrast(Page):
             self.switch("contrast", "High contrast", "Stronger borders and colors in the desktop and its apps", look, "high-contrast")
         else:
             on = Switch()
-            self.bind(s, "gtk-theme", lambda v: on.setChecked(v.startswith("HighContrast")))
+            self.bind(s, "gtk-theme", lambda v: on.setChecked(v.startswith("HighContrast")), on)
             on.clicked.connect(lambda v: s.set("gtk-theme", "HighContrast") if v else s.reset("gtk-theme"))
             self.row("contrast", "High contrast", "", on)
         dark = Switch()
-        self.bind(s, "color-scheme", lambda v: dark.setChecked(v == "prefer-dark"))
+        self.bind(s, "color-scheme", lambda v: dark.setChecked(v == "prefer-dark"), dark)
         dark.clicked.connect(looks.set_dark)
         self.row("moon", "Dark mode", "Easier on the eyes in a dark room", dark)
         self.section("Related settings")

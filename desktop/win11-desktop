@@ -7,6 +7,7 @@
   win11-desktop status          what is on now
   win11-desktop update          get the newest version (--check only looks for it)
   win11-desktop update auto off look for new versions only when you ask (auto on: once a day)
+  win11-desktop doctor          a report about this computer for when something does not work
   win11-desktop --version
 
 Parts: taskbar, file-explorer, desktop-icons, task-manager
@@ -19,8 +20,13 @@ import sys
 HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path.insert(0, HERE)
 
-from win11desktop import leftovers, parts, update  # noqa: E402
 from win11desktop.ending import leave  # noqa: E402
+
+if sys.argv[1:] == ["doctor"]:      # it also works when the rest cannot be loaded
+    from win11desktop import doctor
+    leave(doctor.main())
+
+from win11desktop import leftovers, parts, update  # noqa: E402
 
 
 def switch(on, names):
@@ -44,9 +50,7 @@ def switch(on, names):
 
 def status():
     for part in parts.PARTS:
-        state = "on, after you log out and in" if part.needs_login else "on" if part.is_on() else "off"
-        why = part.missing()
-        print(f"{part.title + ':':29} {state}{f' ({why})' if why else ''}")
+        print(f"{part.title + ':':29} {parts.state(part)}")
     return 0
 
 

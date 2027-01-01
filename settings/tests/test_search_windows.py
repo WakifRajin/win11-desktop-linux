@@ -192,11 +192,12 @@ class Small(unittest.TestCase):
 
     def test_fonts(self):
         page, s = go("fonts"), G(INTERFACE)
-        control(page, "Smooth edges", DropButton).chosen.emit("grayscale")
-        self.assertEqual(s.get("font-antialiasing"), "grayscale")
+        other = "none" if s.get("font-antialiasing") == "grayscale" else "grayscale"       # the default differs between systems
+        control(page, "Smooth edges", DropButton).chosen.emit(other)
+        self.assertEqual(s.get("font-antialiasing"), other)
         self.assertFalse(row(page, "Order of the colors in a pixel").isEnabled())
         control(page, "Default rendering", PushButton).click()
-        self.assertNotEqual(s.get("font-antialiasing"), "grayscale")
+        self.assertNotEqual(s.get("font-antialiasing"), other)
 
     def test_title_bar_font(self):
         from winsettings.pages import fonts
@@ -243,7 +244,7 @@ class Small(unittest.TestCase):
         try:
             page.test_mic()
             settle(1500)
-            self.assertTrue(page.probe.isEnabled())
+            self.assertTrue(page.probe.isEnabledTo(page.probe_row))        # without a microphone the whole row is off
         finally:
             os.environ["PATH"], system.DRY = real
 

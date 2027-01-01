@@ -76,7 +76,7 @@ class StartPage(Page):
                 c = cards.add(Card(name, layout_picture(key), (134, 118), f"{name} view"))
                 c.clicked.connect(lambda _, k=key: t.set("start-view", k))
                 self.views[key] = c
-            self.bind(t, "start-view", lambda v: [c.setChecked(k == v) for k, c in self.views.items()])
+            self.bind(t, "start-view", lambda v: [c.setChecked(k == v) for k, c in self.views.items()], cards)
         elif t:
             self.off.say("This version of the taskbar has one layout for all apps. A newer version lets you choose.", "info")
         self.section("Show in Start")
@@ -94,6 +94,8 @@ class StartPage(Page):
             self.pins.head.lay.insertWidget(self.pins.head.lay.count() - 1, self.add_button)
             self.pins.head.controls.append(self.add_button)
             self.reset = self.button_row("refresh", "Reset pinned apps", "Start picks them again from your taskbar and most used apps", "Reset", lambda: t.reset("start-pinned"))
+            for w in (self.add_button, self.reset.button):
+                self.held(w, t, "start-pinned")
             t.changed.connect(lambda k: self.fill() if k == "start-pinned" else None)
         self.section("Related settings")
         self.link("taskbar", "Taskbar", "Alignment and buttons beside Start", "taskbar")
@@ -117,6 +119,7 @@ class StartPage(Page):
             self.pins.set_text("Picked automatically")
             own = PushButton("Edit the list")
             own.clicked.connect(self.take_over)
+            self.held(own, system.taskbar(), "start-pinned")
             self.pins.row("Start chooses the pinned apps", "It uses the apps on your taskbar and the ones you use most. To choose them yourself, start from your taskbar apps.", own)
             return
         self.pins.set_text(f"{len(known)} app{'s' * (len(known) != 1)}")
@@ -128,7 +131,7 @@ class StartPage(Page):
                                         ("close", "Unpin", lambda _, k=key: self.unpin(k))):
                 b = FlatButton(glyph_name, "", f"{tip} {name}", size=12, height=32, mono=True, pad=10)
                 b.clicked.connect(fn)
-                buttons.append(b)
+                buttons.append(self.held(b, system.taskbar(), "start-pinned"))
             buttons[0].setEnabled(n > 0)
             buttons[1].setEnabled(n < len(known) - 1)
             r = Row("", name, "", buttons, inside=True, picture=app_picture(app))

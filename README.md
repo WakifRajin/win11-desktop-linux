@@ -74,7 +74,7 @@ Each person who uses the computer decides for themselves; nothing changes for th
 > This is a new project, developed on one computer with Ubuntu 24.04. The other systems were tested without a real
 > screen, not in daily use. See
 > [what has not been tested](#not-tested-yet). If something goes wrong, please open an
-> [issue](https://github.com/WakifRajin/win11-desktop-linux/issues).
+> [issue](https://github.com/WakifRajin/win11-desktop-linux/issues) and paste in what `win11-desktop doctor` prints.
 
 ## What you get
 
@@ -359,6 +359,11 @@ Extensions that draw in the same places are paused while the taskbar is on, and 
 Log out and in once after installing. After a crash GNOME switches all extensions off; `win11-desktop on` brings
 the taskbar back.
 
+**Something does not work. What do I do?**
+Run `win11-desktop doctor` in a terminal. It looks at your system without changing anything, and says at the end what looks
+wrong. If that does not help, open an [issue](https://github.com/WakifRajin/win11-desktop-linux/issues) and paste the report
+in. It has your versions, displays and extensions in it, but not your name, folders or networks.
+
 **I already have the `win11-file-explorer` package.**
 This package includes it and takes its place. Your File Explorer settings are kept.
 
@@ -385,6 +390,8 @@ Microsoft. It contains no Microsoft code, fonts or icon files.
 ```bash
 python3 desktop/tests/test_update.py
 python3 desktop/tests/test_install.py
+python3 desktop/tests/test_parts.py
+python3 desktop/tests/test_doctor.py
 python3 file-explorer/tests/test_ops.py
 python3 file-explorer/tests/test_ui.py
 python3 file-explorer/tests/test_desktop.py

@@ -335,6 +335,13 @@ def by_id(name):
     return next(p for p in PARTS if p.id == name)
 
 
+def state(part):
+    """What is told about a part: whether it is on, and why it cannot be used here."""
+    now = "on, after you log out and in" if part.needs_login else "on" if part.is_on() else "off"
+    why = part.missing()
+    return f"{now} ({why})" if why else now
+
+
 def keep_way_back(forget=True):
     """See leftovers.py. install.sh --remove does the same itself, so only the package needs this.
     With forget off, a way back that is there is only renewed, never taken away: an update may bring a better one."""

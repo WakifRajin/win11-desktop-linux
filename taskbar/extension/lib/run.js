@@ -110,7 +110,8 @@ function expand(text) {
 
 function openUri(uri) {
     const scheme = uri.split(':')[0];
-    if (!Gio.AppInfo.get_default_for_uri_scheme(scheme) && !Gio.Vfs.get_default().get_supported_uri_schemes().includes(scheme))
+    const places = ['file', 'trash', 'smb', ...Gio.Vfs.get_default().get_supported_uri_schemes()];        // for the file manager
+    if (!places.includes(scheme) && !Gio.AppInfo.get_default_for_uri_scheme(scheme))
         throw new Error(`There is no app to open “${scheme}” addresses with. Install one, and then try again.`);
     Gio.AppInfo.launch_default_for_uri(uri, global.create_app_launch_context(0, -1));
 }

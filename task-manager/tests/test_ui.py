@@ -175,7 +175,9 @@ class UI(unittest.TestCase):
         self.w.page.open.clear()
         self.w.page.show_data()
         t = self.w.page.table
-        r = next(r for r in t.rows if r.id[0] is False and r.kids)
+        r = next((r for r in t.rows if r.id[0] is False and r.kids), None)
+        if r is None:
+            self.skipTest("nothing here has processes of its own")
         t.select(r.id)
         n = len(t.rows)
         QTest.keyClick(t, Qt.Key_Right)

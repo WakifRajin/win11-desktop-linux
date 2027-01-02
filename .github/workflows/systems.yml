@@ -49,12 +49,15 @@ jobs:
       - name: Apps
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: tests/systems.sh apps
+      - name: Pictures
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: tests/systems.sh pictures
       - uses: actions/upload-artifact@v7
-        if: ${{ failure() }}
+        if: ${{ !cancelled() }}
         with:
           name: ${{ matrix.name }}
           path: |
             /tmp/win11-results/*.txt
             /tmp/win11-results/taskbar/*.txt
-            /tmp/win11-results/taskbar/*.png
+            /tmp/win11-results/pictures/*.jpg
           retention-days: 7

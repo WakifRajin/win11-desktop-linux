@@ -19,7 +19,7 @@ from PyQt5.QtGui import QImage
 from PyQt5.QtWidgets import QWidget
 
 import make_index
-from winsettings import audio, cards, catalog, controls, displays, finding, looks, machine, manager, net, packages, startup, system, updates, widgets
+from winsettings import audio, cards, catalog, controls, displays, finding, looks, machine, manager, net, packages, soundtools, startup, system, updates, widgets
 from winsettings.app import create_app
 from winsettings.controls import DropButton, Row, Slider, Switch
 from winsettings.system import BACKGROUND, INTERFACE, NOTIFICATIONS, POWER, SCREENSAVER, G
@@ -323,6 +323,10 @@ class Pages(unittest.TestCase):
                         "Open Start with the Windows key", "Pinned apps", "Reset pinned apps", "Remote login",
                     "Restart into the firmware settings (UEFI)", "Restart into the boot menu", "Bluetooth", "Printer", "Name lookups (DNS)", "Sound", "Check for updates", "Install updates automatically",
                     "Restart automatically when an update needs it", "Pause updates of Snap apps", "Driver updates", "Graphics mode", "Choose the graphics card for an app", "Open camera app", "Clocks for other places"}
+        if len(soundtools.schemes()) < 2:
+            optional.add("Sound scheme")
+        if not system.tool("ufw") and not system.tool("firewall-cmd"):
+            optional |= {"Incoming connections", "Add a rule"}
         missing = []
         for page, title, _ in catalog.items():
             p = win.make(page)

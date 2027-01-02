@@ -9,7 +9,7 @@ const has = name => Gio.DBus.session.call_sync('org.freedesktop.DBus', '/', 'org
 await run('bash', '-c', `cd "${home}"; mkdir -p Pick/Folder; echo x > Pick/one.txt; echo y > Pick/two.md; mkdir -p ~/.local/share/applications; cp "${root}file-explorer/win11-file-explorer.desktop" "${root}settings/win11-settings.desktop" ~/.local/share/applications/; mkdir -p ~/.local/bin; ln -sf "${P}" ~/.local/bin/win11-file-explorer; export PATH="$HOME/.local/bin:$PATH"; python3 "${P}" --make-default > ~/default.txt 2>&1`);
 await T.until(() => Shell.AppSystem.get_default().lookup_app('win11-settings.desktop'), 12000);
 await T.until(() => has('org.freedesktop.impl.portal.desktop.win11explorer'), 9000);
-const portal = spawn({XDG_DESKTOP_PORTAL_DIR: `${home}/.local/share/win11-file-explorer/portals`, XDG_CURRENT_DESKTOP: 'ubuntu:GNOME'}, '/usr/libexec/xdg-desktop-portal', '-r');
+const portal = spawn({XDG_DESKTOP_PORTAL_DIR: `${home}/.local/share/win11-file-explorer/portals`, XDG_CURRENT_DESKTOP: 'ubuntu:GNOME'}, ['/usr/libexec', '/usr/lib'].map(d => `${d}/xdg-desktop-portal`).find(f => GLib.file_test(f, GLib.FileTest.EXISTS)), '-r');
 // It first starts other helpers, which can take long.
 let offered = false;
 const look = () => Gio.DBus.session.call('org.freedesktop.portal.Desktop', '/org/freedesktop/portal/desktop', 'org.freedesktop.DBus.Introspectable', 'Introspect', null, null, 2, 2000, null, (b, r) => {

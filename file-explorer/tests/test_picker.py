@@ -20,8 +20,10 @@ BASE = os.environ["PICK_BASE"]
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), ".."))
 
 from gi.repository import Gio, GLib  # noqa: E402
-from PyQt5.QtCore import Qt  # noqa: E402
+from PyQt5 import sip  # noqa: E402
+from PyQt5.QtCore import QEvent, Qt  # noqa: E402
 from PyQt5.QtTest import QTest  # noqa: E402
+from PyQt5.QtWidgets import QApplication  # noqa: E402
 
 from explorer import defaults, picker, portal  # noqa: E402
 from explorer.app import create_app  # noqa: E402
@@ -39,18 +41,28 @@ def fresh():
         open(f"{HERE}/{n}", "w").close()
 
 
+PORTALS = "/usr/libexec/xdg-desktop-portal", "/usr/lib/xdg-desktop-portal"
+
+
 class Window(unittest.TestCase):
     def setUp(self):
         fresh()
         self.said, self.real = [], picker.message
         picker.message = lambda _w, title, text, *a, **k: (self.said.append(text), self.reply)[1]
-        self.reply = None
+        self.reply, self.open = None, []
 
     def tearDown(self):
         picker.message = self.real
+        for w in self.open:         # each is a program of its own outside of here: none may be left for the next
+            if not sip.isdeleted(w):        # one that gave an answer is gone already
+                w.close()
+        self.w = None
+        QApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+        app.processEvents()
 
     def window(self, **ask):
         self.w = w = picker.PickerWindow({"folder": HERE, **ask})
+        self.open.append(w)
         w.show()
         self.until(lambda: not w.tab.loading and w.view.flat)
         QTest.qWait(30)
@@ -315,7 +327,7 @@ class SetUp(unittest.TestCase):
                 os.unlink(portal.folder() + f"/{portal.SHORT}.portal")
                 os.symlink("/nowhere", portal.folder() + f"/{portal.SHORT}.portal")
             with tempfile.TemporaryFile("w+", dir=BASE) as log:
-                p = subprocess.Popen(["/usr/libexec/xdg-desktop-portal", "-r", "-v"], env=env, stdout=log, stderr=log)
+                p = subprocess.Popen([next(p for p in PORTALS if os.path.exists(p)), "-r", "-v"], env=env, stdout=log, stderr=log)
                 text = ""
                 for _ in range(100):
                     GLib.usleep(80000)

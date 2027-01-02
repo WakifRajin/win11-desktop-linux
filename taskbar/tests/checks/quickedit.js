@@ -60,13 +60,13 @@ return T.checks({
     },
     'and so has the icon on the taskbar, without opening the panel': async () => {
         await close();
-        await T.clickActor(qs._network, 3);
+        await T.clickActor(qs._network?.mapped ? qs._network : qs._system, 3);     // a container has no network manager
         await T.wait(400);
         const at = Main.uiGroup.get_children().filter(c => c.visible && c._delegate?.box?.has_style_class_name?.('win11-menu'));
         const shown = at.length ? labels(at[0]._delegate) : [];
         await T.key('Escape');
         await T.wait(300);
-        return shown.includes('Go to network settings') && !menu.isOpen || [shown, menu.isOpen];
+        return shown.some(t => /^Go to (network|power) settings$/.test(t)) && !menu.isOpen || [shown, menu.isOpen];
     },
     'dragging moves a tile, and the place is kept': async () => {
         await open();

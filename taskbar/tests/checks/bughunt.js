@@ -43,7 +43,7 @@ return await T.checks({
         const id = Main.messageTray.connect('source-added', (_t, source) => source.connect('notification-added', (_s, n) => seen.push(n.title ?? n.body ?? '')));
         const was = AppFavorites.isFavorite(calc); if (was) AppFavorites.removeFavorite(calc);
         const {pin} = await import(T.ext('win11-taskbar@azwad.local').dir.get_child('lib').get_child('favorites.js').get_uri());
-        await T.wait(300); pin(calc); await T.wait(600);
+        await T.wait(300); Main.messageTray.getSources().forEach(s => s.destroy()); seen.length = 0; pin(calc); await T.wait(600);
         const texts = Main.messageTray.getSources().flatMap(s => s.notifications.map(n => `${n.title} ${n.body ?? ''}`));
         Main.messageTray.disconnect(id); if (!was) AppFavorites.removeFavorite(calc);
         return !texts.concat(seen).some(t => /dash/i.test(t)) || texts.concat(seen).find(t => /dash/i.test(t));

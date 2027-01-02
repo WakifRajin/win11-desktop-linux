@@ -39,6 +39,7 @@ return T.checks({
     },
     'also with the pointer on the button': async () => {
         await open();
+        await T.placed(buttons()[0]);
         const [x, y, w, h] = T.box(buttons()[0]);
         await T.move(x + w / 2, y + h / 2);
         await T.wait(700);

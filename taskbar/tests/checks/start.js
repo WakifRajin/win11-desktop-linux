@@ -34,6 +34,10 @@ const pickItem = async text => {
     return true;
 };
 await T.until(() => !Main.overview.visible);
+// Three are pinned, and the calculator is not.
+const pinned = () => favorites.get_strv('favorite-apps').filter(id => T.app(id) && id !== calc);
+favorites.set_strv('favorite-apps', [...new Set([...pinned(), 'org.gnome.Nautilus.desktop', gedit, 'org.gnome.Settings.desktop'])]);
+await T.wait(500);
 // There is no session manager in here to say whether shutting down is allowed.
 const actions = SystemActions.getDefault();
 actions.forceUpdate = () => {};

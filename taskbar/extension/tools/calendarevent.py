@@ -120,13 +120,15 @@ def fetch(client, source, uid, rid):
 
 def one_day(client, series, rid):
     start, name = series.get_dtstart(), series.get_dtstart().get_tzid()
-    day = ICalGLib.Time.new_from_string(rid)
+    day = given = ICalGLib.Time.new_from_string(rid)
     _, whole = here(client, start, zone_here())
+    if day.is_utc() and name:       # newer systems name the day in UTC, whatever the event is in
+        day = day.convert_to_zone(zone_of(client, name))
     event = ECal.Component.new_from_string(series.get_as_string())
     first, last, _ = span(client, series)
     for clear in (event.set_rrules, event.set_rdates, event.set_exrules, event.set_exdates):
         clear(None)
-    event.set_recurid(ECal.ComponentRange.new(ECal.ComponentRangeKind.SINGLE, ECal.ComponentDateTime.new(day, name)))
+    event.set_recurid(ECal.ComponentRange.new(ECal.ComponentRangeKind.SINGLE, ECal.ComponentDateTime.new(given, "UTC" if given.is_utc() else name)))
     event.set_dtstart(ECal.ComponentDateTime.new(day, name))
     end = day.clone()
     end.adjust((last - first).days if whole else 0, 0, 0, 0 if whole else int((last - first).total_seconds()))
@@ -139,6 +141,10 @@ def zone_here():
     return ECal.util_get_system_timezone() or ICalGLib.Timezone.get_utc_timezone()
 
 
+def zone_of(client, name):
+    return ICalGLib.Timezone.get_builtin_timezone_from_tzid(name) or ICalGLib.Timezone.get_builtin_timezone(name) or client.get_timezone_sync(name, None)[1]
+
+
 def here(client, at, zone):
     """When something of an event is, on the wall here: (datetime, whether it is a whole day)."""
     time = at.get_value().clone()
@@ -148,7 +154,7 @@ def here(client, at, zone):
     if time.is_utc():
         theirs = ICalGLib.Timezone.get_utc_timezone()
     elif name:
-        theirs = ICalGLib.Timezone.get_builtin_timezone_from_tzid(name) or ICalGLib.Timezone.get_builtin_timezone(name) or client.get_timezone_sync(name, None)[1]
+        theirs = zone_of(client, name)
     else:
         theirs = zone           # the same hour everywhere
     time.set_timezone(theirs)

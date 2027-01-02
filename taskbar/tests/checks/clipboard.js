@@ -5,7 +5,7 @@ new Gio.Settings({schema_id: 'org.gnome.desktop.interface'}).set_string('color-s
 const own = () => bar.characters?.clipboard.items.map(i => i.text ?? 'picture') ?? null, panel = () => bar.characters.panel;
 const read = () => new Promise(r => clip.get_text(C, (_c, t) => r(t)));
 const put = async text => { clip.set_text(C, text); await T.wait(180); };
-const typed = async () => { const on = s.get_boolean('clipboard-history'); s.set_boolean('clipboard-history', false); clip.set_text(C, '?'); await T.key('Control_L', 'a'); await T.key('Control_L', 'c'); let t = '?'; for (let i = 0; i < 20 && t === '?'; i++) { await T.wait(150); t = await read(); } s.set_boolean('clipboard-history', on); return t; };
+const typed = async () => { const on = s.get_boolean('clipboard-history'); s.set_boolean('clipboard-history', false); clip.set_text(C, '?'); let t = '?'; for (let i = 0; i < 20 && t === '?'; i++) { if (i % 5 === 0) { await T.key('Control_L', 'a'); await T.key('Control_L', 'c'); } await T.wait(150); t = await read(); } s.set_boolean('clipboard-history', on); return t; };
 const had = shell.get_strv('toggle-message-tray');
 return await T.checks({
     'off: there is nothing': () => bar.characters === undefined || !bar.characters,

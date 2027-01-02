@@ -12,6 +12,7 @@
 .win11-lock .user-widget-label, .win11-lock .user-widget.vertical .user-widget-label { font-size: 28px; font-weight: 600; color: #ffffff; padding: 0; margin: 0; text-align: center; }
 .win11-lock .user-widget.vertical .user-icon { icon-size: 180px; border-radius: 999px; border: none; padding: 0; background-color: rgba(255,255,255,0.14); color: #ffffff; }
 .win11-lock .login-dialog-button-box { spacing: 0; padding: 0; width: 420px; }
+.win11-lock .login-dialog-prompt-entry-area { margin: 0; }
 .win11-lock .login-dialog-prompt-entry { height: 24px; padding: 6px 10px; margin: 0; border-radius: 4px 0 0 4px; border: 1px solid rgba(255,255,255,0.22); border-right-width: 0; background-color: rgba(28,28,28,0.62); color: #ffffff;
   font-size: 14px; font-weight: normal; box-shadow: none; caret-color: #ffffff; selection-background-color: #0067c0; selected-color: #ffffff; }
 .win11-lock .login-dialog-prompt-entry:focus { background-color: rgba(20,20,20,0.82); border-color: rgba(255,255,255,0.34); box-shadow: inset 0 -2px 0 0 #4cc2ff; }

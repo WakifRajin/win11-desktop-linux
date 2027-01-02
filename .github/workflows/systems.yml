@@ -1,0 +1,55 @@
+# The taskbar and the lock screen in a real GNOME Shell without a screen, on each system they are made for. Also once a
+# week, as a new GNOME can break an extension without a change here. Nothing here has, or needs, a key or a secret.
+name: Systems
+
+on:
+  push:
+    branches: [main, beta, "try/**"]
+  pull_request:
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  taskbar:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: "Ubuntu 24.04", image: "ubuntu:24.04" }
+          - { name: "Ubuntu 26.04", image: "ubuntu:26.04" }
+          - { name: "Debian 13", image: "debian:13" }
+          - { name: "Fedora 45", image: "fedora:45" }
+          - { name: "Arch Linux", image: "archlinux:latest" }
+    container:
+      image: ${{ matrix.image }}
+      options: --privileged --shm-size=1g       # GNOME opens pictures in a sandbox of its own, which needs namespaces
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install GNOME and what the tests need
+        run: tests/systems.sh install
+      - name: Versions
+        run: tests/systems.sh versions
+      - name: Taskbar
+        run: tests/systems.sh taskbar
+      - name: Apps
+        if: ${{ !cancelled() }}
+        run: tests/systems.sh apps
+      - uses: actions/upload-artifact@v7
+        if: ${{ failure() }}
+        with:
+          name: ${{ matrix.name }}
+          path: /tmp/win11-results
+          retention-days: 7

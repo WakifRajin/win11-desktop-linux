@@ -20,16 +20,20 @@ install() {
         apt-get install -qy --no-install-recommends gnome-shell gnome-settings-daemon nautilus xwayland x11-xserver-utils dbus dbus-user-session xdg-dbus-proxy \
             dconf-cli dconf-service dconf-gsettings-backend libglib2.0-bin libglib2.0-dev-bin xdg-utils gtk-update-icon-cache libgl1-mesa-dri libegl-mesa0 \
             python3-gi python3-pyqt5 python3-pyqt5.qtsvg python3-xlib qtwayland5 gpg gpgv evolution-data-server gir1.2-ecal-2.0 gir1.2-gweather-4.0 \
-            gir1.2-gnomedesktop-4.0 pipewire-bin wireplumber adwaita-icon-theme fonts-open-sans procps tzdata "${more[@]}" ;;
+            gir1.2-gnomedesktop-4.0 pipewire-bin wireplumber adwaita-icon-theme sound-theme-freedesktop fonts-open-sans git gpg-agent pkexec xdg-desktop-portal xdg-desktop-portal-gnome \
+            gnome-control-center-data gnome-remote-desktop openssl openssh-server ufw procps tzdata "${more[@]}" ;;
     fedora)
-        dnf install -qy --setopt=install_weak_deps=False gnome-shell gnome-settings-daemon gnome-session nautilus xorg-x11-server-Xwayland xrdb xrandr dbus-daemon xdg-dbus-proxy \
+        dnf upgrade -qy --exclude='*.i686'
+        dnf install -qy --setopt=install_weak_deps=False --exclude='*.i686' gnome-shell gnome-settings-daemon gnome-session nautilus xorg-x11-server-Xwayland xrdb xrandr dbus-daemon xdg-dbus-proxy \
             dconf glib2 glib2-devel xdg-utils gtk-update-icon-cache mesa-dri-drivers mesa-libEGL python3-gobject python3-qt5 qt5-qtsvg qt5-qtwayland python3-xlib gnupg2 \
-            evolution-data-server libgweather4 gnome-desktop4 pipewire-utils wireplumber adwaita-icon-theme open-sans-fonts gnome-shell-extension-appindicator \
+            evolution-data-server libgweather4 gnome-desktop4 pipewire-utils wireplumber adwaita-icon-theme open-sans-fonts sound-theme-freedesktop git-core polkit xdg-desktop-portal xdg-desktop-portal-gnome \
+            gnome-control-center gnome-remote-desktop openssl openssh-server gnome-shell-extension-appindicator \
             procps-ng util-linux findutils diffutils tzdata ;;
     arch)
         pacman -Syu --noconfirm --needed gnome-shell gnome-settings-daemon gnome-session nautilus xorg-xwayland xorg-xrdb xorg-xrandr dbus xdg-dbus-proxy dconf glib2 glib2-devel \
             xdg-utils gtk-update-icon-cache mesa python-gobject python-pyqt5 qt5-svg qt5-wayland python-xlib gnupg evolution-data-server libgweather-4 gnome-desktop-4 \
-            pipewire wireplumber adwaita-icon-theme ttf-opensans gnome-shell-extension-appindicator procps-ng diffutils which tzdata > /tmp/pacman.log || { tail -50 /tmp/pacman.log; exit 1; } ;;
+            pipewire wireplumber adwaita-icon-theme ttf-opensans sound-theme-freedesktop git polkit xdg-desktop-portal xdg-desktop-portal-gnome gnome-control-center \
+            gnome-remote-desktop openssl openssh gnome-shell-extension-appindicator procps-ng diffutils which tzdata > /tmp/pacman.log || { tail -50 /tmp/pacman.log; exit 1; } ;;
     esac
     sysctl -qw kernel.apparmor_restrict_unprivileged_userns=0 2>/dev/null || true
     mkdir -p /tmp/.X11-unix; chmod 1777 /tmp/.X11-unix
@@ -44,7 +48,7 @@ taskbar() { as_user WIN11_TEST_BASE="$results/taskbar" taskbar/tests/all.sh -j 3
 
 apps() {
     local bad=()
-    try() { echo "== $1"; as_user QT_QPA_PLATFORM=offscreen timeout 900 "${@:2}" > "$results/$1.txt" 2>&1 && tail -n 3 "$results/$1.txt" || { bad+=("$1"); grep -v ' ok$' "$results/$1.txt" | tail -n 60; }; }
+    try() { echo "== $1"; as_user QT_QPA_PLATFORM=offscreen timeout 900 "${@:2}" > "$results/$1.txt" 2>&1 && tail -n 3 "$results/$1.txt" || { bad+=("$1"); grep -v ' ok$' "$results/$1.txt" | head -n 250; }; }
     for name in update install parts doctor leftovers; do try "setup-$name" python3 "desktop/tests/test_$name.py"; done
     for name in ops ui desktop picker frames; do try "explorer-$name" python3 "file-explorer/tests/test_$name.py"; done
     try task-manager task-manager/tests/run.sh

@@ -33,9 +33,12 @@ makes one, Super+Ctrl+F4 closes it, Super+Ctrl+Left and Right move between them.
 ## Calendar
 
 Days with events have a dot, and a click on a day lists its events below the month. **+** adds one: a title, and all day
-or a start and an end (type `9`, `930` or `2:15 pm`, or use the arrow keys or the wheel). Undo takes it out again. With a
-calendar app, a click on an event opens it. Events come from and go to the calendars of Evolution Data Server, which
-GNOME Calendar, Evolution and online accounts use; new ones go to the default calendar. Adding needs its library for
+or a start and an end (type `9`, `930` or `2:15 pm`, or use the arrow keys or the wheel). A click on an event opens it in
+the same form: change it, click another day above to move it there, or delete it (<kbd>Delete</kbd> on an event does that
+too). Undo takes each of these back. Of an event that repeats only that one day changes, and deleting it asks first, as it
+has no Undo. Events with guests and calendars that cannot be written to say so, and with a calendar app **Open** goes there.
+Events come from and go to the calendars of Evolution Data Server, which
+GNOME Calendar, Evolution and online accounts use; new ones go to the default calendar. Writing needs its library for
 Python (`gir1.2-ecal-2.0` on Ubuntu and Debian); without it the calendar says so.
 
 Clocks for other places show above the month once they are switched on in Settings > Time & language > Date & time,
@@ -114,12 +117,14 @@ The lists of extensions that were on before are kept in
 They run in a private, off-screen GNOME Shell with a copy of the settings and
 extensions, never in the running desktop.
 
+    tests/all.sh                                    all that works on any computer, as someone new has it
     tests/run.sh bar start tray system settings     on Wayland, side by side
     tests/run.sh -s 3072x1728 -x 2 bar              other screen size and scale
     tests/run.sh -s 1600x900 -x 1.25 calendar       a scale between two whole ones
     tests/run.sh -m 2 bar                           two displays
     tests/run.sh calendar                           the calendar with and without notifications
     tests/run.sh calendarevents                     seeing, adding and undoing events, in a calendar service with a folder of its own
+    tests/run.sh calendarchange                     changing, moving and deleting events, also one day of several
     tests/run.sh worldclocks                        clocks of other places in the calendar
     tests/run.sh wifi                               the Wi-Fi list, with the networks around you; nothing connects
     tests/run.sh calendarback                      the calendar after locking and after switching off

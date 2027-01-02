@@ -21,7 +21,7 @@ jobs:
   taskbar:
     name: ${{ matrix.name }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -33,23 +33,28 @@ jobs:
           - { name: "Arch Linux", image: "archlinux:latest" }
     container:
       image: ${{ matrix.image }}
-      options: --privileged --shm-size=1g       # GNOME opens pictures in a sandbox of its own, which needs namespaces
+      # GNOME opens pictures in a sandbox of its own, which needs namespaces. Ended programs are only cleared away with --init.
+      options: --init --privileged --shm-size=1g
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Install GNOME and what the tests need
+        id: install
         run: tests/systems.sh install
       - name: Versions
         run: tests/systems.sh versions
       - name: Taskbar
         run: tests/systems.sh taskbar
       - name: Apps
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: tests/systems.sh apps
       - uses: actions/upload-artifact@v7
         if: ${{ failure() }}
         with:
           name: ${{ matrix.name }}
-          path: /tmp/win11-results
+          path: |
+            /tmp/win11-results/*.txt
+            /tmp/win11-results/taskbar/*.txt
+            /tmp/win11-results/taskbar/*.png
           retention-days: 7

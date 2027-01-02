@@ -294,6 +294,8 @@ class UI(unittest.TestCase):
         self.assertEqual(ended, [])
 
     def test_kernel_threads_cannot_be_ended(self):
+        if 2 not in self.w.sampler.last.procs:
+            self.skipTest("a container shows no kernel threads")
         seen = []
         answer("OK", seen)
         self.w.end([self.w.sampler.last.procs[2]], "kthreadd")
@@ -367,6 +369,7 @@ class UI(unittest.TestCase):
         self.assertIn("since", self.w.page.note.text())
         self.assertLess(self.w.page.table.y(), 170)
 
+    @unittest.skipUnless(os.path.isdir("/run/systemd/system"), "needs systemd")
     def test_services_page(self):
         self.w.go("services")
         page = self.w.page
@@ -381,6 +384,7 @@ class UI(unittest.TestCase):
             self.assertIn("depends on this service", seen[0])
             self.assertEqual(page.busy, set())
 
+    @unittest.skipUnless(os.path.isdir("/run/systemd/system"), "needs systemd")
     def test_service_properties(self):
         from taskman import services
         from taskman.properties import ServiceProperties
@@ -419,6 +423,7 @@ class UI(unittest.TestCase):
         finally:
             services.log = real
 
+    @unittest.skipUnless(os.path.isdir("/run/systemd/system"), "needs systemd")
     def test_a_service_that_fails_offers_its_log(self):
         from taskman import services
         self.w.go("services")

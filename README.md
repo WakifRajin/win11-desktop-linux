@@ -88,7 +88,7 @@ One bar at the bottom instead of both the Ubuntu dock and the top bar.
   and to pin, drag to reorder.
 - **Quick settings** for network, sound, battery and more, with tiles you can rearrange.
 - The small **volume and brightness** display above the taskbar when you press the keys for them.
-- **Calendar and notifications** behind the clock, with your events, clocks of other places, do not disturb and **Focus** sessions, and a **tray** for app icons.
+- **Calendar and notifications** behind the clock, with your events, which you can add, change, move and delete right there, clocks of other places, do not disturb and **Focus** sessions, and a **tray** for app icons.
 - **Snap layouts**, **Alt+Tab** and **Task View** with desktops, described below.
 
 | Start | Quick settings |
@@ -412,8 +412,9 @@ GitHub release with the tag `v` + version and three files attached, the `.deb`, 
 [win11-file-explorer-linux](https://github.com/WakifRajin/win11-file-explorer-linux). The text above its first "Install" heading is shown as what is new.
 
 The tests use temporary folders and a private, off-screen desktop, never your own.
-GitHub runs those of the apps and builds the package for every change ([`tests.yml`](.github/workflows/tests.yml)). Those of the taskbar need a
-whole GNOME desktop and only run on your computer, and so does signing.
+GitHub runs those of the apps and builds the package for every change ([`tests.yml`](.github/workflows/tests.yml)). It also runs
+those of the taskbar, the lock screen and the apps on Ubuntu 24.04 and 26.04, Debian 13, Fedora and Arch Linux, for every change and
+once a week ([`systems.yml`](.github/workflows/systems.yml)). Signing only happens on the developer's computer.
 
 ## License
 

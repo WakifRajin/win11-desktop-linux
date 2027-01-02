@@ -99,6 +99,4 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
           sudo mkdir -p /tmp/.X11-unix && sudo chmod 1777 /tmp/.X11-unix
       - name: Install, switch on and remove it in a sandbox
-        # Not seen on GitHub yet: until it has passed there, it only reports. Take this line out then.
-        continue-on-error: true
         run: tests/package.sh

@@ -99,8 +99,8 @@ return T.checks({
     },
     'search finds settings pages': async () => {
         await openStart();
-        await T.type('bluetooth');
-        const ok = await T.until(() => start._search._rows.some(r => /bluetooth/i.test(r.result.title)));
+        await T.type('sound');         // GNOME hides the page of Bluetooth where there is none
+        const ok = await T.until(() => start._search._rows.some(r => /sound/i.test(r.result.title)));
         await T.key('Escape');
         return ok && start.isOpen && start._entry.text === '' || start._search._rows.map(r => r.result.title);
     },

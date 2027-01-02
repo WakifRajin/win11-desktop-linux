@@ -54,6 +54,7 @@ install() {
             printf '[Desktop Entry]\nType=Application\nName=%s\nExec=gnome-calculator\nIcon=applications-other\nCategories=%s;\n' "$name" "${kind%:*}" > "/usr/local/share/applications/test-$name.desktop"
         done
     done
+    sed 's|^Exec=|Exec=/home/tester/.local/bin/|' task-manager/win11-task-manager.desktop > /usr/local/share/applications/win11-task-manager.desktop
     mkdir -p "$results"
     chown -R tester "$results" .
 }
@@ -77,18 +78,13 @@ apps() {
 pictures() {
     /usr/bin/python3 - "$results" <<'END'
 import glob, os, sys
-import gi
-gi.require_version("GdkPixbuf", "2.0")
-from gi.repository import GdkPixbuf
+from PyQt5.QtCore import Qt
+from PyQt5.QtGui import QImage
 os.makedirs(sys.argv[1] + "/pictures", exist_ok=True)
 for f in glob.glob(sys.argv[1] + "/taskbar/**/*.png", recursive=True):
-    try:
-        p = GdkPixbuf.Pixbuf.new_from_file(f)
-        name = os.path.relpath(f, sys.argv[1] + "/taskbar").replace("/", "-")[:-4]
-        if p.get_width() >= 1000 and "-home-" not in name:
-            p.scale_simple(p.get_width() // 2, p.get_height() // 2, GdkPixbuf.InterpType.BILINEAR).savev(f"{sys.argv[1]}/pictures/{name}.jpg", "jpeg", ["quality"], ["70"])
-    except Exception as e:
-        print(f, e)
+    p, name = QImage(f), os.path.relpath(f, sys.argv[1] + "/taskbar").replace("/", "-")[:-4]
+    if p.width() >= 1000 and "-home-" not in name:
+        p.scaledToWidth(p.width() // 2, Qt.SmoothTransformation).convertToFormat(QImage.Format_RGB32).save(f"{sys.argv[1]}/pictures/{name}.jpg", "JPG", 75)
 END
 }
 

@@ -117,7 +117,8 @@ class Helper(Temporary):
         home.mkdir(mode=0o700)
         gpg = ["gpg", "--homedir", str(home), "--batch", "--quiet", "--passphrase", ""]
         self.addCleanup(subprocess.run, ["gpgconf", "--homedir", str(home), "--kill", "all"], check=False)
-        subprocess.run([*gpg, "--quick-gen-key", who, "ed25519", "sign", "never"], check=True, capture_output=True)
+        made = subprocess.run([*gpg, "--quick-gen-key", who, "ed25519", "sign", "never"], check=False, capture_output=True, text=True)
+        self.assertEqual(made.returncode, 0, made.stderr)
         for f in files:
             subprocess.run([*gpg, "--yes", "--output", f"{f}.sig", "--detach-sign", str(f)], check=True, capture_output=True)
         key = self.tmp / f"{who}.gpg"

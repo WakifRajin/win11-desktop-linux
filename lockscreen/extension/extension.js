@@ -253,12 +253,17 @@ export default class Win11LockScreen extends Extension {
             if (!prompt || prompt._win11)
                 return;
             prompt._win11 = true;
-            const entry = prompt._entry, row = entry?.get_parent();
+            // Since GNOME 51 the entry is in an area of its own, with an arrow of GNOME's in it.
+            const beside = prompt._entryArea ?? prompt._entry, row = beside?.get_parent();
             if (row) {
                 const send = new St.Button({style_class: 'win11-lock-send', accessible_name: 'Submit', track_hover: true, can_focus: true, y_align: Clutter.ActorAlign.CENTER,
                     child: new St.Icon({gicon: Gio.icon_new_for_string(this.dir.get_child('icons').get_child('arrow-right-symbolic.svg').get_path()), style_class: 'win11-lock-icon'})});
                 send.connect('clicked', () => prompt._entry.clutter_text.activate());
-                row.insert_child_above(send, entry);
+                row.insert_child_above(send, beside);
+                if (prompt._entryArea) {
+                    ['visible', 'opacity'].forEach(p => beside.bind_property(p, send, p, GObject.BindingFlags.SYNC_CREATE));
+                    prompt._nextButton?.set({scale_x: 0, scale_y: 0, reactive: false});
+                }
             }
         };
         this._replace(dialog, '_ensureAuthPrompt', original => () => {

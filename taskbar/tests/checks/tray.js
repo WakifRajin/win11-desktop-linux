@@ -2,7 +2,8 @@ const bar = T.bar._bars[0], {tray} = T.bar, {statusArea} = Main.panel, monitor =
 const {quickSettings, dateMenu} = statusArea;
 const onScreen = menu => {
     const [x, y, w, h] = T.box(menu._boxPointer.bin);
-    return x >= monitor.x && x + w <= monitor.x + monitor.width && y >= monitor.y && y + h <= T.box(bar)[1] + 2 || [x, y, w, h];
+    const limit = menu.sourceActor && tray.isHidden(menu.sourceActor) ? T.box(tray._overflow.box)[1] : T.box(bar)[1] + 2;
+    return x >= monitor.x && x + w <= monitor.x + monitor.width && y >= monitor.y && y + h <= limit || [x, y, w, h, limit];
 };
 const opens = async indicator => {
     await T.clickActor(indicator);

@@ -1,4 +1,4 @@
-"""A program with a tray icon and a one-entry menu, for the test shell."""
+"""A program with a tray icon and a menu, for the test shell: trayicon.py [ID [HOW MANY ENTRIES]]"""
 import os
 import sys
 from gi.repository import Gio, GLib
@@ -23,15 +23,17 @@ ITEM_VALUES = {"Id": S(sys.argv[1] if len(sys.argv) > 1 else "win11-test-app"), 
                "IconName": S("mail-unread-symbolic"), "Menu": GLib.Variant("o", "/Menu"), "ItemIsMenu": GLib.Variant("b", True)}
 MENU_VALUES = {"Version": GLib.Variant("u", 3), "Status": S("normal")}
 ENTRY = {"label": S("Quit the test app"), "enabled": GLib.Variant("b", True), "visible": GLib.Variant("b", True)}
+COUNT = int(sys.argv[2]) if len(sys.argv) > 2 else 1
+ENTRIES = {n: {**ENTRY, "label": S(f"Entry {n}")} for n in range(2, COUNT + 1)} | {1: ENTRY}       # Quit comes last
 loop = GLib.MainLoop()
 
 
 def on_menu_call(_bus, _sender, _path, _iface, method, args, call):
     if method == "GetLayout":
-        child = GLib.Variant("(ia{sv}av)", (1, ENTRY, []))
-        call.return_value(GLib.Variant("(u(ia{sv}av))", (1, (0, {"children-display": S("submenu")}, [child]))))
+        children = [GLib.Variant("(ia{sv}av)", (n, entry, [])) for n, entry in ENTRIES.items()]
+        call.return_value(GLib.Variant("(u(ia{sv}av))", (1, (0, {"children-display": S("submenu")}, children))))
     elif method == "GetGroupProperties":
-        call.return_value(GLib.Variant("(a(ia{sv}))", ([(1, ENTRY)],)))
+        call.return_value(GLib.Variant("(a(ia{sv}))", ([*ENTRIES.items()],)))
     elif method == "AboutToShow":
         call.return_value(GLib.Variant("(b)", (False,)))
     else:

@@ -88,6 +88,25 @@ export class Tray {
         return this._chevron.mapped ? this._chevron : this._zones.clock;
     }
 
+    // Among the hidden icons, and these are on screen.
+    isHidden(indicator) {
+        return this._overflow.isOpen && this._overflow.actor.contains(indicator);
+    }
+
+    // What the menu of a hidden icon points at: as wide as the icon and as high as the whole flyout, which would
+    // otherwise cover the end of the menu.
+    above(indicator) {
+        if (!this._above) {
+            this._above = new St.Widget({name: 'win11-above', reactive: false});
+            Main.uiGroup.add_child(this._above);
+        }
+        const {box} = this._overflow, [x] = indicator.get_transformed_position(), [, y] = box.get_transformed_position();
+        const [width] = indicator.get_transformed_size(), [, height] = box.get_transformed_size();
+        this._above.set_position(Math.round(x), Math.round(y - box.translation_y));       // it may still be sliding in
+        this._above.set_size(Math.round(width), Math.round(height));
+        return this._above;
+    }
+
     // -- placing indicators ---------------------------------------------------
 
     place(role, indicator, container) {
@@ -275,7 +294,7 @@ export class Tray {
     // A menu opened from a hidden icon: once it closes and the pointer is
     // elsewhere, the flyout it came from goes too.
     onMenuToggled(indicator, open) {
-        if (open || !this._overflow.isOpen || !this._overflow.actor.contains(indicator))
+        if (open || !this.isHidden(indicator))
             return;
         const [x, y] = global.get_pointer();
         const [ok, lx, ly] = this._overflow.box.transform_stage_point(x, y);
@@ -330,6 +349,7 @@ export class Tray {
         this._keymap.disconnectObject(this);
         this._host.settings.disconnectObject(this);
         this._overflow.destroy();
+        this._above?.destroy();
         this.left.destroy();
         this.actor.destroy();
     }

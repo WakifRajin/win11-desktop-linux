@@ -52,6 +52,31 @@ return T.checks({
         await T.clickActor(quit);
         return open && await T.until(() => !tray()._hidden().some(i => i.indicator._indicator?.id === 'win11-test-app')) || [open, !!quit];
     },
+    'a long menu of a hidden icon stays clear of the others': async () => {
+        const names = [1, 2, 3, 4, 5, 6, 7].map(n => `win11-test-${n}`), {_overflow: flyout} = tray();
+        const items = () => tray()._hidden().filter(i => names.includes(i.indicator._indicator?.id)).map(i => i.indicator);
+        const apps = names.map(n => Gio.Subprocess.new(['python3', `${here}/trayicon.py`, n, '13'], Gio.SubprocessFlags.NONE));
+        const all = await T.until(() => items().length === names.length, 8000);
+        await T.wait(700);
+        await T.clickActor(tray()._chevron);
+        await T.until(() => flyout.isOpen && items().every(i => i.mapped)); await T.wait(300);
+        const bad = [], rows = new Set();
+        for (const indicator of items()) {
+            await T.clickActor(indicator);
+            await T.until(() => indicator.menu.isOpen && indicator.menu._getMenuItems().length === 13); await T.wait(350);
+            const [x, y, w, h] = T.box(indicator.menu.box), [fx, fy] = T.box(flyout.box), [ix, iy, iw, ih] = T.box(indicator);
+            rows.add(iy);
+            if (y + h > fy || fy - y - h > 24 || ix + iw / 2 < x || ix + iw / 2 > x + w || y < 0 || ih !== 36)
+                bad.push([[x, y, w, h], [fx, fy], [ix, iy, iw, ih]]);
+            if (rows.size === 2 && !bad.shot) bad.shot = await T.shot('trayicon-second-row') ?? true;
+            await T.key('Escape'); await T.until(() => !indicator.menu.isOpen); await T.wait(150);
+            if (!flyout.isOpen) { await T.clickActor(tray()._chevron); await T.wait(400); }
+        }
+        apps.forEach(a => a.force_exit());
+        const gone = await T.until(() => !items().length, 5000);
+        if (flyout.isOpen) await T.key('Escape');
+        return all && gone && rows.size >= 2 && !bad.length || [all, gone, rows.size, ...bad];
+    },
     'app badge and progress': async () => {
         await T.key('Escape');
         await T.openApp(files);

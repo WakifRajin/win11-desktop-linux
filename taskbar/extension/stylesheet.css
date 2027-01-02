@@ -110,6 +110,8 @@
 .win11-drag-tip { spacing: 7px; }
 
 .win11-overflow { padding: 6px; }
+/* GNOME's buttons are only as high as what is in them, whatever they are told. */
+.win11-overflow-row { height: 40px; }
 
 /* -- menus -- */
 .win11-menu { padding: 4px; min-width: 210px; max-width: 340px; }

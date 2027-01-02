@@ -283,6 +283,8 @@ export class Takeover {
             // Opened from a keyboard shortcut while tucked away: use the arrow.
             if (!indicator.mapped)
                 menu._boxPointer?.setPosition(this._host.tray.anchor, 0.5);
+            else if (this._host.tray.isHidden(indicator))
+                menu._boxPointer?.setPosition(this._host.tray.above(indicator), 0.5);
             this._fit(menu);
             riseBehind(this._host.currentBar(), menu.actor);
             if (menu.box)

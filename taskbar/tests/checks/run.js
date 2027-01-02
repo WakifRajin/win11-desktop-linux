@@ -7,6 +7,11 @@ GLib.mkdir_with_parents(work, 0o755);
 const put = (name, text, mode) => { const f = `${work}/${name}`; GLib.file_set_contents(f, text); GLib.chmod(f, mode); return f; };
 const program = put('tell it', `#!/bin/sh\necho "$PWD|$@" > "${said}"\n`, 0o755);
 put('notes.txt', 'text', 0o644);
+const settingsApp = () => Shell.AppSystem.get_default().lookup_app('win11-settings.desktop');
+if (!settingsApp()) {       // as where nothing is installed
+    GLib.mkdir_with_parents(`${home}/.local/share/applications`, 0o755);
+    GLib.file_set_contents(`${home}/.local/share/applications/win11-settings.desktop`, `[Desktop Entry]\nType=Application\nName=Settings\nExec="${GLib.getenv('WIN11_EXPLORER').replace('file-explorer/file-explorer', 'settings/settings')}" %u\n`);
+}
 await T.until(() => !Main.overview.visible);
 await T.wait(800);
 global.settings.set_strv('command-history', ['calc', `${home}/nothing`, 'cmd']);
@@ -92,6 +97,7 @@ const result = await T.checks({
         return gone && a === `"${work}/notes.txt"` || [gone, a];
     },
     'names of Windows open what does the same': async () => {
+        await T.until(settingsApp, 12000);
         const names = () => global.display.list_all_windows().map(w => w.get_wm_class()).sort(), bad = [];
         for (const [name, wanted] of [['ms-settings:display', /settings/i], ['taskmgr', /task.?manager/i]]) {
             const before = names().length, r = run(name);

@@ -68,7 +68,8 @@ def entries():
         out = [Entry(p, None, catalog.PAGES[p][0], catalog.WORDS.get(p, "")) for p in catalog.PAGES]
         pages = {e.shown.casefold(): e for e in out}
         with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "rows.json"), encoding="utf-8") as f:
-            every = {(p, t.casefold()): (t, text, heading) for p, t, text, heading in json.load(f)}
+            rows = [(p, catalog.here(p, t), text, catalog.here(p, heading) or "") for p, t, text, heading in json.load(f)]
+        every = {(p, t.casefold()): (t, text, heading) for p, t, text, heading in rows if t}
         lacking = {t for t in catalog.NEWER} - {t for _, t, _ in catalog.items()}
         for page, title, more in catalog.items():
             _, text, heading = every.pop((page, catalog.ROWS.get(title, title).casefold()), ("", "", ""))

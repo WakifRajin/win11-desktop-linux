@@ -19,10 +19,14 @@ from PyQt5.QtGui import QImage
 from PyQt5.QtWidgets import QWidget
 
 import make_index
-from winsettings import audio, cards, catalog, controls, displays, finding, looks, manager, net, packages, startup, system, updates, widgets
+from winsettings import audio, cards, catalog, controls, displays, finding, looks, machine, manager, net, packages, startup, system, updates, widgets
 from winsettings.app import create_app
 from winsettings.controls import DropButton, Row, Slider, Switch
 from winsettings.system import BACKGROUND, INTERFACE, NOTIFICATIONS, POWER, SCREENSAVER, G
+
+
+if os.environ.get("WIN11_TEST_NO_BATTERY"):
+    machine.is_laptop = lambda: False
 
 
 def pump(ms=30):
@@ -326,6 +330,15 @@ class Pages(unittest.TestCase):
             if not any(r.a.text().casefold() == title.casefold() for r in p.sheet.findChildren(Row)):
                 missing.append((page, title))
         self.assertEqual([m for m in missing if m[1] not in optional], [])
+
+    def test_no_battery(self):
+        """A PC without a battery has other names in Power, and no settings of a battery."""
+        if machine.is_laptop():
+            self.skipTest("this has a battery")
+        self.assertEqual(finding.search("screen and sleep")[0][:2], ("power", "Screen and sleep"))
+        self.assertIn("Power button", [r for _, r, _ in finding.search("lid")])
+        found = {r for p, r, _ in finding.search("battery", 200) if p == "power" and r}
+        self.assertFalse(found & {"Battery percentage", "Energy saver", "Always use energy saver", "Limit charging to protect the battery"}, found)
 
     def test_every_setting_is_found(self):
         """Whatever a page shows is found by its name, in Settings and in Start. If this fails, run make_index.py."""

@@ -5,6 +5,8 @@ out="$(mktemp -d)"; trap 'rm -rf "$out"' EXIT
 pids=(); names=()
 part() { local name="$1"; shift; "$@" >"$out/$name.log" 2>&1 & pids+=($!); names+=("$name"); }
 part tests python3 test_settings.py
+# On a PC without a battery some rows have other names.
+part no-battery env WIN11_TEST_NO_BATTERY=1 python3 test_settings.py
 part network python3 test_network.py
 part devices python3 test_devices.py
 part display python3 test_display_sound.py

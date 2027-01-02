@@ -1,4 +1,5 @@
 """Which pages there are, how they hang together, and what the search finds."""
+from . import machine
 
 # id: (title, parent, module, class)
 PAGES = {
@@ -405,11 +406,25 @@ ROWS = {"Share this network with a QR code": "Show available networks", "Screen,
 NEWER = {"Eye breaks": "org.gnome.desktop.break-reminders", "Movement breaks": "org.gnome.desktop.break-reminders", "Daily screen time limit": "org.gnome.desktop.screen-time-limits"}
 
 
+# What the rows of Power are called on a PC without a battery; None where there is no such row.
+NO_BATTERY = {"Screen, sleep & lid": "Screen and sleep", "Screen, sleep & lid timeouts": "Screen and sleep", "Lid & power button controls": "Power button",
+              "When plugged in, make my device sleep after": "Make my device sleep after", "When plugged in, when that time is up": "When that time is up",
+              **dict.fromkeys(("On battery power, make my device sleep after", "On battery power, when that time is up", "On battery, closing the lid will make my PC",
+                               "When plugged in, closing the lid will make my PC", "With an external display or dock, closing the lid will make my PC", "Battery percentage", "Energy saver",
+                               "Always use energy saver", "Turn energy saver on automatically when the battery is low", "Limit charging to protect the battery", "When the battery is critically low"))}
+
+
+def here(page, title):
+    """What a row is called on this computer, or None when it has no such row."""
+    return NO_BATTERY.get(title, title) if page == "power" and not machine.is_laptop() else title
+
+
 def items():
-    """ITEMS without what this version of GNOME lacks."""
+    """ITEMS without what this computer or this version of GNOME lacks."""
     from gi.repository import Gio
     source = Gio.SettingsSchemaSource.get_default()
-    return [x for x in ITEMS if x[1] not in NEWER or (source and source.lookup(NEWER[x[1]], True))]
+    found = [(p, here(p, t), more) for p, t, more in ITEMS if t not in NEWER or (source and source.lookup(NEWER[t], True))]
+    return [x for x in found if x[1]]
 
 
 def resolve(name):

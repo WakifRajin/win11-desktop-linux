@@ -13,7 +13,10 @@ if os.environ.get("PICK_BUS") != "1":       # a session bus of its own
                       QT_QPA_PLATFORM="offscreen", PICK_BUS="1", PICK_BASE=BASE, GSETTINGS_BACKEND="memory", XDG_CURRENT_DESKTOP="ubuntu:GNOME", GIO_USE_VFS="local")
     os.makedirs(BASE + "/run", 0o700)
     code = subprocess.run(["dbus-run-session", "--", sys.executable, *sys.argv]).returncode
-    shutil.rmtree(BASE, ignore_errors=True)
+    try:
+        shutil.rmtree(BASE, ignore_errors=True)
+    except OSError:         # the mount of the document portal is just closing
+        pass
     sys.exit(code)
 shutil.rmtree(BASE)
 BASE = os.environ["PICK_BASE"]

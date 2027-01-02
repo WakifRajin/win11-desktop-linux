@@ -272,10 +272,10 @@ def take_down():
             os.rmdir(os.path.dirname(drop_in()))
         except OSError:
             pass
-    if os.path.isdir(folder()):
-        for name in os.listdir(folder()):
-            os.unlink(os.path.join(folder(), name))
-        os.rmdir(folder())
+    for _ in range(3):      # a File Explorer that is just starting may still put something there
+        if not os.path.isdir(folder()):
+            break
+        shutil.rmtree(folder(), ignore_errors=True)
     return gone
 
 

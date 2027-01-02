@@ -322,10 +322,9 @@ class SetUp(unittest.TestCase):
         """Real xdg-desktop-portal: ours is used, and without ours it takes the next."""
         portal.set_up()
         env = {**os.environ, "XDG_DESKTOP_PORTAL_DIR": portal.folder(), "G_MESSAGES_DEBUG": "all"}
-        for gone in (False, True):
-            if gone:
-                os.unlink(portal.folder() + f"/{portal.SHORT}.portal")
-                os.symlink("/nowhere", portal.folder() + f"/{portal.SHORT}.portal")
+        ours = portal.folder() + f"/{portal.SHORT}.portal"
+
+        def chosen():
             with tempfile.TemporaryFile("w+", dir=BASE) as log:
                 p = subprocess.Popen([next(p for p in PORTALS if os.path.exists(p)), "-r", "-v"], env=env, stdout=log, stderr=log)
                 text = ""
@@ -338,8 +337,17 @@ class SetUp(unittest.TestCase):
                 p.terminate()
                 p.wait()
             lines = [li for li in text.splitlines() if "FileChooser" in li]
-            used = next((li for li in lines if li.lower().find("using ") >= 0), "")
-            self.assertEqual(portal.SHORT in used, not gone, "\n".join(lines) or text[-1500:])
+            return next((li for li in lines if li.lower().find("using ") >= 0), ""), "\n".join(lines) or text[-1500:]
+
+        used, said = chosen()
+        self.assertIn(portal.SHORT, used, said)
+        for _ in range(5):      # the first run may have started File Explorer, which mends the link when it is there
+            os.path.lexists(ours) and os.unlink(ours)
+            os.symlink("/nowhere", ours)
+            used, said = chosen()
+            if portal.SHORT not in used:
+                break
+        self.assertNotIn(portal.SHORT, used, said)
 
 
 if __name__ == "__main__":

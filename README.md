@@ -267,7 +267,7 @@ Settings you changed stay as you set them. If you changed what the lid or the po
 | <kbd>Super</kbd>+<kbd>X</kbd> | System tools menu |
 | <kbd>Super</kbd>+<kbd>A</kbd> | Quick settings |
 | <kbd>Super</kbd>+<kbd>N</kbd> | Notifications and the calendar |
-| <kbd>Super</kbd>+<kbd>R</kbd> | Run a command |
+| <kbd>Super</kbd>+<kbd>R</kbd> | Run: type a program, folder, document or address. Knows names such as `cmd`, `calc`, `taskmgr`, `%temp%` and `ms-settings:display`; <kbd>Ctrl</kbd>+<kbd>Enter</kbd> runs it in a terminal |
 | <kbd>Super</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> | Take a screenshot of a part of the screen |
 | <kbd>Super</kbd>+<kbd>D</kbd> | Show the desktop, and back |
 | <kbd>Super</kbd>+<kbd>M</kbd> / <kbd>Super</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd> | Minimize all windows / bring them back |

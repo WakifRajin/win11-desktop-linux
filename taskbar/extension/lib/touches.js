@@ -142,7 +142,7 @@ export class Touches {
         });
         bind('open-search', NORMAL | POPUP, () => this._host.start.toggleFrom(bar(), {search: true}));
         bind('open-start-menu', NORMAL, () => bar() && showStartContextMenu(this._host, bar().startButton, this._host.start));
-        bind('open-run', NORMAL, () => Main.openRunDialog());
+        bind('open-run', NORMAL, () => this._host.run.open());
         bind('open-snip', NORMAL | POPUP, () => Main.screenshotUI.open().catch(logError));
     }
 

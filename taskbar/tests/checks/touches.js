@@ -54,7 +54,7 @@ const result = await T.checks({
     'Super+N': async () => { await press('Super_L', 'n'); const open = area.dateMenu.menu.isOpen; await press('Super_L', 'n'); return open && !area.dateMenu.menu.isOpen || [open, area.dateMenu.menu.isOpen]; },
     'Super+S': async () => { await press('Super_L', 's'); const open = T.bar.start.isOpen; await press('Super_L', 's'); return open && !T.bar.start.isOpen || [open, T.bar.start.isOpen]; },
     'Super+X': async () => { const n = Main.modalCount; await press('Super_L', 'x'); const more = Main.modalCount; await T.key('Escape'); await T.wait(400); return more > n && Main.modalCount === n || [n, more, Main.modalCount]; },
-    'Super+R': async () => { await press('Super_L', 'r'); const open = Main.runDialog?.state; await T.key('Escape'); await T.wait(400); return [0, 2].includes(open) || open; },
+    'Super+R': async () => { await press('Super_L', 'r'); const open = T.bar.run.box?.isOpen; await T.key('Escape'); await T.wait(400); return open && !T.bar.run.box.isOpen || open; },
     'Super+Shift+S': async () => { await press('Super_L', 'Shift_L', 's'); await T.wait(500); const open = Main.screenshotUI.visible; await T.key('Escape'); await T.wait(500); return open && !Main.screenshotUI.visible || open; },
     'Start only opens for Super alone': () => !T.bar.start.isOpen,
     'GNOME keeps its other keys': () => free('org.gnome.shell.keybindings', 'toggle-message-tray') === '<Super>v' || free('org.gnome.shell.keybindings', 'toggle-message-tray'),

@@ -18,6 +18,7 @@ const TERMINALS = ['terminator.desktop', 'org.gnome.Ptyxis.desktop', 'org.gnome.
 const TASK_MANAGERS = ['win11-task-manager.desktop', 'org.gnome.SystemMonitor.desktop'];
 
 export const lookup = id => Shell.AppSystem.get_default().lookup_app(id);
+export const terminalApp = () => TERMINALS.map(id => lookup(id)).find(Boolean) ?? null;
 export const taskManager = () => TASK_MANAGERS.find(id => lookup(id));
 
 export const SETTINGS = 'org.gnome.Settings.desktop', SETTINGS_APP = 'win11-settings.desktop';
@@ -193,7 +194,7 @@ export function showStartContextMenu(host, source, start) {
     entry('Settings', host.icon('settings-symbolic'), 'org.gnome.Settings.desktop');
     menu.add('File Explorer', 'folder-symbolic', () => openFileManager());
     menu.add('Search', host.icon('search-symbolic'), () => start.open({search: true}));
-    menu.add('Run', 'system-run-symbolic', () => Main.openRunDialog());
+    menu.add('Run', 'system-run-symbolic', () => host.run.open());
     menu.addSeparator();
     addPowerItems(menu.addSubMenu('Shut down or sign out', 'system-shutdown-symbolic'), () => menu.close());
     menu.add('Desktop', 'user-desktop-symbolic', () => host.desktop.toggle());

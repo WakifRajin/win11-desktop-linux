@@ -26,7 +26,7 @@ const actions = {
     'Alt+Tab': altTab,
     'Super+Tab': async () => { await T.key('Super_L', 'Tab'); const ok = await T.until(() => T.bar.switching.taskView.views?.length, 2000); await T.wait(500); await T.key('Escape'); await T.wait(600); return !!ok; },
     'Super+X': async () => { await T.key('Super_L', 'x'); await T.wait(500); const ok = !!T.bar.flyouts.activeMenu && T.bar.flyouts.activeMenu !== start; await T.key('Escape'); await T.wait(400); return ok; },
-    'Super+R': async () => { await T.key('Super_L', 'r'); await T.wait(400); const s = Main.runDialog?.state; await T.key('Escape'); await T.wait(500); return [0, 2].includes(s) || s; },
+    'Super+R': async () => { await T.key('Super_L', 'r'); await T.wait(400); const s = T.bar.run.box?.isOpen; await T.key('Escape'); await T.wait(500); return s && !T.bar.run.box.isOpen || s; },
     'Super+A': async () => { await T.key('Super_L', 'a'); await T.wait(400); const ok = area.quickSettings.menu.isOpen; await T.key('Escape'); await T.wait(400); return ok; },
     'Super+Shift+S': async () => { await T.key('Super_L', 'Shift_L', 's'); await T.wait(800); const ok = Main.screenshotUI.visible; await T.key('Escape'); await T.wait(600); return ok; },
 };

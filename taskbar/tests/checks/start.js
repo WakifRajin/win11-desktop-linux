@@ -54,7 +54,11 @@ return T.checks({
         const [x, , w] = T.box(start.box);
         return Math.abs(x + w / 2 - global.stage.width / 2) < 3 || [x, w];
     },
-    'pinned tiles are there': () => start._pinnedGrid.get_children().length >= 12 || start._pinnedGrid.get_children().length,
+    'pinned tiles are there': async () => {
+        const {getAppFavorites} = await import('resource:///org/gnome/shell/ui/appFavorites.js');
+        const count = start._pinnedGrid.get_children().length, pins = getAppFavorites().getFavorites().length;
+        return count > 0 && count >= Math.min(12, pins) || [count, pins];
+    },
     'second click closes it': async () => {
         await T.clickActor(bar.startButton);
         return await T.until(() => !start.isOpen);

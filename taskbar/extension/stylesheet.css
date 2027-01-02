@@ -451,7 +451,7 @@
 .win11-native .win11-agenda-time, .win11-native .win11-agenda-note { font-size: 11px; font-weight: normal; }
 .win11-native .win11-agenda-none { font-size: 13px; }
 .win11-native .win11-agenda-form { spacing: 6px; }
-.win11-native .win11-agenda-line { spacing: 5px; }
+.win11-native .win11-agenda-line { spacing: 5px; min-height: 28px; }
 .win11-native .win11-agenda-note { padding: 0 4px; }
 .win11-native .win11-agenda-add { width: 28px; height: 24px; border-radius: 5px; }
 .win11-native .win11-agenda-button { border-radius: 5px; padding: 4px 11px; font-size: 12px; font-weight: normal; }
@@ -490,6 +490,12 @@
 .win11-light.win11-native .win11-agenda-whole:checked, .win11-light.win11-native .win11-agenda-save { background-color: #0067c0; color: #ffffff; }
 .win11-dark.win11-native .win11-agenda-whole:checked:focus, .win11-dark.win11-native .win11-agenda-save:focus { box-shadow: inset 0 0 0 2px #ffffff; }
 .win11-light.win11-native .win11-agenda-whole:checked:focus, .win11-light.win11-native .win11-agenda-save:focus { box-shadow: inset 0 0 0 2px #1a1a1a; }
+.win11-dark.win11-native .win11-agenda-delete.sure { background-color: #ff99a4; color: #000000; }
+.win11-light.win11-native .win11-agenda-delete.sure { background-color: #c42b1c; color: #ffffff; }
+.win11-dark.win11-native .win11-agenda-delete.sure:hover { background-color: #f0919b; }
+.win11-light.win11-native .win11-agenda-delete.sure:hover { background-color: #b52a1c; }
+.win11-dark.win11-native .win11-agenda-delete:insensitive { color: #8a8a8a; }
+.win11-light.win11-native .win11-agenda-delete:insensitive { color: #8a8a8a; }
 .win11-dark.win11-native .win11-agenda-save:insensitive { background-color: rgba(255,255,255,0.08); color: #8a8a8a; }
 .win11-light.win11-native .win11-agenda-save:insensitive { background-color: rgba(0,0,0,0.08); color: #8a8a8a; }
 .win11-dark.win11-native .win11-agenda-entry { background-color: rgba(0,0,0,0.25) !important; border-color: rgba(255,255,255,0.16) !important; color: #ffffff !important; selection-background-color: #0067c0; selected-color: #ffffff; caret-color: #ffffff; }

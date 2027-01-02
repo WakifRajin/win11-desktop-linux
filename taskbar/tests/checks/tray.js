@@ -24,6 +24,8 @@ const list = {
     'calendar opens above the bar': () => opens(dateMenu),
     'clock shows time and date': () => /\d+:\d\d/.test(tray._clock._time.text) && /\d+\/\d+\/\d+/.test(tray._clock._date.text) || [tray._clock._time.text, tray._clock._date.text],
     'chevron opens the hidden icons': async () => {
+        if (!tray._hidden().length)     // nothing to open, as on a new system
+            return !tray._chevron.visible || 'an arrow for nothing';
         await T.clickActor(tray._chevron);
         const open = await T.until(() => tray._overflow.isOpen);
         const [x, y, w, h] = T.box(tray._overflow.box);

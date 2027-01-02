@@ -201,6 +201,10 @@ return T.checks({
         await T.clickActor(day(other));
         const row = a._rows.get_first_child(), marked = row.has_style_class_name('opens');
         await T.clickActor(row);
+        await T.until(() => a._opens.mapped && a._event?.read, 12000);
+        await T.wait(200);
+        await T.shot(`events-edit-${label}`);
+        await T.clickActor(a._opens);
         const once = launched.length === 1 && await T.until(() => !menu.isOpen, 2000);
         a._calendar = null;
         a._ask = () => Promise.resolve({error: 'hidden', calendar: 'Personal'});

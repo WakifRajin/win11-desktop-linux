@@ -10,6 +10,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import time
 import types
 import unittest
 from pathlib import Path
@@ -117,7 +118,11 @@ class Helper(Temporary):
         home.mkdir(mode=0o700)
         gpg = ["gpg", "--homedir", str(home), "--batch", "--quiet", "--passphrase", ""]
         self.addCleanup(subprocess.run, ["gpgconf", "--homedir", str(home), "--kill", "all"], check=False)
-        made = subprocess.run([*gpg, "--quick-gen-key", who, "ed25519", "sign", "never"], check=False, capture_output=True, text=True)
+        for _ in range(5):      # its agent is not always up in time
+            made = subprocess.run([*gpg, "--quick-gen-key", who, "ed25519", "sign", "never"], check=False, capture_output=True, text=True)
+            if not made.returncode:
+                break
+            time.sleep(1)
         self.assertEqual(made.returncode, 0, made.stderr)
         for f in files:
             subprocess.run([*gpg, "--yes", "--output", f"{f}.sig", "--detach-sign", str(f)], check=True, capture_output=True)

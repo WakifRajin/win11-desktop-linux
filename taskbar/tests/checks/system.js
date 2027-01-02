@@ -38,9 +38,11 @@ return T.checks({
             Object.keys(statusArea);
     },
     'and its menu opens': async () => {
+        await T.wait(500);      // it may still be made anew while the app tells about itself
         const {indicator} = tray()._hidden().find(i => i.indicator._indicator?.id === 'win11-test-app');
         await T.clickActor(tray()._chevron);
-        await T.until(() => indicator.mapped);
+        if (!await T.until(() => indicator.mapped && T.center(indicator).every(Number.isFinite)))
+            return [tray()._overflow.isOpen, indicator.mapped, T.center(indicator), T.center(tray()._chevron), tray()._hidden().some(i => i.indicator === indicator)];
         await T.wait(300);
         await T.clickActor(indicator);
         const open = await T.until(() => indicator.menu.isOpen && !indicator.menu.isEmpty());

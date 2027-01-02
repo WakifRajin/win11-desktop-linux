@@ -261,6 +261,7 @@ export default class Win11LockScreen extends Extension {
                 send.connect('clicked', () => prompt._entry.clutter_text.activate());
                 row.insert_child_above(send, beside);
                 if (prompt._entryArea) {
+                    beside.set({y_expand: false, y_align: Clutter.ActorAlign.CENTER});      // as high as the arrow
                     ['visible', 'opacity'].forEach(p => beside.bind_property(p, send, p, GObject.BindingFlags.SYNC_CREATE));
                     prompt._nextButton?.set({scale_x: 0, scale_y: 0, reactive: false});
                 }

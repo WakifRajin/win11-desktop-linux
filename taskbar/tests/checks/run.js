@@ -16,7 +16,7 @@ const type = async t => { entry().text = t; await T.wait(150); };
 const enter = async () => { await T.key('Return'); await T.wait(300); };
 const area = Main.layoutManager.getWorkAreaForMonitor(Main.layoutManager.primaryIndex);
 const opens = []; // what would be opened, without opening it
-const launch = Gio.AppInfo.launch_default_for_uri;
+const launch = Gio.AppInfo.launch_default_for_uri, browser = !!Gio.AppInfo.get_default_for_uri_scheme('https');
 const uris = async t => { opens.length = 0; Gio.AppInfo.launch_default_for_uri = uri => (opens.push(uri), true); try { const r = run(t); return [r, ...opens].join(' '); } catch (e) { return e.message; } finally { Gio.AppInfo.launch_default_for_uri = launch; } };
 const is = async (t, uri) => { const r = await uris(t); return r === `true ${uri}` || [t, r]; };
 const result = await T.checks({
@@ -70,8 +70,9 @@ const result = await T.checks({
     'folders': async () => { const r = [await is('~', `file://${home}`), await is('.', `file://${home}`), await is('explorer ~', `file://${home}`), await is('explorer.exe "~/run tests"', `file://${home}/run%20tests`)]; return r.every(x => x === true) || r; },
     'with spaces, quoted or not': async () => { const uri = Gio.File.new_for_path(`${work}/notes.txt`).get_uri(), r = [await is(`${work}/notes.txt`, uri), await is(`"${work}/notes.txt"`, uri), await is('run tests/notes.txt', uri), await is('~/run tests/notes.txt', uri)]; return r.every(x => x === true) || r; },
     'words of Windows for folders': async () => { const r = [await is('%temp%', `file://${GLib.get_tmp_dir()}`), await is('%USERPROFILE%', `file://${home}`), await is('shell:startup', `file://${GLib.get_user_config_dir()}/autostart`), await is('shell:RecycleBinFolder', 'trash:///'), await is('\\\\server\\my share', 'smb://server/my%20share')]; return r.every(x => x === true) || r; },
-    'addresses': async () => { const r = [await is('www.example.org', 'https://www.example.org'), await is('github.com/some/thing', 'https://github.com/some/thing'), await is('https://example.org/?a=b', 'https://example.org/?a=b')]; return r.every(x => x === true || /No application|not find/i.test(x)) || r; },
-    'a wrong name is no address': () => !run('notes-that-are-gone.txt') && !run('C:\\Windows') && !run('shell:nonsense') && !run('/no/such/file') && !run('nothing:here'),
+    'addresses': async () => { const r = [await is('www.example.org', 'https://www.example.org'), await is('github.com/some/thing', 'https://github.com/some/thing'), await is('https://example.org/?a=b', 'https://example.org/?a=b')]; return r.every(x => browser ? x === true : /no app to open “https”/.test(x)) || r; },
+    'a wrong name is no address': () => !run('notes-that-are-gone.txt') && !run('C:\\Windows') && !run('shell:nonsense') && !run('/no/such/file'),
+    'an address nothing is made for': async () => { const r = await uris('nothing:here'); return /no app to open “nothing”/.test(r) || r; },
     'Browse takes the file that is chosen': async () => {
         const name = 'org.freedesktop.portal.Desktop', bus = Gio.DBus.session, uri = Gio.File.new_for_path(`${work}/notes.txt`).get_uri();
         const portal = Gio.DBusExportedObject.wrapJSObject('<node><interface name="org.freedesktop.portal.FileChooser"><method name="OpenFile"><arg type="s" direction="in"/><arg type="s" direction="in"/><arg type="a{sv}" direction="in"/><arg type="o" direction="out"/></method></interface></node>', {

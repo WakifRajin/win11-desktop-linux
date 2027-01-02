@@ -108,7 +108,12 @@ function expand(text) {
     return text.replace(/%(\w+)%/g, (all, name) => own[name.toLowerCase()] ?? GLib.getenv(name) ?? all);
 }
 
-const openUri = uri => Gio.AppInfo.launch_default_for_uri(uri, global.create_app_launch_context(0, -1));
+function openUri(uri) {
+    const scheme = uri.split(':')[0];
+    if (!Gio.AppInfo.get_default_for_uri_scheme(scheme) && !Gio.Vfs.get_default().get_supported_uri_schemes().includes(scheme))
+        throw new Error(`There is no app to open “${scheme}” addresses with. Install one, and then try again.`);
+    Gio.AppInfo.launch_default_for_uri(uri, global.create_app_launch_context(0, -1));
+}
 
 // Another window, as Run does not go back to the one that is there.
 function fresh(app) {
@@ -168,8 +173,6 @@ export function run(input, {terminal: wanted = false} = {}) {
         return true;
     }
     if (scheme && !exists(bare)) {
-        if (!Gio.AppInfo.get_default_for_uri_scheme(scheme) && !Gio.Vfs.get_default().get_supported_uri_schemes().includes(scheme))
-            return false;
         openUri(bare);
         return true;
     }

@@ -3,8 +3,7 @@ const uuid = 'win11-taskbar@azwad.local', {dateMenu} = Main.panel.statusArea, li
 const St = (await import('gi://St')).default;
 const label = GLib.getenv('WIN11_TEST_LIGHT') ? 'light' : 'dark';
 const {interfaceSettings} = T.bar.theme, {menu} = dateMenu;
-if (label === 'light')
-    interfaceSettings.set_string('color-scheme', 'default');
+interfaceSettings.set_string('color-scheme', label === 'light' ? 'default' : 'prefer-dark');
 await T.until(() => !Main.overview.visible);
 await T.wait(1500);
 const clear = async () => { Main.messageTray.getSources().forEach(s => s.destroy()); await T.wait(400); };

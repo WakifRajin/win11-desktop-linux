@@ -8,9 +8,9 @@ base=${WIN11_TEST_BASE:-${TMPDIR:-/tmp}/win11-all}
 one=(accent acrylic appmenus bar bughunt calendar calendarback calendarchange calendarevents clipboard corner dragout dragmore failsafe
      givesback lightlook lock lockscreen lockscreen2 lockscreen3 oldapps opensettings osd othermenu plain polish quick quickedit quickmore
      settings signs snap snapmore stackedge start startapps startkeys startlight startrecent startscroll system taskview touches tray
-     update warmup wifi worldclocks)
+     update warmup worldclocks)        # not wifi, which needs networks around it
 two=(displays dragtwo snip)        # with two displays
-export TEST_NEW=1 EVAL_TIMEOUT=${EVAL_TIMEOUT:-180}
+export WIN11_TEST_PICTURE=$(realpath "$here/../../docs/screenshots/taskbar/calendar-dark.png") TEST_NEW=1 EVAL_TIMEOUT=${EVAL_TIMEOUT:-180}
 
 # Nothing but lines that are fine, and at least one of them.
 fine() {

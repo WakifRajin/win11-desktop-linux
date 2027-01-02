@@ -113,6 +113,7 @@ X
     setsid dbus-daemon --config-file="$RUN/system-bus.conf" --nofork > "$RUN/proxy.log" 2>&1 < /dev/null &
     fi
     echo $! >> "$RUN/pids"
+    [ -S /run/dbus/system_bus_socket ] || { wait_for '[ -S "$RUN/run/system-bus" ]' 40; setsid python3 "$here/systembus.py" > "$RUN/systembus.log" 2>&1 < /dev/null & echo $! >> "$RUN/pids"; }
     setsid dbus-daemon --config-file="$RUN/bus.conf" --nofork > "$RUN/bus.log" 2>&1 < /dev/null &
     echo $! >> "$RUN/pids"
     wait_for '[ -S "$RUN/run/bus" ] && [ -S "$RUN/run/system-bus" ]' 40 || { echo "bus did not start"; exit 1; }
@@ -191,7 +192,7 @@ P
     elif [ -n "${TEST_X11:-}" ]; then     # an X11 session on this display, e.g. a rootful Xwayland
         DISPLAY=$TEST_X11 XDG_SESSION_TYPE=x11 setsid "${gdb[@]}" gnome-shell --x11 --mode=ubuntu > "$RUN/shell.log" 2>&1 < /dev/null &
     else
-    setsid "${gdb[@]}" gnome-shell --headless --wayland-display=wayland-test "${vm[@]}" --mode=ubuntu > "$RUN/shell.log" 2>&1 < /dev/null &
+    setsid "${gdb[@]}" gnome-shell --headless --force-animations --wayland-display=wayland-test "${vm[@]}" --mode=ubuntu > "$RUN/shell.log" 2>&1 < /dev/null &
     fi
     echo $! >> "$RUN/pids"
     if [ -n "${TEST_OFF:-}" ]; then     # nothing can be asked of it yet: the test driver is off too

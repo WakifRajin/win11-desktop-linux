@@ -590,9 +590,18 @@ export class QuickPanel {
             });
             scroll.destroy();
         });
-        menu.connectObject('open-state-changed', (_m, open) => this._turnPage(menu, open), this);
+        // After GNOME's own part. Its signal comes before that since 51, which then sets a height of its own.
+        for (const name of ['open', 'close']) {
+            menu[name] = (...args) => {
+                const was = menu.isOpen, said = Object.getPrototypeOf(menu)[name].apply(menu, args);
+                if (menu.isOpen !== was)
+                    this._turnPage(menu, menu.isOpen);
+                return said;
+            };
+        }
         undo.push(() => {
-            menu.disconnectObject(this);
+            delete menu.open;
+            delete menu.close;
             box.remove_all_transitions();
             box.set({translation_x: 0, opacity: 255});
             actor.remove_all_transitions();

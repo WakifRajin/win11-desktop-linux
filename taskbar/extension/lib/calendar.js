@@ -28,7 +28,7 @@ const placeIn = actor => [actor.get_parent(), children(actor.get_parent()).index
 // Windows names the month first in the US only. Other languages keep the order GNOME has for them.
 function longDate(date) {
     const [language] = GLib.get_language_names();
-    if (language === 'C' || language.startsWith('en_US') || language === 'en')
+    if (/^C(\.|$)/.test(language) || language.startsWith('en_US') || language === 'en')
         return date.format('%A, %B %-d');
     return language.startsWith('en') ? date.format('%A, %-d %B') : null;
 }

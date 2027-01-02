@@ -36,8 +36,8 @@ def load():
         import gi
         gi.require_version("ECal", "2.0")
         gi.require_version("EDataServer", "1.2")
-        gi.require_version("ICalGLib", "3.0")
-        from gi.repository import ECal, EDataServer, GLib, ICalGLib
+        from gi.repository import ECal, EDataServer, GLib
+        from gi.repository import ICalGLib      # the one ECal was made with: 3.0, or 4.0 since 2026
     except (ImportError, ValueError) as e:
         raise Problem("missing", text=str(e)) from e
 

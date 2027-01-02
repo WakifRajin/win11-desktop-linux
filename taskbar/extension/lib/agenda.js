@@ -94,7 +94,8 @@ export class Agenda {
             if (agenda.adding && event?.type() === Clutter.EventType.KEY_PRESS && event.get_key_symbol() === Clutter.KEY_Escape)
                 agenda.leave();
             else
-                Object.getPrototypeOf(this).close.apply(this, args);
+                return Object.getPrototypeOf(this).close.apply(this, args);
+            return false;
         };
         host.theme.interfaceSettings.connectObject('changed::clock-format', () => this._writeTimes(), this);
     }

@@ -411,7 +411,8 @@ ROWS = {"Share this network with a QR code": "Show available networks", "Screen,
 # Rows that only newer versions of GNOME have, with the settings they stand for.
 NEWER = {**dict.fromkeys(("Eye breaks", "Movement breaks", "Remind me every", "Length of a break", "Tell me shortly before a break", "Tell me when a break is overdue",
                           "Dim the screen during a break", "Lock the screen during a break"), "org.gnome.desktop.break-reminders"),
-         "Daily screen time limit": "org.gnome.desktop.screen-time-limits"}
+         "Daily screen time limit": "org.gnome.desktop.screen-time-limits",
+         "Lock when this PC goes to sleep": "org.gnome.desktop.screensaver ubuntu-lock-on-suspend"}         # only Ubuntu's can do without
 
 
 # What the rows of Power are called on a PC without a battery; None where there is no such row.
@@ -427,11 +428,18 @@ def here(page, title):
     return NO_BATTERY.get(title, title) if page == "power" and not machine.is_laptop() else title
 
 
+def _has(where):
+    """Whether this computer has a schema, or "schema key"."""
+    from gi.repository import Gio
+    name, _, key = where.partition(" ")
+    source = Gio.SettingsSchemaSource.get_default()
+    schema = source and source.lookup(name, True)
+    return bool(schema and (not key or schema.has_key(key)))
+
+
 def items():
     """ITEMS without what this computer or this version of GNOME lacks."""
-    from gi.repository import Gio
-    source = Gio.SettingsSchemaSource.get_default()
-    found = [(p, here(p, t), more) for p, t, more in ITEMS if t not in NEWER or (source and source.lookup(NEWER[t], True))]
+    found = [(p, here(p, t), more) for p, t, more in ITEMS if t not in NEWER or _has(NEWER[t])]
     return [x for x in found if x[1]]
 
 

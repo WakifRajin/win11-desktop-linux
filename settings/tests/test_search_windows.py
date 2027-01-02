@@ -114,6 +114,7 @@ class Search(unittest.TestCase):
     @unittest.skipUnless(indexing.index(), "no index here")
     def test_folders(self):
         s = indexing.index()
+        s.set(indexing.DEEP, ["&DOCUMENTS", "&MUSIC"])      # newer versions search the whole home folder from the start
         page = go("search")
         self.assertEqual(indexing.real("&MUSIC"), HOME + "/Music")
         self.assertIn("already", indexing.add(HOME + "/Music/Old"))

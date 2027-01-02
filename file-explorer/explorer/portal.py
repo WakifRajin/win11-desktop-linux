@@ -217,9 +217,10 @@ def write(path, content):
     except OSError:
         pass
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path + ".new", "w", encoding="utf-8") as f:
+    new = f"{path}.new{os.getpid()}"        # another File Explorer may be doing the same
+    with open(new, "w", encoding="utf-8") as f:
         f.write(content)
-    os.replace(path + ".new", path)
+    os.replace(new, path)
     return True
 
 

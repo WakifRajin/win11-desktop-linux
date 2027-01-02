@@ -326,6 +326,12 @@ ITEMS = [
     ("focus", "Session duration", "focus session timer concentrate quiet hours"),
     ("focus", "Eye breaks", "screen break reminder wellbeing"),
     ("focus", "Movement breaks", "stand up reminder wellbeing"),
+    ("focus", "Remind me every", "screen break reminder wellbeing"),
+    ("focus", "Length of a break", "screen break reminder wellbeing"),
+    ("focus", "Tell me shortly before a break", "screen break reminder wellbeing"),
+    ("focus", "Tell me when a break is overdue", "screen break reminder wellbeing"),
+    ("focus", "Dim the screen during a break", "screen break reminder wellbeing"),
+    ("focus", "Lock the screen during a break", "screen break reminder wellbeing"),
     ("focus", "Daily screen time limit", "wellbeing screen time"),
     ("power", "Lid & power button controls", "close lid power button hibernate"),
     ("power", "Limit charging to protect the battery", "charge threshold 80 battery health"),
@@ -403,7 +409,9 @@ ROWS = {"Share this network with a QR code": "Show available networks", "Screen,
         "24-hour clock": "Time format", "Keyboards": "Installed keyboards", "Flash the screen for alerts": "Flash the screen during audio notifications"}
 
 # Rows that only newer versions of GNOME have, with the settings they stand for.
-NEWER = {"Eye breaks": "org.gnome.desktop.break-reminders", "Movement breaks": "org.gnome.desktop.break-reminders", "Daily screen time limit": "org.gnome.desktop.screen-time-limits"}
+NEWER = {**dict.fromkeys(("Eye breaks", "Movement breaks", "Remind me every", "Length of a break", "Tell me shortly before a break", "Tell me when a break is overdue",
+                          "Dim the screen during a break", "Lock the screen during a break"), "org.gnome.desktop.break-reminders"),
+         "Daily screen time limit": "org.gnome.desktop.screen-time-limits"}
 
 
 # What the rows of Power are called on a PC without a battery; None where there is no such row.

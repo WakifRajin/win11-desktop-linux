@@ -8,7 +8,7 @@ import os
 import re
 import unicodedata
 
-from . import catalog
+from . import catalog, keys
 
 # Said along with what is really looked for.
 FILLER = set("a an the to of for in on off is are do i my me how where what can setting settings option options change set turn switch enable disable configure adjust manage".split())
@@ -71,6 +71,8 @@ def entries():
             rows = [(p, catalog.here(p, t), text, catalog.here(p, heading) or "") for p, t, text, heading in json.load(f)]
         every = {(p, t.casefold()): (t, text, heading) for p, t, text, heading in rows if t}
         lacking = {t for t in catalog.NEWER} - {t for _, t, _ in catalog.items()}
+        for title in keys.lacking():
+            every.pop(("shortcuts", title.casefold()), None)
         for page, title, more in catalog.items():
             _, text, heading = every.pop((page, catalog.ROWS.get(title, title).casefold()), ("", "", ""))
             every.pop((page, title.casefold()), None)

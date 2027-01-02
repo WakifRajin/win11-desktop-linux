@@ -71,7 +71,7 @@ GROUPS = (
         ("media", "terminal", "Open Terminal"), ("media", "home", "Open the home folder"), ("media", "www", "Open the web browser"),
         ("media", "email", "Open email"), ("media", "calculator", "Open Calculator"), ("media", "control-center", "Open the system settings"),
         ("media", "search", "Search"), ("media", "screensaver", "Lock this PC"), ("media", "logout", "Sign out"), ("media", "help", "Open help"),
-        ("media", "suspend", "Sleep"), ("media", "hibernate", "Hibernate"), ("media", "power", "Power button"), ("media", "battery-status", "Show the battery level"),
+        ("media", "reboot", "Restart"), ("media", "shutdown", "Shut down"), ("media", "suspend", "Sleep"), ("media", "hibernate", "Hibernate"), ("media", "power", "Power button"), ("media", "battery-status", "Show the battery level"),
         ("media", "rfkill", "Airplane mode"), ("media", "rfkill-bluetooth", "Turn Bluetooth on or off"), ("wayland", "restore-shortcuts", "Take shortcuts back from an app that holds them"))),
     ("Typing and displays", "keyboard", (
         ("wm", "switch-input-source", "Next keyboard layout"), ("wm", "switch-input-source-backward", "Previous keyboard layout"),
@@ -236,6 +236,12 @@ def actions():
         if found:
             out.append((group, icon, found))
     return out
+
+
+def lacking():
+    """Names of shortcuts that this version of GNOME does not have."""
+    lines = [x for _, _, lines in GROUPS for x in lines if x[0] != "bar"]
+    return {name for source, key, name in lines if not schema(source).has(key)} - {name for source, key, name in lines if schema(source).has(key)}
 
 
 def every():

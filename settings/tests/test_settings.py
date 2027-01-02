@@ -340,6 +340,14 @@ class Pages(unittest.TestCase):
         found = {r for p, r, _ in finding.search("battery", 200) if p == "power" and r}
         self.assertFalse(found & {"Battery percentage", "Energy saver", "Always use energy saver", "Limit charging to protect the battery"}, found)
 
+    def test_only_shortcuts_of_this_gnome(self):
+        """A shortcut that this version of GNOME lacks is on no page, and search does not offer it."""
+        from winsettings import keys
+        shown = {a.name for a in keys.every()}
+        for title in keys.lacking():
+            self.assertNotIn(title, shown)
+            self.assertFalse([r for p, r, _ in finding.search(title, 200) if p == "shortcuts" and r == title], title)
+
     def test_every_setting_is_found(self):
         """Whatever a page shows is found by its name, in Settings and in Start. If this fails, run make_index.py."""
         known = make_index.constants()

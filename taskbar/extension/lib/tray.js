@@ -288,7 +288,7 @@ export class Tray {
     // -- caps lock and num lock -------------------------------------------------
 
     _addLockKeys() {
-        const caps = new St.Icon({icon_name: 'keyboard-caps-lock-symbolic', style_class: 'system-status-icon', reactive: true, track_hover: true});
+        const caps = new St.Icon({gicon: this._host.icon('caps-lock-symbolic'), style_class: 'system-status-icon', reactive: true, track_hover: true});
         const num = new St.Icon({gicon: this._host.icon('num-lock-symbolic'), style_class: 'system-status-icon', reactive: true, track_hover: true});
         this._host.tooltips.attach(caps, 'Caps Lock is on');
         this._host.tooltips.attach(num, 'Num Lock is on');

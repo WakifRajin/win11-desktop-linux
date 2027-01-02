@@ -6,7 +6,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 most=3; [[ ${1:-} = -j ]] && { most=$2; shift 2; }
 base=${WIN11_TEST_BASE:-${TMPDIR:-/tmp}/win11-all}
 one=(accent acrylic appmenus bar bughunt calendar calendarback calendarchange calendarevents clipboard corner dragout dragmore failsafe
-     givesback lightlook lock lockscreen lockscreen2 lockscreen3 oldapps opensettings osd othermenu plain polish quick quickedit quickmore
+     givesback icons lightlook lock lockscreen lockscreen2 lockscreen3 oldapps opensettings osd othermenu plain polish quick quickedit quickmore
      settings signs snap snapmore stackedge start startapps startkeys startlight startrecent startscroll system taskview touches tray
      update warmup worldclocks)        # not wifi, which needs networks around it
 two=(displays dragtwo snip)        # with two displays

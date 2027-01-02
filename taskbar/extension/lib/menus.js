@@ -189,8 +189,8 @@ export function showStartContextMenu(host, source, start) {
     if (terminal)
         entry('Terminal', 'utilities-terminal-symbolic', terminal);
     menu.addSeparator();
-    entry('Task Manager', 'utilities-system-monitor-symbolic', taskManager() ?? '');
-    entry('Settings', 'emblem-system-symbolic', 'org.gnome.Settings.desktop');
+    entry('Task Manager', host.icon('activity-symbolic'), taskManager() ?? '');
+    entry('Settings', host.icon('settings-symbolic'), 'org.gnome.Settings.desktop');
     menu.add('File Explorer', 'folder-symbolic', () => openFileManager());
     menu.add('Search', host.icon('search-symbolic'), () => start.open({search: true}));
     menu.add('Run', 'system-run-symbolic', () => Main.openRunDialog());
@@ -205,8 +205,8 @@ export function showTaskbarMenu(host) {
     menu.add('Show the desktop', 'user-desktop-symbolic', () => host.desktop.toggle());
     const manager = taskManager();
     if (manager)
-        menu.add('Task Manager', 'utilities-system-monitor-symbolic', () => openApp(manager));
+        menu.add('Task Manager', host.icon('activity-symbolic'), () => openApp(manager));
     menu.addSeparator();
-    menu.add('Taskbar settings', 'emblem-system-symbolic', () => openSettings('taskbar') || host.openPreferences());
+    menu.add('Taskbar settings', host.icon('settings-symbolic'), () => openSettings('taskbar') || host.openPreferences());
     menu.popup();
 }

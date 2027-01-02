@@ -365,7 +365,7 @@ export class StartMenu extends Flyout {
         const shortcut = (icon, label, callback) => {
             const button = new St.Button({style_class: 'win11-footer-button', can_focus: true, track_hover: true,
                 accessible_name: label, y_align: Clutter.ActorAlign.CENTER,
-                child: new St.Icon({icon_name: icon, style_class: 'win11-footer-icon'})});
+                child: new St.Icon({...typeof icon === 'string' ? {icon_name: icon} : {gicon: icon}, style_class: 'win11-footer-icon'})});
             button.connect('clicked', () => callback(button));
             this.host.tooltips.attach(button, label);
             footer.add_child(button);
@@ -381,7 +381,7 @@ export class StartMenu extends Flyout {
                 });
             }
         }
-        shortcut('emblem-system-symbolic', 'Settings', () => {
+        shortcut(this.host.icon('settings-symbolic'), 'Settings', () => {
             this.close();
             openApp('org.gnome.Settings.desktop');
         });
@@ -691,12 +691,12 @@ class SearchPage {
         this._detail.add_child(new St.Label({text: result.kind, style_class: 'win11-detail-kind', x_align: Clutter.ActorAlign.CENTER}));
         this._detail.add_child(new St.Widget({style_class: 'win11-detail-line', x_expand: true}));
 
-        const action = (label, iconName, callback) => {
-            const button = rowButton(new St.Icon({icon_name: iconName, icon_size: 16}), label);
+        const action = (label, icon, callback) => {
+            const button = rowButton(new St.Icon({...typeof icon === 'string' ? {icon_name: icon} : {gicon: icon}, icon_size: 16}), label);
             button.connect('clicked', callback);
             this._detail.add_child(button);
         };
-        action('Open', 'external-link-symbolic', () => this._activate(result));
+        action('Open', this._host.icon('open-symbolic'), () => this._activate(result));
         const {app} = result;
         if (!app)
             return;
